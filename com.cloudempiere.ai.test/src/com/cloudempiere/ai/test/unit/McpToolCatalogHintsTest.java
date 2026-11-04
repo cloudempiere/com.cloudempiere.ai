@@ -15,11 +15,16 @@ package com.cloudempiere.ai.test.unit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.reflect.Method;
+import java.util.Properties;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.mcp.McpToolCatalog;
+import com.cloudempiere.ai.provider.langchain4j.ERPTools;
+import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolHints;
 import com.cloudempiere.ai.test.categories.UnitTest;
 
@@ -45,8 +50,20 @@ public class McpToolCatalogHintsTest {
         }
 
         @Tool("Read a note")
+        @ToolHints
         public String readNote() {
             return "note";
+        }
+
+        @Tool("No hints")
+        public String unannotated() {
+            return "?";
+        }
+
+        @Tool("Fetch a web page")
+        @ToolHints(openWorld = true)
+        public String fetchPage() {
+            return "page";
         }
     }
 
@@ -80,7 +97,8 @@ public class McpToolCatalogHintsTest {
         JSONObject a = tool(catalog, "saveNote").getJSONObject("annotations");
         assertThat(a.getBoolean("readOnlyHint")).isFalse();
         assertThat(a.getBoolean("idempotentHint")).isTrue();
-        assertThat(a.getBoolean("destructiveHint")).isFalse();
+        // destructive defaults to true for a write tool
+        assertThat(a.getBoolean("destructiveHint")).isTrue();
         assertThat(a.getBoolean("openWorldHint")).isFalse();
         JSONObject d = tool(catalog, "deleteNote").getJSONObject("annotations");
         assertThat(d.getBoolean("destructiveHint")).isTrue();
@@ -88,12 +106,50 @@ public class McpToolCatalogHintsTest {
     }
 
     @Test
-    void defaultIsReadOnly() {
+    void annotationDefaultIsReadOnly() {
         JSONObject a = tool(McpToolCatalog.of(new WriteTools()), "readNote").getJSONObject("annotations");
         assertThat(a.getBoolean("readOnlyHint")).isTrue();
-        assertThat(a.getBoolean("destructiveHint")).isFalse();
-        assertThat(a.getBoolean("idempotentHint")).isFalse();
         assertThat(a.getBoolean("openWorldHint")).isFalse();
+        // destructive and idempotent are meaningful only for write tools
+        assertThat(a.has("destructiveHint")).isFalse();
+        assertThat(a.has("idempotentHint")).isFalse();
+    }
+
+    @Test
+    void noToolHintsMeansNoAnnotations() {
+        // MCP's own defaults apply: the tool may write and may destroy
+        assertThat(tool(McpToolCatalog.of(new WriteTools()), "unannotated").has("annotations")).isFalse();
+    }
+
+    @Test
+    void openWorldIsPassedThrough() {
+        JSONObject a = tool(McpToolCatalog.of(new WriteTools()), "fetchPage").getJSONObject("annotations");
+        assertThat(a.getBoolean("openWorldHint")).isTrue();
+    }
+
+    @Test
+    void erpToolsListAsReadOnly() {
+        JSONArray tools = McpToolCatalog.of(new ERPTools(null, new Properties())).toMcpTools();
+        assertThat(tools.length()).isGreaterThan(0);
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject t = tools.getJSONObject(i);
+            assertThat(t.has("annotations")).as(t.getString("name")).isTrue();
+            assertThat(t.getJSONObject("annotations").getBoolean("readOnlyHint")).as(t.getString("name")).isTrue();
+        }
+    }
+
+    @Test
+    void everyErpAndRagToolIsMarkedReadOnly() {
+        for (Class<?> type : new Class<?>[] {ERPTools.class, RagTools.class}) {
+            for (Method method : type.getDeclaredMethods()) {
+                if (!method.isAnnotationPresent(Tool.class)) {
+                    continue;
+                }
+                ToolHints hints = method.getAnnotation(ToolHints.class);
+                assertThat(hints).as(type.getSimpleName() + "." + method.getName()).isNotNull();
+                assertThat(hints.readOnly()).as(type.getSimpleName() + "." + method.getName()).isTrue();
+            }
+        }
     }
 
     @Test

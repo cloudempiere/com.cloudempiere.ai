@@ -119,21 +119,29 @@ public final class McpToolCatalog {
                 tool.put("description", entry.spec.description());
             }
             tool.put("inputSchema", inputSchema(entry.spec));
-            tool.put("annotations", annotations(entry.method));
+            JSONObject annotations = annotations(entry.method);
+            if (annotations != null) {
+                tool.put("annotations", annotations);
+            }
             array.put(tool);
         }
         return array;
     }
 
-    /** MCP tool annotations from {@link ToolHints}; a method without it is read-only. */
+    /**
+     * MCP tool annotations from {@link ToolHints}, or null for a method without it, so MCP's defaults apply
+     * (may write, may destroy). The destructive and idempotent hints are written only for write tools.
+     */
     private static JSONObject annotations(Method method) {
         ToolHints hints = method.getAnnotation(ToolHints.class);
-        boolean readOnly = hints == null || hints.readOnly();
-        return new JSONObject()
-            .put("readOnlyHint", readOnly)
-            .put("destructiveHint", hints != null && hints.destructive())
-            .put("idempotentHint", hints != null && hints.idempotent())
-            .put("openWorldHint", false);
+        if (hints == null) {
+            return null;
+        }
+        JSONObject annotations = new JSONObject().put("readOnlyHint", hints.readOnly());
+        if (!hints.readOnly()) {
+            annotations.put("destructiveHint", hints.destructive()).put("idempotentHint", hints.idempotent());
+        }
+        return annotations.put("openWorldHint", hints.openWorld());
     }
 
     private static JSONObject inputSchema(ToolSpecification spec) {

@@ -24,6 +24,7 @@ import com.cloudempiere.ai.database.dto.SecureQueryRequest;
 import com.cloudempiere.ai.database.dto.SecureQueryResult;
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolHints;
 
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
@@ -121,6 +122,7 @@ public class ERPTools {
     // Database Query Tools
     // ========================================================================
 
+    @ToolHints(readOnly = true)
     @Tool("Execute a read-only SQL SELECT query against the iDempiere ERP database. " +
           "Results are filtered by user's role permissions. Returns JSON array of rows with schemaHints. " +
           "Query standard iDempiere tables directly; tables and columns are checked against the dictionary and an " +
@@ -217,6 +219,7 @@ public class ERPTools {
      * ADR-060 Option C: the exact schema of the tables the LLM intends to query, so it can construct correct SQL
      * without guessing column names. Optional since CLD-2435: queryDatabase() no longer requires it.
      */
+    @ToolHints(readOnly = true)
     @Tool("Optional: get the exact columns of tables you are unsure about, with the table and name column each " +
           "reference points to (e.g. 'C_BPartner_ID -> C_BPartner (name: Name)'). Not needed for standard " +
           "iDempiere tables: queryDatabase() validates columns and returns them with any error.")
@@ -287,6 +290,7 @@ public class ERPTools {
         return result.toString(2);
     }
 
+    @ToolHints(readOnly = true)
     @Tool("Look up a specific record by ID from an iDempiere table. " +
           "Returns all accessible columns for the record as JSON. " +
           "For names of records a query returned, prefer one query on the referenced table with WHERE <key> IN (...).")
@@ -341,6 +345,7 @@ public class ERPTools {
         }
     }
 
+    @ToolHints(readOnly = true)
     @Tool("Search for records in an iDempiere table using a WHERE clause. " +
           "Returns matching records as JSON array.")
     public String searchRecords(
@@ -396,6 +401,7 @@ public class ERPTools {
     // Metadata Tools
     // ========================================================================
 
+    @ToolHints(readOnly = true)
     @Tool("Get metadata about an iDempiere database table including column names, types, and descriptions.")
     public String getTableMetadata(
         @P("Table name (e.g., C_Order, C_BPartner, M_Product)") String tableName
@@ -469,6 +475,7 @@ public class ERPTools {
         }
     }
 
+    @ToolHints(readOnly = true)
     @Tool("List available iDempiere tables that the current user has access to.")
     public String listTables(
         @P("Filter by table name pattern (optional, e.g., 'C_%' for client tables)") String namePattern
@@ -518,6 +525,7 @@ public class ERPTools {
     // Business Object Tools
     // ========================================================================
 
+    @ToolHints(readOnly = true)
     @Tool("Get details of a Business Partner (customer/vendor) by ID or search value.")
     public String getBusinessPartner(
         @P("Business Partner ID or Value (search key)") String identifier
@@ -566,6 +574,7 @@ public class ERPTools {
         }
     }
 
+    @ToolHints(readOnly = true)
     @Tool("Get details of a Product by ID or search value.")
     public String getProduct(
         @P("Product ID or Value (search key)") String identifier
@@ -614,6 +623,7 @@ public class ERPTools {
         }
     }
 
+    @ToolHints(readOnly = true)
     @Tool("Get details of an Order (Sales or Purchase) by DocumentNo or ID.")
     public String getOrder(
         @P("Order ID or DocumentNo") String identifier
