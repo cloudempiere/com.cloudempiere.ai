@@ -13,6 +13,8 @@ import org.compiere.util.CLogger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolHints;
+
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -77,7 +79,7 @@ public final class McpToolCatalog {
                     .wrapToolArgumentsExceptions(true)
                     .propagateToolExecutionExceptions(true)
                     .build();
-                tools.put(spec.name(), new Entry(spec, executor));
+                tools.put(spec.name(), new Entry(spec, executor, method));
             }
         }
         return new McpToolCatalog(Collections.unmodifiableMap(tools));
@@ -102,9 +104,21 @@ public final class McpToolCatalog {
                 tool.put("description", entry.spec.description());
             }
             tool.put("inputSchema", inputSchema(entry.spec));
+            tool.put("annotations", annotations(entry.method));
             array.put(tool);
         }
         return array;
+    }
+
+    /** MCP tool annotations from {@link ToolHints}; a method without it is read-only. */
+    private static JSONObject annotations(Method method) {
+        ToolHints hints = method.getAnnotation(ToolHints.class);
+        boolean readOnly = hints == null || hints.readOnly();
+        return new JSONObject()
+            .put("readOnlyHint", readOnly)
+            .put("destructiveHint", hints != null && hints.destructive())
+            .put("idempotentHint", hints != null && hints.idempotent())
+            .put("openWorldHint", false);
     }
 
     private static JSONObject inputSchema(ToolSpecification spec) {
@@ -162,10 +176,12 @@ public final class McpToolCatalog {
     private static final class Entry {
         final ToolSpecification spec;
         final DefaultToolExecutor executor;
+        final Method method;
 
-        Entry(ToolSpecification spec, DefaultToolExecutor executor) {
+        Entry(ToolSpecification spec, DefaultToolExecutor executor, Method method) {
             this.spec = spec;
             this.executor = executor;
+            this.method = method;
         }
     }
 }
