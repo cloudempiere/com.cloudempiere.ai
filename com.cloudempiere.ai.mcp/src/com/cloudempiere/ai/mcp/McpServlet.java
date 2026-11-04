@@ -153,6 +153,12 @@ public class McpServlet extends HttpServlet {
         }
 
         @Override
+        public int maxEmbeddedKb(Properties ctx) {
+            return MSysConfig.getIntValue("AI_MCP_MAX_EMBEDDED_KB", McpProtocol.DEFAULT_MAX_EMBEDDED_KB,
+                Env.getAD_Client_ID(ctx));
+        }
+
+        @Override
         public McpToolCatalog catalog(Properties ctx) {
             MAIProvider provider = MAIProvider.getForUser(ctx, null);
             if (provider == null) {

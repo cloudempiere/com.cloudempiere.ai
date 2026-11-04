@@ -63,6 +63,9 @@ public final class McpRequestHandler {
 
         int maxRequestBytes(Properties ctx);
 
+        /** Files a tool returns up to this size (KB) are embedded in the tools/call result. */
+        int maxEmbeddedKb(Properties ctx);
+
         /** The caller's tools, or null when the caller has no AI access. */
         McpToolCatalog catalog(Properties ctx);
 
@@ -174,7 +177,7 @@ public final class McpRequestHandler {
             String caller = who(ctx);
             JSONObject reply = protocol.handle(body, catalog, (tool, success, durationMs, error) ->
                 log.warning("MCP tools/call " + tool + " " + (success ? "OK" : "ERROR") + " " + durationMs + "ms "
-                    + caller + (error != null ? " " + error : "")));
+                    + caller + (error != null ? " " + error : "")), environment.maxEmbeddedKb(ctx));
 
             if (reply == null) {
                 return new Response(202, null, null, Map.of());
