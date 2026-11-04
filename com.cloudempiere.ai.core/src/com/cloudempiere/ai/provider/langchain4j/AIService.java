@@ -189,6 +189,10 @@ public class AIService implements IAIService {
     /**
      * Assembles the tool objects of a chat agent: ERP tools first, then the RAG tools when present,
      * then the tools of the registered {@code IAIToolProvider}s. Public so the separate test bundle can call it.
+     * <p>
+     * LangChain4j refuses duplicate tool names ({@code IllegalConfigurationException}), which would break every
+     * agent. So a provider object is dropped as a whole, with a WARNING naming the tool and its class, when any of
+     * its tool names is already used by an earlier object. ERP and RAG tools are never dropped.
      *
      * @param erpTools the ERP tools object
      * @param ragToolsOrNull the RAG tools object, or null when RAG is not available
@@ -197,12 +201,44 @@ public class AIService implements IAIService {
      */
     public static Object[] buildToolObjects(Object erpTools, Object ragToolsOrNull, List<Object> providerTools) {
         List<Object> all = new ArrayList<>();
+        java.util.Set<String> usedNames = new java.util.HashSet<>();
         all.add(erpTools);
-        if (ragToolsOrNull != null)
+        usedNames.addAll(toolNames(erpTools));
+        if (ragToolsOrNull != null) {
             all.add(ragToolsOrNull);
-        if (providerTools != null)
-            all.addAll(providerTools);
+            usedNames.addAll(toolNames(ragToolsOrNull));
+        }
+        if (providerTools != null) {
+            for (Object tool : providerTools) {
+                if (tool == null)
+                    continue;
+                List<String> names = toolNames(tool);
+                String clash = null;
+                for (String name : names) {
+                    if (usedNames.contains(name)) {
+                        clash = name;
+                        break;
+                    }
+                }
+                if (clash != null) {
+                    log.log(Level.WARNING, "Tool provider object " + tool.getClass().getName()
+                            + " dropped: tool name '" + clash + "' is already used by an earlier tool object");
+                    continue;
+                }
+                all.add(tool);
+                usedNames.addAll(names);
+            }
+        }
         return all.toArray();
+    }
+
+    /** Names of the {@code @Tool} methods of a tool object. */
+    private static List<String> toolNames(Object toolObject) {
+        List<String> names = new ArrayList<>();
+        for (dev.langchain4j.agent.tool.ToolSpecification spec
+                : dev.langchain4j.agent.tool.ToolSpecifications.toolSpecificationsFrom(toolObject))
+            names.add(spec.name());
+        return names;
     }
 
     /**

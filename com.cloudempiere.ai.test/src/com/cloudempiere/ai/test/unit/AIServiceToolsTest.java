@@ -19,6 +19,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import dev.langchain4j.agent.tool.Tool;
+
 import com.cloudempiere.ai.provider.langchain4j.AIService;
 import com.cloudempiere.ai.test.categories.UnitTest;
 
@@ -47,5 +49,64 @@ public class AIServiceToolsTest {
 
         assertThat(AIService.buildToolObjects(erp, null, List.of(p1))).containsExactly(erp, p1);
         assertThat(AIService.buildToolObjects(erp, null, List.of())).containsExactly(erp);
+    }
+
+    /** Stub with a tool named like an ERP tool. */
+    public static class ErpStub {
+        @Tool("erp")
+        public String queryData() {
+            return "";
+        }
+    }
+
+    /** Provider tools that reuse the name queryData and add a second tool. */
+    public static class ClashingProvider {
+        @Tool("clash")
+        public String queryData() {
+            return "";
+        }
+
+        @Tool("other")
+        public String uniqueClashing() {
+            return "";
+        }
+    }
+
+    /** Provider tools with names nobody else uses. */
+    public static class CleanProvider {
+        @Tool("clean")
+        public String cleanTool() {
+            return "";
+        }
+    }
+
+    /** Second provider that reuses a name of CleanProvider. */
+    public static class ClashingWithCleanProvider {
+        @Tool("clash")
+        public String cleanTool() {
+            return "";
+        }
+    }
+
+    @Test
+    void providerClashingWithErpToolsIsDropped() {
+        Object erp = new ErpStub();
+        Object clashing = new ClashingProvider();
+        Object clean = new CleanProvider();
+
+        Object[] tools = AIService.buildToolObjects(erp, null, List.of(clashing, clean));
+
+        assertThat(tools).containsExactly(erp, clean);
+    }
+
+    @Test
+    void clashBetweenTwoProvidersKeepsFirst() {
+        Object erp = new ErpStub();
+        Object first = new CleanProvider();
+        Object second = new ClashingWithCleanProvider();
+
+        Object[] tools = AIService.buildToolObjects(erp, null, List.of(first, second));
+
+        assertThat(tools).containsExactly(erp, first);
     }
 }
