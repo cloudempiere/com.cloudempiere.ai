@@ -30,7 +30,7 @@ The MCP server adds no tables of its own. Who may call it, and what they see, co
 └─────────────┬───────────────┘
               ▼
 ┌─────────────────────────────┐
-│ tools                       │  4. today: all tools (all read-only); per-tool permissions are planned
+│ tools                       │  4. today: all tools the bundles offer; per-tool permissions are planned
 └─────────────────────────────┘
 ```
 
@@ -162,10 +162,97 @@ curl -s https://<server>/ai-mcp -H "Authorization: Bearer $TOKEN" -H 'Content-Ty
 **MCP Inspector:** `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*, URL `https://<server>/ai-mcp`,
 header `Authorization: Bearer <token>`.
 
+## Adding tools from another bundle
+
+A domain bundle (for example a bundle with warehouse or invoice tools) can add its own tools. They then appear in the
+AI chat and in the MCP endpoint, with no change to the AI bundles. Do it with an `IAIToolProvider` OSGi service.
+
+### 1. Register the provider
+
+```java
+@Component(service = IAIToolProvider.class)
+public class WarehouseToolProvider implements IAIToolProvider {
+
+    @Override
+    public String getName() { return "warehouse"; }
+
+    @Override
+    public boolean isAvailable(Properties ctx) {
+        return MRole.getDefault(ctx, false).isTableAccess(MInOut.Table_ID, true);
+    }
+
+    @Override
+    public List<Object> createTools(Properties ctx) {
+        return List.of(new WarehouseTools(ctx));
+    }
+}
+```
+
+- `getName()` is stable. Providers are sorted by it, so the order does not change between runs.
+- `isAvailable(ctx)` can hide all the provider's tools for this caller (a feature switch, a role, a missing dependency).
+- `createTools(ctx)` returns objects with `@Tool` methods (LangChain4j). Bind them to the `ctx` of the request, so the
+  tool runs as the caller. Never return null.
+- A provider that throws is logged and skipped. The other providers still work.
+- Providers are looked up on every request. A stopped bundle drops out by itself.
+
+### 2. Manifest
+
+Import the package. Do not `Require-Bundle` the AI core.
+
+```
+Import-Package: com.cloudempiere.ai.provider.langchain4j.tools
+Service-Component: OSGI-INF/*.xml
+```
+
+### 3. Return only what this caller may use (R4)
+
+Check access when you create the tools, not only when a tool runs. If the role may not use a tool, leave that tool object out
+of the list. A tool the caller cannot use should not be in `tools/list` at all, and the model should not see it in the chat.
+Records still go through the role's access (`MRole`, `SecureDatabaseQueryExecutor`).
+
+### 4. Tool hints
+
+A tool method without `@ToolHints` counts as read-only. Mark the others, so the MCP client can ask the user before it calls them:
+
+```java
+@Tool("Cancel a shipment")
+@ToolHints(readOnly = false, destructive = true, idempotent = true)
+public String cancelShipment(String documentNo) { ... }
+```
+
+MCP sends these as `annotations` in `tools/list` (`readOnlyHint`, `destructiveHint`, `idempotentHint`). They are
+advice for the client. They do not enforce anything, so the access checks above stay your job.
+
+### 5. Attach a file
+
+A tool that makes a file (for example a PDF) adds it with `ToolResultFiles.add`:
+
+```java
+ToolResultFiles.add(new ToolFile("invoice-1000012.pdf", "application/pdf", bytes));
+return "Invoice 1000012 created, see the attached PDF.";
+```
+
+MCP puts each file in the `tools/call` result as an embedded resource. Files up to AD_SysConfig `AI_MCP_MAX_EMBEDDED_KB`
+(default 2048 KB, set per client) are embedded. A larger file is not embedded. The result then has a text line that says so,
+so return the key facts in your own text too.
+
+### 6. Name clashes
+
+Tool names must be unique. The chat and MCP handle a clash differently:
+
+| Where | Rule |
+|---|---|
+| AI chat | The built-in tools (`ERPTools`, `RagTools`) come first. A provider object with a tool name that is already used is **dropped whole**, with all its tools, and a warning is logged. |
+| MCP | The **first** tool with a name wins, per tool. The later one is skipped with a warning. The rest of that object stays. |
+
+Give your tools a prefix that belongs to your domain (`warehouseFindStock`, not `findStock`). Look for the warning lines in the
+server log after you install the bundle.
+
 ## Verification checklist
 
 - [ ] `initialize` returns `serverInfo.name = cloudempiere-ai`
-- [ ] `tools/list` lists `listTables`, `getTableMetadata`, `queryDatabase`, …
+- [ ] `tools/list` lists `listTables`, `getTableMetadata`, `queryDatabase`, … each with `annotations`
+- [ ] a tool from another bundle (if installed) is listed, and only for a role that may use it
 - [ ] `tools/call listTables` returns only tables the role may read
 - [ ] the server log has a WARNING line `MCP tools/call listTables OK …ms user=… role=… client=…`
 - [ ] a role with `AIAccessLevel=N` → 403
