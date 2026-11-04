@@ -2,9 +2,11 @@ package com.cloudempiere.ai.provider.langchain4j;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
@@ -45,6 +47,8 @@ import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
 import com.cloudempiere.ai.rag.IRagService;
 import com.cloudempiere.ai.util.SecuritySanitizer;
 
+import dev.langchain4j.agent.tool.ToolSpecification;
+import dev.langchain4j.agent.tool.ToolSpecifications;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.UserMessage;
@@ -193,7 +197,10 @@ public class AIService implements IAIService {
      * <p>
      * LangChain4j refuses duplicate tool names ({@code IllegalConfigurationException}), which would break every
      * agent. So a provider object is dropped as a whole, with a WARNING naming the tool and its class, when any of
-     * its tool names is already used by an earlier object. ERP and RAG tools are never dropped.
+     * its tool names is already used by an earlier object. A provider object is also dropped when LangChain4j
+     * cannot describe its tools (an exception or {@link LinkageError}), or when it has no {@code @Tool} methods
+     * (AiServices would refuse it; usually LangChain4j embedded in the provider bundle). ERP and RAG tools are
+     * never dropped.
      *
      * @param erpTools the ERP tools object
      * @param ragToolsOrNull the RAG tools object, or null when RAG is not available
@@ -202,18 +209,30 @@ public class AIService implements IAIService {
      */
     public static Object[] buildToolObjects(Object erpTools, Object ragToolsOrNull, List<Object> providerTools) {
         List<Object> all = new ArrayList<>();
-        java.util.Set<String> usedNames = new java.util.HashSet<>();
+        Set<String> usedNames = new HashSet<>();
         all.add(erpTools);
-        usedNames.addAll(toolNames(erpTools));
+        usedNames.addAll(toolNamesOrEmpty(erpTools));
         if (ragToolsOrNull != null) {
             all.add(ragToolsOrNull);
-            usedNames.addAll(toolNames(ragToolsOrNull));
+            usedNames.addAll(toolNamesOrEmpty(ragToolsOrNull));
         }
         if (providerTools != null) {
             for (Object tool : providerTools) {
                 if (tool == null)
                     continue;
-                List<String> names = toolNames(tool);
+                List<String> names;
+                try {
+                    names = toolNames(tool);
+                } catch (Exception | LinkageError e) {
+                    log.log(Level.WARNING, "Tool provider object " + tool.getClass().getName()
+                            + " dropped: LangChain4j cannot describe its tools: " + e, e);
+                    continue;
+                }
+                if (names.isEmpty()) {
+                    log.log(Level.WARNING, "Tool provider object " + tool.getClass().getName()
+                            + " dropped: it has no @Tool methods (is LangChain4j embedded in the provider bundle?)");
+                    continue;
+                }
                 String clash = null;
                 for (String name : names) {
                     if (usedNames.contains(name)) {
@@ -236,10 +255,19 @@ public class AIService implements IAIService {
     /** Names of the {@code @Tool} methods of a tool object. */
     private static List<String> toolNames(Object toolObject) {
         List<String> names = new ArrayList<>();
-        for (dev.langchain4j.agent.tool.ToolSpecification spec
-                : dev.langchain4j.agent.tool.ToolSpecifications.toolSpecificationsFrom(toolObject))
+        for (ToolSpecification spec : ToolSpecifications.toolSpecificationsFrom(toolObject))
             names.add(spec.name());
         return names;
+    }
+
+    /** {@link #toolNames} for ERP and RAG tools, which are kept even when their names cannot be read. */
+    private static List<String> toolNamesOrEmpty(Object toolObject) {
+        try {
+            return toolNames(toolObject);
+        } catch (Exception | LinkageError e) {
+            log.log(Level.WARNING, "Tool names of " + toolObject.getClass().getName() + " unavailable: " + e, e);
+            return new ArrayList<>();
+        }
     }
 
     /**

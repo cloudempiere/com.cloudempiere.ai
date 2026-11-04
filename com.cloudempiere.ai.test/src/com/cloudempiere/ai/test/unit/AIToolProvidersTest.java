@@ -88,6 +88,51 @@ public class AIToolProvidersTest {
     }
 
     @Test
+    void skipsProviderThrowingLinkageError() {
+        Object tool = new Object();
+        List<Object> result = AIToolProviders.collect(CTX, List.of(
+                provider("a-avail", () -> {
+                    throw new NoClassDefFoundError("org/example/Gone");
+                }, () -> List.of(new Object())),
+                provider("b-create", () -> true, () -> {
+                    throw new NoClassDefFoundError("org/example/Gone");
+                }),
+                provider("c-ok", () -> true, () -> List.of(tool))));
+        assertThat(result).containsExactly(tool);
+    }
+
+    @Test
+    void skipsProviderWhoseNameThrowsLinkageError() {
+        Object tool = new Object();
+        IAIToolProvider broken = new IAIToolProvider() {
+            @Override
+            public String getName() {
+                throw new NoClassDefFoundError("org/example/Gone");
+            }
+
+            @Override
+            public boolean isAvailable(Properties ctx) {
+                return true;
+            }
+
+            @Override
+            public List<Object> createTools(Properties ctx) {
+                throw new NoClassDefFoundError("org/example/Gone");
+            }
+        };
+        List<Object> result = AIToolProviders.collect(CTX, List.of(broken, provider("ok", () -> true, () -> List.of(tool))));
+        assertThat(result).containsExactly(tool);
+    }
+
+    @Test
+    void skipsServiceObjectThatIsNotAProvider() {
+        // a stale provider from an old bundle revision implements another IAIToolProvider class
+        Object tool = new Object();
+        List<Object> services = List.of("not a provider", provider("ok", () -> true, () -> List.of(tool)));
+        assertThat(AIToolProviders.collect(CTX, services)).containsExactly(tool);
+    }
+
+    @Test
     void returnsEmptyListWhenNone() {
         assertThat(AIToolProviders.collect(CTX, List.of())).isEmpty();
     }

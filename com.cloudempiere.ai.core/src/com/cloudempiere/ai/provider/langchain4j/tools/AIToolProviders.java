@@ -37,37 +37,79 @@ public final class AIToolProviders {
      * Providers are looked up on each call (no caching), so stopped bundles drop out.
      */
     public static List<Object> collect(Properties ctx) {
-        return collect(ctx, Service.locator().list(IAIToolProvider.class).getServices());
+        List<?> services;
+        try {
+            services = Service.locator().list(IAIToolProvider.class).getServices();
+        } catch (Exception | LinkageError e) {
+            log.log(Level.WARNING, "AI tool providers could not be looked up: " + e, e);
+            return new ArrayList<>();
+        }
+        return collect(ctx, services);
     }
 
     /**
-     * The same as {@link #collect(Properties)} over an explicit provider list.
+     * The same as {@link #collect(Properties)} over an explicit list of service objects.
      * Public only so that the separate test bundle can call it.
+     * <p>
+     * The list is raw on purpose: during a hot update a stale service object may implement the
+     * {@code IAIToolProvider} of an old bundle revision. Such an object, an object that is no provider, and a
+     * provider that throws (also {@link LinkageError}s such as {@code NoClassDefFoundError}) are skipped with a
+     * WARNING, so one broken provider never takes down the chat or MCP.
+     *
+     * @param ctx the caller's context
+     * @param providers service objects; null entries and non-providers are skipped
      */
-    public static List<Object> collect(Properties ctx, List<IAIToolProvider> providers) {
-        List<IAIToolProvider> sorted = new ArrayList<>(providers);
-        sorted.sort(Comparator.comparing(AIToolProviders::nameOf));
+    public static List<Object> collect(Properties ctx, List<?> providers) {
+        List<Candidate> sorted = new ArrayList<>();
+        if (providers != null) {
+            for (Object service : providers) {
+                if (service != null)
+                    sorted.add(new Candidate(service, nameOf(service)));
+            }
+        }
+        sorted.sort(Comparator.comparing(Candidate::name));
         List<Object> tools = new ArrayList<>();
-        for (IAIToolProvider provider : sorted) {
+        for (Candidate candidate : sorted) {
             try {
+                if (!(candidate.service() instanceof IAIToolProvider provider)) {
+                    log.log(Level.WARNING, "AI tool provider service " + candidate.service().getClass().getName()
+                            + " skipped: it does not implement IAIToolProvider of this bundle (stale bundle?)");
+                    continue;
+                }
                 if (!provider.isAvailable(ctx))
                     continue;
                 List<Object> created = provider.createTools(ctx);
                 if (created != null)
                     tools.addAll(created);
-            } catch (Exception e) {
-                log.log(Level.WARNING, "AI tool provider " + nameOf(provider) + " skipped: " + e.getMessage(), e);
+            } catch (Exception | LinkageError e) {
+                log.log(Level.WARNING, "AI tool provider " + candidate.label() + " skipped: " + e, e);
             }
         }
         return tools;
     }
 
-    private static String nameOf(IAIToolProvider provider) {
+    /** The sort key: the provider name, or "" when the object is no provider or getName fails. */
+    private static String nameOf(Object service) {
         try {
-            String name = provider.getName();
-            return name != null ? name : "";
-        } catch (Exception e) {
-            return "";
+            if (service instanceof IAIToolProvider provider) {
+                String name = provider.getName();
+                return name != null ? name : "";
+            }
+        } catch (Exception | LinkageError e) {
+            log.log(Level.FINE, "AI tool provider name unavailable: " + e);
+        }
+        return "";
+    }
+
+    private record Candidate(Object service, String name) {
+        String label() {
+            String className;
+            try {
+                className = service.getClass().getName();
+            } catch (Exception | LinkageError e) {
+                className = "?";
+            }
+            return name.isEmpty() ? className : name + " (" + className + ")";
         }
     }
 }

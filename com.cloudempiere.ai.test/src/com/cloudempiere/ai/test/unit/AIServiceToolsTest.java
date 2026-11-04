@@ -30,12 +30,40 @@ import com.cloudempiere.ai.test.categories.UnitTest;
 @UnitTest
 public class AIServiceToolsTest {
 
+    /** Provider stub with one tool. */
+    public static class ToolA {
+        @Tool("a")
+        public String toolA() {
+            return "";
+        }
+    }
+
+    /** Provider stub with one other tool. */
+    public static class ToolB {
+        @Tool("b")
+        public String toolB() {
+            return "";
+        }
+    }
+
+    /** An empty enum parameter: LangChain4j cannot describe it (IllegalArgumentException). */
+    public enum NoValues {
+    }
+
+    /** Provider object whose tool LangChain4j rejects. */
+    public static class UndescribableProvider {
+        @Tool("bad")
+        public String bad(NoValues value) {
+            return "";
+        }
+    }
+
     @Test
     void orderIsErpRagProviders() {
         Object erp = new Object();
         Object rag = new Object();
-        Object p1 = new Object();
-        Object p2 = new Object();
+        Object p1 = new ToolA();
+        Object p2 = new ToolB();
 
         Object[] tools = AIService.buildToolObjects(erp, rag, List.of(p1, p2));
 
@@ -45,10 +73,36 @@ public class AIServiceToolsTest {
     @Test
     void ragOptional() {
         Object erp = new Object();
-        Object p1 = new Object();
+        Object p1 = new ToolA();
 
         assertThat(AIService.buildToolObjects(erp, null, List.of(p1))).containsExactly(erp, p1);
         assertThat(AIService.buildToolObjects(erp, null, List.of())).containsExactly(erp);
+    }
+
+    @Test
+    void providerObjectWithoutToolsIsDropped() {
+        Object erp = new Object();
+        Object empty = new Object();
+        Object p1 = new ToolA();
+
+        assertThat(AIService.buildToolObjects(erp, null, List.of(empty, p1))).containsExactly(erp, p1);
+    }
+
+    @Test
+    void providerObjectLangChain4jCannotDescribeIsDropped() {
+        Object erp = new ErpStub();
+        Object bad = new UndescribableProvider();
+        Object p1 = new ToolA();
+
+        assertThat(AIService.buildToolObjects(erp, null, List.of(bad, p1))).containsExactly(erp, p1);
+    }
+
+    @Test
+    void erpAndRagAreNeverDropped() {
+        Object erp = new UndescribableProvider();
+        Object rag = new Object();
+
+        assertThat(AIService.buildToolObjects(erp, rag, List.of())).containsExactly(erp, rag);
     }
 
     /** Stub with a tool named like an ERP tool. */
