@@ -42,7 +42,6 @@ import com.cloudempiere.ai.observability.CostGuard;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.provider.langchain4j.mcp.MCPToolProviderFactory;
 import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
-import com.cloudempiere.ai.provider.langchain4j.tools.ToolResultFiles;
 import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
 import com.cloudempiere.ai.rag.IRagService;
 import com.cloudempiere.ai.util.SecuritySanitizer;
@@ -473,7 +472,6 @@ public class AIService implements IAIService {
             // ================================================================
 
             ERPAgent agent = getOrCreateAgent(provider, ctx, sessionId);
-            ToolResultFiles.clear();
             String response = agent.chat(sessionId, processedMessage);
 
             // ================================================================
@@ -676,7 +674,6 @@ public class AIService implements IAIService {
                 }
                 ERPAgent agent = erpAgentBuilder.build();
 
-                ToolResultFiles.clear();
                 response = agent.chat(sessionId, processedMessage);
             } else {
                 // Simple chat without tools (fallback for unknown providers)
@@ -1218,7 +1215,6 @@ public class AIService implements IAIService {
             log.log(Level.FINE, "[STREAM] Starting TokenStream with sessionId: " + sessionId);
             log.log(Level.FINE, "[STREAM] Memory has " + memoryForProvider.getMessageCount() + " messages before agent.chat()");
 
-            ToolResultFiles.clear();
             return agent.chat(sessionId, processedMessage);
         } else {
             // ================================================================
@@ -1834,7 +1830,6 @@ public class AIService implements IAIService {
                 }
                 ERPAgent agent = executeAgentBuilder.build();
 
-                ToolResultFiles.clear();
                 response = agent.execute(processedGoal);
             } else {
                 // Simple execution without tools (fallback for unknown providers)

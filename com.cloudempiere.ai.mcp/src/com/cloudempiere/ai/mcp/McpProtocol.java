@@ -165,7 +165,7 @@ public final class McpProtocol {
         String text;
         boolean isError;
         List<ToolFile> files;
-        ToolResultFiles.clear();
+        ToolResultFiles.begin();
         try {
             text = catalog.call(name, arguments);
             isError = false;

@@ -103,9 +103,34 @@ public class McpFileResultTest {
     }
 
     @Test
-    public void drainReturnsACopyAndClears() {
+    public void drainReturnsACopyAndCloses() {
+        ToolResultFiles.begin();
         ToolResultFiles.add(new ToolFile("a.txt", "text/plain", new byte[] {1}));
         assertThat(ToolResultFiles.drain()).hasSize(1);
+        assertThat(ToolResultFiles.drain()).isEmpty();
+    }
+
+    @Test
+    public void addWithoutBeginKeepsNothing() {
+        ToolResultFiles.add(new ToolFile("a.txt", "text/plain", new byte[] {1}));
+        assertThat(ToolResultFiles.drain()).isEmpty();
+    }
+
+    @Test
+    public void addAfterDrainKeepsNothing() {
+        ToolResultFiles.begin();
+        ToolResultFiles.drain();
+        ToolResultFiles.add(new ToolFile("a.txt", "text/plain", new byte[] {1}));
+        ToolResultFiles.begin();
+        assertThat(ToolResultFiles.drain()).isEmpty();
+    }
+
+    @Test
+    public void staleFileNeverReachesTheCall() {
+        ToolResultFiles.begin();
+        ToolResultFiles.add(new ToolFile("stale.txt", "text/plain", new byte[] {1}));
+        JSONObject result = call("plain", new JSONObject(), 2048);
+        assertThat(result.getJSONArray("content").length()).isEqualTo(1);
         assertThat(ToolResultFiles.drain()).isEmpty();
     }
 }
