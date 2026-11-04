@@ -39,6 +39,7 @@ import com.cloudempiere.ai.core.service.LanguageDetectionService;
 import com.cloudempiere.ai.observability.CostGuard;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.provider.langchain4j.mcp.MCPToolProviderFactory;
+import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
 import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
 import com.cloudempiere.ai.rag.IRagService;
 import com.cloudempiere.ai.util.SecuritySanitizer;
@@ -184,6 +185,25 @@ public class AIService implements IAIService {
 
     /** Default conversation memory size */
     private static final int DEFAULT_MEMORY_SIZE = 20;
+
+    /**
+     * Assembles the tool objects of a chat agent: ERP tools first, then the RAG tools when present,
+     * then the tools of the registered {@code IAIToolProvider}s. Public so the separate test bundle can call it.
+     *
+     * @param erpTools the ERP tools object
+     * @param ragToolsOrNull the RAG tools object, or null when RAG is not available
+     * @param providerTools tool objects collected from the tool providers
+     * @return the tool objects in registration order
+     */
+    public static Object[] buildToolObjects(Object erpTools, Object ragToolsOrNull, List<Object> providerTools) {
+        List<Object> all = new ArrayList<>();
+        all.add(erpTools);
+        if (ragToolsOrNull != null)
+            all.add(ragToolsOrNull);
+        if (providerTools != null)
+            all.addAll(providerTools);
+        return all.toArray();
+    }
 
     /**
      * Check if provider supports tool calling (non-streaming).
@@ -569,10 +589,10 @@ public class AIService implements IAIService {
                 IRagService rag = getRagService();
                 if (rag != null && rag.isAvailable()) {
                     RagTools ragTools = new RagTools(rag, ctx);
-                    toolsList = new Object[] { erpTools, ragTools };
+                    toolsList = buildToolObjects(erpTools, ragTools, AIToolProviders.collect(ctx));
                     log.log(Level.FINE, "Agent created with ERPTools + RagTools");
                 } else {
-                    toolsList = new Object[] { erpTools };
+                    toolsList = buildToolObjects(erpTools, null, AIToolProviders.collect(ctx));
                     log.log(Level.FINE, "Agent created with ERPTools only (RAG not available)");
                 }
 
@@ -1104,10 +1124,10 @@ public class AIService implements IAIService {
             IRagService rag = getRagService();
             if (rag != null && rag.isAvailable()) {
                 RagTools ragTools = new RagTools(rag, ctx);
-                toolsList = new Object[] { erpTools, ragTools };
+                toolsList = buildToolObjects(erpTools, ragTools, AIToolProviders.collect(ctx));
                 log.log(Level.FINE, "[STREAM] Agent created with ERPTools + RagTools");
             } else {
-                toolsList = new Object[] { erpTools };
+                toolsList = buildToolObjects(erpTools, null, AIToolProviders.collect(ctx));
                 log.log(Level.FINE, "[STREAM] Agent created with ERPTools only (RAG not available)");
             }
 
@@ -1729,10 +1749,10 @@ public class AIService implements IAIService {
                 IRagService rag = getRagService();
                 if (rag != null && rag.isAvailable()) {
                     RagTools ragTools = new RagTools(rag, ctx);
-                    toolsList = new Object[] { erpTools, ragTools };
+                    toolsList = buildToolObjects(erpTools, ragTools, AIToolProviders.collect(ctx));
                     log.log(Level.FINE, "Execute: Agent created with ERPTools + RagTools");
                 } else {
-                    toolsList = new Object[] { erpTools };
+                    toolsList = buildToolObjects(erpTools, null, AIToolProviders.collect(ctx));
                     log.log(Level.FINE, "Execute: Agent created with ERPTools only (RAG not available)");
                 }
 
@@ -1803,10 +1823,10 @@ public class AIService implements IAIService {
             IRagService rag = getRagService();
             if (rag != null && rag.isAvailable()) {
                 RagTools ragTools = new RagTools(rag, ctx);
-                toolsList = new Object[] { erpTools, ragTools };
+                toolsList = buildToolObjects(erpTools, ragTools, AIToolProviders.collect(ctx));
                 log.log(Level.FINE, "getOrCreateAgent: Agent created with ERPTools + RagTools");
             } else {
-                toolsList = new Object[] { erpTools };
+                toolsList = buildToolObjects(erpTools, null, AIToolProviders.collect(ctx));
                 log.log(Level.FINE, "getOrCreateAgent: Agent created with ERPTools only (RAG not available)");
             }
 

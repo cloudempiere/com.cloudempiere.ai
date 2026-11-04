@@ -1,0 +1,51 @@
+/******************************************************************************
+ * Product: iDempiere ERP & CRM Smart Business Solution                       *
+ * Copyright (C) 2026 Cloudempiere                                            *
+ * This program is free software; you can redistribute it and/or modify it    *
+ * under the terms version 2 of the GNU General Public License as published   *
+ * by the Free Software Foundation. This program is distributed in the hope   *
+ * that it will be useful, but WITHOUT ANY WARRANTY; without even the implied *
+ * warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.           *
+ * See the GNU General Public License for more details.                       *
+ * You should have received a copy of the GNU General Public License along    *
+ * with this program; if not, write to the Free Software Foundation, Inc.,    *
+ * 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA.                     *
+ *****************************************************************************/
+package com.cloudempiere.ai.test.unit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.cloudempiere.ai.provider.langchain4j.AIService;
+import com.cloudempiere.ai.test.categories.UnitTest;
+
+/**
+ * CLD-2549: the tool objects handed to the chat agent.
+ */
+@UnitTest
+public class AIServiceToolsTest {
+
+    @Test
+    void orderIsErpRagProviders() {
+        Object erp = new Object();
+        Object rag = new Object();
+        Object p1 = new Object();
+        Object p2 = new Object();
+
+        Object[] tools = AIService.buildToolObjects(erp, rag, List.of(p1, p2));
+
+        assertThat(tools).containsExactly(erp, rag, p1, p2);
+    }
+
+    @Test
+    void ragOptional() {
+        Object erp = new Object();
+        Object p1 = new Object();
+
+        assertThat(AIService.buildToolObjects(erp, null, List.of(p1))).containsExactly(erp, p1);
+        assertThat(AIService.buildToolObjects(erp, null, List.of())).containsExactly(erp);
+    }
+}
