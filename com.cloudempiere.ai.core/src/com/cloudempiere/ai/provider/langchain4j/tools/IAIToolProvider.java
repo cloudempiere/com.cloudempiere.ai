@@ -20,6 +20,10 @@ import java.util.Properties;
  * Service provider interface for domain bundles that contribute LangChain4j {@code @Tool} objects
  * to the AI chat and the MCP endpoint. Register an implementation as an OSGi service; the
  * AI core collects them with {@link AIToolProviders#collect(Properties)}.
+ *
+ * <p><b>Thread safety:</b> an implementation is a shared singleton (one OSGi service) and is called concurrently by
+ * many chat and MCP requests. Keep no per-request state in its fields; put the caller's state (ctx, role) in the
+ * tool objects that {@link #createTools(Properties)} creates for each call.
  */
 public interface IAIToolProvider {
 
