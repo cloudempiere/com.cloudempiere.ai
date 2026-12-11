@@ -18,7 +18,10 @@ import java.util.Properties;
 
 import org.compiere.model.MChat;
 import org.compiere.model.MChatEntry;
+import org.compiere.util.CLogger;
 import org.compiere.util.Env;
+
+import com.cloudempiere.ai.util.ChatEntryHtml;
 
 /**
  * AI Chat Entry Model - extends standard iDempiere Chat Entry
@@ -29,6 +32,7 @@ import org.compiere.util.Env;
 public class MAIChatEntry extends MChatEntry {
 
 	private static final long serialVersionUID = 1L;
+	private static final CLogger log = CLogger.getCLogger(MAIChatEntry.class);
 
 	/**
 	 * Standard Constructor
@@ -73,7 +77,8 @@ public class MAIChatEntry extends MChatEntry {
 	 * <p>Storage strategy:
 	 * <ul>
 	 *   <li>CharacterData: Stores markdown (source format for AI API)</li>
-	 *   <li>ContentHTML: Stores rendered HTML (for efficient UI display)</li>
+	 *   <li>ContentHTML: Stores rendered HTML (for efficient UI display); left empty when the HTML does not fit the
+	 *   column, and the chat then renders the markdown on reload (CLD-3139)</li>
 	 * </ul>
 	 *
 	 * @param chat parent chat
@@ -87,7 +92,13 @@ public class MAIChatEntry extends MChatEntry {
 		entry.setCM_Chat_ID(chat.getCM_Chat_ID());
 		entry.setConfidentialType(chat.getConfidentialType());
 		entry.setCharacterData(markdown);
-		entry.set_ValueOfColumn("ContentHTML", html);
+		int htmlLength = entry.p_info.getFieldLength(entry.get_ColumnIndex(COLUMNNAME_ContentHTML));
+		String storedHtml = ChatEntryHtml.forStorage(html, htmlLength);
+		if (storedHtml == null && html != null && !html.isEmpty()) {
+			log.warning("AI answer HTML (" + html.length() + " chars) exceeds ContentHTML (" + htmlLength
+					+ "): saved without HTML, rendered from markdown on reload");
+		}
+		entry.set_ValueOfColumn(COLUMNNAME_ContentHTML, storedHtml);
 		entry.setChatEntryType(CHATENTRYTYPE_NoteFlat);
 
 		if (provider != null && provider.getAD_User_ID() > 0) {
@@ -113,6 +124,6 @@ public class MAIChatEntry extends MChatEntry {
 	 * @return HTML content or null if not set
 	 */
 	public String getContentHTML() {
-		return (String) get_Value("ContentHTML");
+		return (String) get_Value(COLUMNNAME_ContentHTML);
 	}
 }

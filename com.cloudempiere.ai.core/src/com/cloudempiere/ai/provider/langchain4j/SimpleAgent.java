@@ -4,7 +4,6 @@ import com.cloudempiere.ai.guardrails.InputGuard;
 import com.cloudempiere.ai.guardrails.OutputGuard;
 
 import dev.langchain4j.service.MemoryId;
-import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import dev.langchain4j.service.guardrail.InputGuardrails;
 import dev.langchain4j.service.guardrail.OutputGuardrails;
@@ -32,13 +31,13 @@ public interface SimpleAgent {
     String SIMPLE_SYSTEM_PROMPT = SimpleStreamingAgent.SIMPLE_SYSTEM_PROMPT;
 
     /**
-     * Main chat method for conversational interaction.
+     * Main chat method for conversational interaction. No {@code @SystemMessage} here: it would override the
+     * prompt {@code AIService.agentBuilder} sets (language instruction and operator addendum, CLD-3139).
      *
      * @param sessionId Unique session identifier for conversation memory
      * @param userMessage The user's message or question
      * @return AI response
      */
-    @SystemMessage(SIMPLE_SYSTEM_PROMPT)
     String chat(@MemoryId String sessionId, @UserMessage String userMessage);
 
     /**
@@ -47,6 +46,5 @@ public interface SimpleAgent {
      * @param goal Task/goal to execute
      * @return AI response
      */
-    @SystemMessage(SIMPLE_SYSTEM_PROMPT)
     String execute(@UserMessage String goal);
 }

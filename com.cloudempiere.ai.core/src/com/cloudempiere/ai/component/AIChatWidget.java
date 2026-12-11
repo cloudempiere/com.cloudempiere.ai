@@ -21,7 +21,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
-import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.webui.apps.AEnv;
 import org.adempiere.webui.component.Combobox;
 import org.adempiere.webui.theme.ThemeManager;
@@ -64,10 +63,9 @@ import com.cloudempiere.ai.context.ContextParameters;
 import com.cloudempiere.ai.context.IAIContextProvider;
 import com.cloudempiere.ai.error.AIErrorHandler;
 import com.cloudempiere.ai.error.AIErrorHandler.AIErrorResult;
-// TEMPORARILY DISABLED - Health services will be implemented in future phase
-// import com.cloudempiere.ai.health.AIPluginHealthService;
-// import com.cloudempiere.ai.health.AIUIService;
-// import com.cloudempiere.ai.health.Result;
+import com.cloudempiere.ai.health.AIPluginHealthService;
+import com.cloudempiere.ai.health.AIUIService;
+import com.cloudempiere.ai.health.Result;
 import com.cloudempiere.ai.model.MAIChat;
 import com.cloudempiere.ai.model.MAIChatEntry;
 import com.cloudempiere.ai.model.MAIProvider;
@@ -104,68 +102,6 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 
 	private static ChatAccessServiceStub getChatAccessServiceStub() {
 		return new ChatAccessServiceStub();
-	}
-
-	// TEMPORARILY DISABLED - Health service stubs until health services are implemented
-	private static class Result<T> {
-		private final boolean success;
-		private final String message;
-		private final T value;
-
-		private Result(boolean success, String message, T value) {
-			this.success = success;
-			this.message = message;
-			this.value = value;
-		}
-
-		public static <T> Result<T> success(T value) {
-			return new Result<>(true, null, value);
-		}
-
-		public static <T> Result<T> failure(String message) {
-			return new Result<>(false, message, null);
-		}
-
-		public boolean isSuccess() {
-			return success;
-		}
-
-		public String getMessage() {
-			return message != null ? message : "Service unavailable";
-		}
-
-		public T getValueOrDefault(T defaultValue) {
-			return value != null ? value : defaultValue;
-		}
-	}
-
-	private static class AIUIService {
-		public static Result<Boolean> checkAvailability() {
-			// Stub: always available
-			return Result.success(true);
-		}
-
-		public static <T> Result<T> safeExecute(java.util.concurrent.Callable<T> callable, String operation) {
-			try {
-				return Result.success(callable.call());
-			} catch (Exception e) {
-				return Result.failure("Operation failed: " + e.getMessage());
-			}
-		}
-
-		public static String getDisplayStatus() {
-			return "AI Service is available";
-		}
-	}
-
-	private static class AIPluginHealthService {
-		public static AIPluginHealthService getInstance() {
-			return new AIPluginHealthService();
-		}
-
-		public void refresh() {
-			// Stub: no-op
-		}
 	}
 
 	private static final long serialVersionUID = 1L;
@@ -1383,38 +1319,8 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 							return;
 						}
 
-						// Finalize streaming message
-						try {
-							streamingMsg.complete();
-						} catch (AdempiereException ex) {
-							// Handle field length validation error gracefully
-							if (ex.getMessage().contains("too long to save")) {
-								log.severe("[UI-STREAM] HTML exceeds field limit, not saving to database: " + ex.getMessage());
-
-								// Show error to user without breaking UI
-								String errorHtml =
-									"<div style='padding:12px; margin:12px 0; background:#fff3cd; border-left:4px solid #ffc107;'>" +
-									"<strong>Response Too Long</strong><br/>" +
-									"The AI response exceeded the database field limit and cannot be saved.<br/>" +
-									"<small style='color:#856404;'>" + Util.maskHTML(ex.getMessage(), true) + "</small>" +
-									"</div>";
-
-								// Display error in the streaming message component
-								Events.echoEvent("onShowError", AIChatWidget.this, errorHtml);
-
-								// Re-enable input and show send button
-								streamingInProgress = false;
-								showSendButton();
-								currentStreamingMessage = null;
-								inputBox.setDisabled(false);
-								sendButton.setDisabled(false);
-								inputBox.focus();
-								scrollToBottom();
-								return; // Exit without saving
-							}
-							// Re-throw other exceptions
-							throw ex;
-						}
+						// Finalize streaming message; a too long HTML no longer fails here, it is left out when saving (CLD-3139)
+						streamingMsg.complete();
 
 						// Save AI response to database
 						// Store markdown in CharacterData (for AI API)

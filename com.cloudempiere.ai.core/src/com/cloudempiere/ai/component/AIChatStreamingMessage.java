@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 
-import org.adempiere.exceptions.AdempiereException;
 import org.compiere.util.Env;
 import org.compiere.util.Msg;
 import org.compiere.util.Util;
@@ -870,69 +869,16 @@ public class AIChatStreamingMessage extends Div {
      *
      * @since ADR-054
      */
-    /**
-     * Capture rendered HTML for persistence with field length validation.
-     *
-     * <p>Validates HTML length against CM_ChatEntry.CharacterData field limit
-     * to prevent silent truncation that would break HTML structure on reload.
-     *
-     * @throws org.compiere.util.AdempiereException if HTML exceeds field limit
-     */
     private void captureRenderedHtml() {
         if (streamingContent != null) {
             renderedHtml = streamingContent.getContent();
 
-            int htmlLength = (renderedHtml != null ? renderedHtml.length() : 0);
-
-            // Validate HTML length against database field limit
-            // Get field length from AD_Column for CM_ChatEntry.CharacterData
-            int maxFieldLength = getCharacterDataFieldLength();
-
-            log.debug("[HTML-CAPTURE] Captured rendered HTML | length=" + htmlLength +
-                    " | fieldLimit=" + maxFieldLength +
-                    " | withinLimit=" + (htmlLength <= maxFieldLength));
-
-            if (htmlLength > maxFieldLength) {
-                String errorMsg = String.format(
-                    "AI response HTML too long to save: %d chars exceeds field limit of %d chars. " +
-                    "Increase CM_ChatEntry.CharacterData field length or implement content compression.",
-                    htmlLength, maxFieldLength);
-                log.error("[HTML-CAPTURE] VALIDATION FAILED: " + errorMsg);
-                throw new AdempiereException(errorMsg);
-            } else if (htmlLength > 0) {
-                log.debug("[HTML-CAPTURE] Validation passed - HTML within field limit");
-            }
+            // The length against ContentHTML is checked when the entry is saved (MAIChatEntry.createAIResponse):
+            // an answer whose HTML does not fit is saved without HTML instead of failing (CLD-3139)
+            log.debug("[HTML-CAPTURE] Captured rendered HTML | length="
+                    + (renderedHtml != null ? renderedHtml.length() : 0));
         } else {
             log.warn("[HTML-CAPTURE] streamingContent is null, cannot capture HTML");
-        }
-    }
-
-    /**
-     * Get the field length limit for CM_ChatEntry.CharacterData from AD_Column.
-     *
-     * @return maximum field length in characters, or Integer.MAX_VALUE if not found
-     */
-    private int getCharacterDataFieldLength() {
-        try {
-            // Query AD_Column for CM_ChatEntry.CharacterData field length
-            String sql = "SELECT FieldLength FROM AD_Column " +
-                        "WHERE AD_Table_ID = (SELECT AD_Table_ID FROM AD_Table WHERE TableName = 'CM_ChatEntry') " +
-                        "AND ColumnName = 'CharacterData'";
-
-            log.debug("[HTML-CAPTURE] Querying field length with SQL: " + sql);
-            int fieldLength = org.compiere.util.DB.getSQLValueEx(null, sql);
-
-            if (fieldLength > 0) {
-                log.debug("[HTML-CAPTURE] Retrieved CharacterData field length from AD_Column: " + fieldLength);
-                return fieldLength;
-            } else {
-                log.warn("[HTML-CAPTURE] Query returned invalid field length (" + fieldLength + "), using conservative default 4000");
-                return 4000; // Conservative default
-            }
-        } catch (Exception e) {
-            log.error("[HTML-CAPTURE] Error retrieving field length from AD_Column: " + e.getMessage(), e);
-            log.warn("[HTML-CAPTURE] Falling back to conservative default: 4000");
-            return 4000; // Conservative default on error
         }
     }
 

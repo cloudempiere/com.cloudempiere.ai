@@ -5,6 +5,19 @@
 **Decision Makers:** Development Team
 **Related:** ADR-054 (HTML-Only Chat Message Storage), ADR-047 (Streaming Chat Rendering Best Practices)
 
+## Amendment 2026-12-11 (CLD-3139)
+
+Phase 1 as written below checked the HTML against `CM_ChatEntry.CharacterData` and threw `AdempiereException` above
+the limit. But the HTML is stored in `ContentHTML` (ADR-054 later split markdown into `CharacterData` and HTML into
+`ContentHTML`), so answers were refused for no reason. Now:
+
+- The check runs when the answer is saved (`MAIChatEntry.createAIResponse` → `ChatEntryHtml.forStorage`), against the
+  `ContentHTML` column length from the model's column info.
+- HTML that does not fit is not saved (never cut); the answer is saved with its markdown, and the chat renders the
+  markdown on reload. Nothing is thrown; a WARNING is logged.
+
+The Phase 1 code samples below are historical.
+
 ## Context
 
 Chat messages are stored as rendered HTML in `CM_ChatEntry.CharacterData` (per ADR-054). When HTML length exceeds the database field limit, silent truncation occurs, causing:
