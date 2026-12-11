@@ -4,6 +4,8 @@
 **Date:** 2025-12-03
 **Updated:** 2025-12-10
 **Deciders:** Cloudempiere AI Team
+
+**See also:** [ADR-064](064-ai-consumes-platform-commands.md) (2026-12-11, Proposed) — the ADR-136 walking skeleton (CSV orders through `order.createSales`) is pulled ahead of the phase-3 use cases.
 **Context:** LangChain4j Foundation → Context-First Architecture
 
 ---

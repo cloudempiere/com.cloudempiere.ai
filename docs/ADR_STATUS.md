@@ -1,7 +1,7 @@
 # ADR & Feature Status Analysis
 
-> Last updated: 2026-03-11 (verified against live code — wired vs. scaffolded)
-> Total ADRs: 62 | Fully Wired: ~18 | Scaffolded/Partial: ~18 | Planned/Not Started: ~18 | Blocked (Java 17): 3 | Superseded/Deprecated: 2
+> Last updated: 2026-12-11 — rows for 003, 029, 049, 058 and 064 corrected (CLD-3131); other rows still as verified 2026-03-11.
+> The Java 17 blocker is gone: the plugin runs on iDempiere v14, Java 17, LangChain4j 1.x. Rows that still say "blocked (Java 17)" need a recheck.
 >
 > **Legend**: ✅ = class exists AND wired into live chat path | 🚧 = partial (class exists, not fully wired) | 📋 = not started | ❌ = blocked
 
@@ -13,7 +13,8 @@
 |-----|-------|--------|
 | [001](adr/001-initial-architecture.md) | Initial Architecture & Standards | ✅ Implemented |
 | [002](adr/002-langchain4j-strategic-adoption.md) | LangChain4j Strategic Adoption | ✅ Implemented (70%) — providers done, RAG pending |
-| [003](adr/003-mcp-server-integration.md) | REST API / MCP Server Integration | ❌ Blocked — Java 17 required |
+| [003](adr/003-mcp-server-integration.md) | REST API / MCP Server Integration | ✅ Implemented as the embedded MCP server (`com.cloudempiere.ai.mcp`, CLD-2542); the REST design is superseded |
+| [064](adr/064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands (workspace ADR-136) | 📋 Proposed — builds on the tool-provider SPI (CLD-2549, merged) |
 | [004](adr/004-java-agent-framework.md) | Java Agent Framework (LangChain4j AiServices) | ✅ Implemented |
 
 ---
@@ -74,7 +75,7 @@
 | [026](adr/026-vector-database-strategy.md) | Vector DB Strategy (pgvector) | 🚧 Schema created (`AIG_Embedding`); pgvector persistence pending (Java 17 blocker) |
 | [027](adr/027-implementation-roadmap-priority.md) | Implementation Roadmap & Priority | ✅ Accepted (context-first approach) |
 | [028](adr/028-mcp-applicability-study.md) | MCP Applicability Study | ⚠️ Deprecated — superseded by ADR-003 |
-| [029](adr/029-multi-tenant-ai-access.md) | Multi-Tenant AI Access | 🚧 Partial — `AIG_Provider_Access` table + model exist; **access enforced at UI layer** in `AIChatGadgetFactory.isAvailable()` (chat panel hidden); **not enforced at AIService backend**; dual-identity DB security active |
+| [029](adr/029-multi-tenant-ai-access.md) | Multi-Tenant AI Access | 🚧 Partial — `AIG_Provider_Access` table + model exist; access enforced in `AIChatGadgetFactory.isAvailable()` (chat panel hidden) and in `AIService` (CLD-2541); dual-identity DB security active |
 | [030](adr/030-ecommerce-operations-automation.md) | E-Commerce Operations Automation | 📋 Planned |
 
 ---
@@ -102,7 +103,7 @@
 | ADR | Title | Status |
 |-----|-------|--------|
 | [042](adr/042-ai-hub-provider-integration.md) | AI Hub Provider Integration | ✅ Implemented |
-| [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ❌ Blocked (Java 17) |
+| [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ✅ Implemented without the AD tables (`MCPToolProviderFactory`; CLD-2540, CLD-2543) |
 
 ---
 
@@ -112,7 +113,7 @@
 |-----|-------|--------|
 | [047](adr/047-streaming-chat-rendering-best-practices.md) | Streaming Chat Rendering (`StreamingMarkdownRenderer`) | 🚧 Partial — `StreamingMarkdownRenderer` class exists; **not in streaming pipeline** (see ADR-033) |
 | [048](adr/048-comprehensive-security-strategy.md) | Comprehensive Security (OWASP LLM Top 10) | 📋 Phase 2 |
-| [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ❌ Blocked (Java 17) — ready for iDempiere v11 |
+| [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ✅ Implemented without the AD tables (`MCPToolProviderFactory`; CLD-2540, CLD-2543) |
 | [050](adr/050-plugin-health-prerequisite-verification.md) | Plugin Health & Prerequisite Checks | ✅ Implemented |
 | [051](adr/051-zk-ui-defensive-programming.md) | ZK UI Defensive Programming | ✅ Implemented |
 | [052](adr/052-ai-chat-widget-core-decoupling.md) | AI Chat Widget Core Decoupling | 🚧 Partial — `IAIChatWidgetFactory` removed ✅; `AIChatGadgetFactory` in plugin ✅; **1-line HelpController temp call still in iDempiereCLDE** pending ADR-053 |
@@ -121,7 +122,7 @@
 | [055](adr/055-constrained-markdown-syntax-support.md) | Constrained Markdown Sanitization | 📋 Proposed |
 | [056](adr/056-html-field-length-handling.md) | HTML Field Length Handling | ✅ Implemented |
 | [057](adr/057-context-aware-pii-detection.md) | Context-Aware PII Detection | ✅ Implemented |
-| [058](adr/058-ai-provider-user-role-access-control.md) | Provider-Level Role Access Control | ✅ Implemented — `AD_Role.AIAccessLevel` + `AIG_Provider_Access` enforced in `AIChatGadgetFactory.isAvailable()` (UI layer); not enforced at AIService backend |
+| [058](adr/058-ai-provider-user-role-access-control.md) | Provider-Level Role Access Control | ✅ Implemented — `AD_Role.AIAccessLevel` + `AIG_Provider_Access` enforced in `AIChatGadgetFactory.isAvailable()` (UI) and in `AIService` (backend, CLD-2541) |
 | [059](adr/059-configurable-system-prompt-architecture.md) | Configurable System Prompt (DB-driven addendum, `MAIPromptConfig`) | ✅ Implemented (v0.19.0+) |
 
 ---
@@ -140,10 +141,10 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Fully Wired & Active | ~18 | 001, 002, 004, 006, 007, 008, 027, 031, 035, 036, 039, 042, 050, 051, 056, 057, 058 (UI layer), 059 |
-| 🚧 Scaffolded / Partially Wired | ~18 | 009 (boundary classes only), 010 (ERPAgent only), 011 (agents not reachable), 012 (pgvector blocker), 013 (CostGuard only), 014 (no ExecutionGuard), 015 (link classes unwired), 016 (KbAgent not reachable), 026 (schema only), 029 (UI layer only, not backend), 032 (tests only), 033 (streaming agent only), 037 (stub active, real service disabled), 038 (AIErrorHandler unwired), 040 (ingestors only), 047 (renderer class unwired), 052 (HelpController temp code pending ADR-053), 054 (infra only) |
+| ✅ Fully Wired & Active | ~18 | 001, 002, 004, 006, 007, 008, 027, 031, 035, 036, 039, 042, 050, 051, 056, 057, 003, 049, 058, 059 |
+| 🚧 Scaffolded / Partially Wired | ~18 | 009 (boundary classes only), 010 (ERPAgent only), 011 (agents not reachable), 012 (pgvector blocker), 013 (CostGuard only), 014 (no ExecutionGuard), 015 (link classes unwired), 016 (KbAgent not reachable), 026 (schema only), 029 (access done; multi-tenant service-provider part open), 032 (tests only), 033 (streaming agent only), 037 (stub active, real service disabled), 038 (AIErrorHandler unwired), 040 (ingestors only), 047 (renderer class unwired), 052 (HelpController temp code pending ADR-053), 054 (infra only) |
 | 📋 Not Started / Planned | ~16 | 017, 018, 019, 020, 021, 022, 023, 024, 025, 030, 041, 048, 053, 055, 061, 062 |
-| ❌ Blocked (Java 17) | 3 | 003, 034, 049 |
+| ❌ Blocked (Java 17) | 1 | 034 (recheck: Java 17 is in place) |
 | ⚠️ Superseded/Deprecated | 2 | 005 (→ ADR-012), 028 (→ ADR-003) |
 
 ---
@@ -153,5 +154,5 @@
 | Blocker | Blocks | Resolution |
 |---------|--------|------------|
 | **ADR-026** — pgvector not implemented | RAG (ADR-012), Embeddings (ADR-040), Knowledge Base (ADR-016) | Implement PostgreSQL pgvector extension |
-| **Java 17 migration** | MCP (ADR-003, 049), Gemini streaming (ADR-034), extended thinking, system/tool caching | Upgrade to iDempiere v11 + Java 17 + LangChain4j 1.x |
+| ~~Java 17 migration~~ | Done on v14 (Java 17, LangChain4j 1.x); MCP (ADR-003, 049) shipped | Recheck ADR-034 and the remaining "Java 17" notes |
 | **ADR-060** — schema cache in progress | SQL enrichment (ADR-061), schema-aware prompts (ADR-062) | Complete `ADSchemaCache` on `feat/adr-060-schema-cache` branch |

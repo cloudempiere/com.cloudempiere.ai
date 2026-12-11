@@ -13,6 +13,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 | [001](001-initial-architecture.md) | Initial Architecture and Project Standards | Accepted | 2025-12-01 |
 | [002](002-langchain4j-strategic-adoption.md) | LangChain4j Strategic Adoption | Accepted | 2025-12-01 |
 | [003](003-mcp-server-integration.md) | MCP Server Integration | Accepted | 2025-12-01 |
+| [064](064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands | Proposed | 2026-12-11 |
 | [004](004-java-agent-framework.md) | Java Agent Framework Selection | Accepted | 2025-11-26 |
 | [034](034-google-gemini-provider-integration.md) | Google Gemini Provider Integration | Proposed | 2025-12-03 |
 | [035](035-java-version-strategy.md) | Java Version Strategy and Migration Path | Accepted | 2025-12-04 |

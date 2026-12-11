@@ -1,0 +1,166 @@
+# ADR-064: AI Consumes Platform Commands
+
+## Status
+
+Proposed — the AI plugin's part of workspace ADR-136 (draft), which is Proposed too. Nothing here is implemented yet
+except the tool-provider SPI (CLD-2549) it builds on.
+
+## Date
+
+2026-12-11
+
+## Deciders
+
+Cloudempiere AI Team, platform architect (ADR-136)
+
+## Context and Problem Statement
+
+The AI plugin can read but not write. `ERPTools` and `RagTools` only select and look up; the domain bundles
+(`ai.sales`, `ai.purchasing`, `ai.inventory`, …) register agents and tools that the chat never reaches, and
+`OrchestratorAgent` is registered but never called (ADR-009, 010, 011). `ExecutionGuard` (ADR-014) is designed but no
+tool path calls it, because no tool writes.
+
+The requests that drive the next step are writes: "import this CSV of orders", "fix these addresses", "map these
+supplier characteristics", "create the AP invoice from this PDF" (ADR-023, ADR-024; the use case registry of ADR-136).
+The same writes are needed by REST, GraphQL, the integration engine and partner APIs. If the AI plugin builds its own
+write tools per table, it duplicates business rules that already live in `MOrder`, model validators and `DocAction`, and
+the AI becomes a privileged path that bypasses what other channels enforce.
+
+Workspace ADR-136 (draft) decides that **every write goes through a command**: a curated business operation
+(`order.createSales`, `bpartner.upsert`, `price.set`, `invoice.createVendor`) registered as an OSGi service, with a typed
+draft, a `VALIDATE` mode (transaction rolled back, side effects off) and an `APPLY` mode, references by business key
+(`FOUND` / `NOT_FOUND` / `AMBIGUOUS` with candidates), and one error vocabulary (`userErrors`). All channels, the AI
+among them, are thin adapters over that registry.
+
+This ADR records what that means for the AI plugin.
+
+## Decision Drivers
+
+- The AI gets no privileged write path: the same rules, roles and audit as every other channel.
+- No business logic in the AI plugin; prompts and tools only.
+- A person decides every write the AI proposes, until a policy explicitly allows otherwise.
+- Other bundles (integration, e-invoicing, support intake) need an LLM without depending on the AI capability bundle.
+- Reuse what exists: the tool-provider SPI, MCP server, `ExecutionGuard`, dual identity (ADR-007), access per role
+  (ADR-058).
+
+## Considered Options
+
+1. **Write tools per table in the AI plugin** (`createOrder`, `updateBPartner` as `@Tool` methods calling `MOrder`).
+2. **Generic CRUD tool** over the REST API or `PO`.
+3. **Commands from the platform registry, exposed as tools through the SPI** — chosen.
+
+## Decision Outcome
+
+Chosen option 3. The AI plugin consumes platform commands; it owns prompts, conversation, and the review experience, not
+domain writes.
+
+### 1. Commands reach the chat and MCP through the tool-provider SPI
+
+A command tool provider implements `IAIToolProvider` (`getName`, `isAvailable(ctx)`, `createTools(ctx)`; CLD-2549) and
+builds one tool per command from the command registry: name, description and JSON schema of the draft. The chat agents
+and the MCP server already collect every available provider, so a new command bundle appears in both without changes to
+the AI plugin.
+
+- `@ToolHints` comes from the command's properties: `command.writes=false` → `readOnly=true`; writes →
+  `readOnly=false, destructive=true` unless the command declares itself additive. MCP clients see the same hints.
+- A command the caller's role may not run is not listed (the SPI's rule "tools a caller may not use are never listed").
+
+### 2. The AI runs `VALIDATE`; a person runs `APPLY`
+
+- Tools call commands in `VALIDATE` only. The result (plan, `userErrors`, `AMBIGUOUS` candidates) goes back to the model
+  so it can fix its draft or ask the person.
+- `APPLY` is never a tool. The chat shows the validated plan with an Apply button; the person's click calls the command
+  in `APPLY` mode with the person as initiator and the AI user as actor (ADR-007).
+- `ExecutionGuard.assessRisk(action, tableName, affectedRecords, amount)` becomes that gate, fed from the plan: Apply is
+  offered to the person (`REQUIRE_CONFIRMATION`), needs a supervisor (`REQUIRE_HUMAN_APPROVAL`), is refused (`BLOCK`),
+  or — only where a policy allows it later — runs without a click (`AUTO_APPROVE`). Until such a policy exists, every
+  AI-originated write needs a click, whatever `assessRisk` returns.
+- Over MCP, external agents get the same `VALIDATE` tools. `APPLY` for an external agent needs an explicit grant per
+  role and command (open point 2).
+
+### 3. One access check in every channel
+
+AI access (ADR-058) is enforced in `AIService` since CLD-2541. The command dispatcher adds its channel check (`chat`,
+`mcp`) on top: the role must be allowed the AI channel **and** the command. Neither check replaces the other.
+
+### 4. `com.cloudempiere.ai.api` for other bundles
+
+A lib-level API (in `iDempiereCLDE/extracted-libs`, per ADR-136) with `complete()`, `extract(schema)` returning typed
+JSON, and `embed()`; tenant and provider resolution, budget (`CostGuard`) and audit are inside. `ai.core` registers the
+implementation as an OSGi service. Integration, e-invoicing and the support intake call the interface and never
+`Require-Bundle` the AI plugin.
+
+### 5. AI steps in pipelines only propose
+
+When the inbound engine (ADR-136) runs a contract step marked for AI — mapping an unknown attribute value, translating,
+drafting a description, reading a value from a photo — the rule without AI runs first and the model gets only what is
+left. What it produces has a proposed state until a person approves it; approved answers are written back into the
+contract so the next run needs no model. The same holds for a recipe: a contract the AI drafted for a customer's file
+format replays without the LLM once a person has approved it (ADR-041).
+
+### 6. Domain bundles keep prompts and read tools
+
+`ai.sales`, `ai.purchasing` and the other domain bundles keep their prompts and read tools and register them through
+the SPI. Their writes come from domain commands, not from new `@Tool` methods.
+
+### Confirmation
+
+- A command registered in a test bundle appears as a chat tool and an MCP tool with the right hints, and disappears
+  when the role is denied the command.
+- A tool call returns a `VALIDATE` result; no record is committed.
+- Apply from the chat commits through the command and writes an audit row with both identities.
+- `ExecutionGuard` returns `BLOCK` for a prohibited plan and the Apply button is not offered.
+- No class in `com.cloudempiere.ai.*` calls `save()`, `saveEx()` or `processIt()` on a business document.
+
+## Pros and Cons of the Options
+
+### Option 1: Write tools per table in the AI plugin
+
+- Good: fast for the first use case.
+- Bad: duplicates business rules; every write tool needs its own access, audit and validation; REST, GraphQL and the
+  integration engine cannot reuse it.
+
+### Option 2: Generic CRUD tool
+
+- Good: covers every table at once.
+- Bad: the model must know iDempiere's table structure, lookups and document actions; no dry run; errors come back as
+  database messages, not as fields a person can fix. This is the problem ADR-136 sets out to remove.
+
+### Option 3: Commands from the platform registry — chosen
+
+- Good: one definition of each write for every channel; real validation in `VALIDATE`; structured errors and candidates
+  the model can act on; the AI plugin stays small.
+- Bad: depends on the command layer (ADR-136), which does not exist yet; until the first command bundle exists the AI
+  still cannot write.
+
+## More Information
+
+### Order of work in the AI plugin
+
+1. Walking skeleton (ADR-136): `order.createSales` as the first command; the command tool provider in `ai.core`; the
+   chat CSV dataset with a read-only grid and an Apply bar; `ExecutionGuard` as the gate.
+2. `com.cloudempiere.ai.api` extraction; `extract(schema)` used by e-invoicing and the support intake.
+3. Domain bundles move their planned writes to commands; `OrchestratorAgent` routing is decided again on top of the
+   registry (ADR-010, 011).
+
+### Effect on other ADRs
+
+| ADR | Change |
+|---|---|
+| 009 / 010 / 011 | Domain tools reach the chat through the SPI; writes come from commands. Orchestration is revisited after the walking skeleton. |
+| 014 | `ExecutionGuard` becomes the gate for Apply (decision 2); its plan-level inputs come from the `VALIDATE` result. |
+| 023 / 024 | OCR and import normalisation run as inbound-engine contracts with AI steps that propose (decision 5), targeting commands. |
+| 027 | The walking skeleton (orders) comes before the use-case order of phase 3. |
+| 041 | A chain or recipe is an inbound-engine contract; approved contracts replay without the LLM. |
+| 058 | Unchanged; enforcement is in `AIService` since CLD-2541. The dispatcher adds the per-command check. |
+
+### Open points
+
+1. Whether the command tool provider lives in `ai.core` or in the command lib (it needs no AI types beyond the SPI).
+2. `APPLY` for external MCP agents: per-role, per-command grant, or never.
+3. How the chat renders a plan with many rows (grid in a side pane vs. summary plus link), shared with ADR-136's UI lib.
+
+### Links
+
+- Workspace ADR-136 (draft): one command layer for every write, an inbound engine, a bus and AI as surfaces.
+- CLD-2549: tool-provider SPI. CLD-2541: ADR-058 enforcement in `AIService`. CLD-3131: this ADR.

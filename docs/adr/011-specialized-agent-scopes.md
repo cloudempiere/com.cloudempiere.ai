@@ -1,6 +1,8 @@
 # ADR-011: Specialized Agent Scopes by Business Domain
 
 **Status**: Partially Implemented — 5 domain agent classes exist and are registered as OSGi services; **not reachable via the current chat path** (OrchestratorAgent is not wired into AIService)
+
+**See also:** [ADR-064](064-ai-consumes-platform-commands.md) (2026-12-11, Proposed) — domain agents keep prompts and read tools; their writes come from platform commands, not from new `@Tool` methods.
 **Date**: 2025-12-01
 **Updated**: 2026-03-11
 **Deciders**: Architecture Team, Business Stakeholders
