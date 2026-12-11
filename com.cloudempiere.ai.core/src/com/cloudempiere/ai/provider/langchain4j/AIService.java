@@ -68,8 +68,7 @@ import dev.langchain4j.service.tool.ToolProvider;
  * AIChatWidget → AIService → ERPStreamingAgent/SimpleStreamingAgent
  * </pre>
  *
- * <p><strong>Note:</strong> {@link com.cloudempiere.ai.rag.RAGConversationService} exists
- * but is NOT yet wired. This class (AIService) handles all chat functionality.
+ * <p>This class (AIService) handles all chat functionality; RAG reaches the agents as tools ({@code RagTools}).
  *
  * <hr>
  *
@@ -108,7 +107,6 @@ import dev.langchain4j.service.tool.ToolProvider;
  * @author Cloudempiere
  * @version 0.19.0
  * @since ADR-002 LangChain4j Strategic Adoption
- * @see com.cloudempiere.ai.rag.RAGConversationService RAGConversationService (not yet wired)
  */
 
 @Component(
@@ -189,6 +187,23 @@ public class AIService implements IAIService {
 
     /** Default conversation memory size */
     private static final int DEFAULT_MEMORY_SIZE = 20;
+
+    /**
+     * Starts the builder of a non-streaming agent with its system prompt set, as the streaming agents have it
+     * (ADR-008). Every synchronous agent (chat, execute, cached) must start here: {@link ERPAgent} has no
+     * {@code @SystemMessage}, so an agent built without a system message provider runs with no system prompt at all
+     * (CLD-3139). Public so the separate test bundle can call it.
+     *
+     * @param agentType    the agent interface
+     * @param model        the chat model
+     * @param systemPrompt the full system prompt (language instruction, base prompt, operator addendum)
+     * @return the builder; callers add tools and memory
+     */
+    public static <T> AiServices<T> agentBuilder(Class<T> agentType, ChatModel model, String systemPrompt) {
+        return AiServices.builder(agentType)
+            .chatModel(model)
+            .systemMessageProvider(memoryId -> systemPrompt);
+    }
 
     /**
      * Assembles the tool objects of a chat agent: ERP tools first, then the RAG tools when present,
@@ -663,8 +678,8 @@ public class AIService implements IAIService {
                 // Use chatMemoryProvider for @MemoryId support in ERPAgent
                 // The provider returns our thread-aware memory for any session ID
                 final ThreadAwareChatMemory memoryForProvider = memory;
-                AiServices<ERPAgent> erpAgentBuilder = AiServices.builder(ERPAgent.class)
-                    .chatModel(model)
+                String systemPrompt = buildSystemPromptWithLanguage(ctx, chat.getCM_Chat_ID(), true, provider.getAIG_Provider_ID());
+                AiServices<ERPAgent> erpAgentBuilder = agentBuilder(ERPAgent.class, model, systemPrompt)
                     .tools(toolsList)
                     .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER)
                     .chatMemoryProvider(memoryId -> memoryForProvider);
@@ -682,8 +697,8 @@ public class AIService implements IAIService {
 
                 // Use SimpleAgent which has a system prompt without tool instructions
                 final ThreadAwareChatMemory memoryForProvider = memory;
-                SimpleAgent agent = AiServices.builder(SimpleAgent.class)
-                    .chatModel(model)
+                String systemPrompt = buildSystemPromptWithLanguage(ctx, chat.getCM_Chat_ID(), false, provider.getAIG_Provider_ID());
+                SimpleAgent agent = agentBuilder(SimpleAgent.class, model, systemPrompt)
                     .chatMemoryProvider(memoryId -> memoryForProvider)
                     .build();
 
@@ -1820,8 +1835,11 @@ public class AIService implements IAIService {
                     log.log(Level.FINE, "Execute: Agent created with ERPTools only (RAG not available)");
                 }
 
-                AiServices<ERPAgent> executeAgentBuilder = AiServices.builder(ERPAgent.class)
-                    .chatModel(model)
+                // execute runs without conversation context, but ERPAgent declares @MemoryId, so LangChain4j
+                // refuses an agent without memory: give each call a fresh one (CLD-3139)
+                AiServices<ERPAgent> executeAgentBuilder = agentBuilder(ERPAgent.class, model,
+                        buildSystemPromptWithLanguage(ctx, 0, true, provider.getAIG_Provider_ID()))
+                    .chatMemory(MessageWindowChatMemory.withMaxMessages(DEFAULT_MEMORY_SIZE))
                     .tools(toolsList)
                     .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER);
                 ToolProvider mcpToolProviderExecute = MCPToolProviderFactory.forCaller(ctx, provider);
@@ -1836,8 +1854,9 @@ public class AIService implements IAIService {
                 log.info("Provider " + provider.getAIGProviderType() +
                         " doesn't support tools, using SimpleAgent");
 
-                SimpleAgent agent = AiServices.builder(SimpleAgent.class)
-                    .chatModel(model)
+                SimpleAgent agent = agentBuilder(SimpleAgent.class, model,
+                        buildSystemPromptWithLanguage(ctx, 0, false, provider.getAIG_Provider_ID()))
+                    .chatMemory(MessageWindowChatMemory.withMaxMessages(DEFAULT_MEMORY_SIZE))
                     .build();
 
                 response = agent.execute(processedGoal);
@@ -1894,8 +1913,8 @@ public class AIService implements IAIService {
                 log.log(Level.FINE, "getOrCreateAgent: Agent created with ERPTools only (RAG not available)");
             }
 
-            return AiServices.builder(ERPAgent.class)
-                .chatModel(model)
+            return agentBuilder(ERPAgent.class, model,
+                    buildSystemPromptWithLanguage(ctx, 0, true, provider.getAIG_Provider_ID()))
                 .tools(toolsList)
                 .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER)
                 .chatMemory(memory)
@@ -1905,8 +1924,8 @@ public class AIService implements IAIService {
             log.info("Provider " + provider.getAIGProviderType() +
                     " doesn't support tools, creating SimpleAgent");
             // Return a wrapper that adapts SimpleAgent to ERPAgent interface
-            SimpleAgent simpleAgent = AiServices.builder(SimpleAgent.class)
-                .chatModel(model)
+            SimpleAgent simpleAgent = agentBuilder(SimpleAgent.class, model,
+                    buildSystemPromptWithLanguage(ctx, 0, false, provider.getAIG_Provider_ID()))
                 .chatMemory(memory)
                 .build();
             // Wrap SimpleAgent in ERPAgent adapter

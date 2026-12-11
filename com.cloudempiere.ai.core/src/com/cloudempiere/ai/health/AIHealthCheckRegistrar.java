@@ -38,6 +38,10 @@ public class AIHealthCheckRegistrar {
 
 	private static final CLogger log = CLogger.getCLogger(AIHealthCheckRegistrar.class);
 
+	/** Check names; the chat's availability depends on these two (AIPluginHealthService.CHAT_CHECK_NAMES) */
+	static final String CHECK_PROVIDER_TABLE = "AI Provider Table";
+	static final String CHECK_ACTIVE_PROVIDER = "Active AI Provider";
+
 	private volatile IHealthService healthService;
 	private volatile boolean registered = false;
 
@@ -89,7 +93,7 @@ public class AIHealthCheckRegistrar {
 
 			// Register AI features
 			healthService.registerFeature("rag", "pgvector Extension");
-			healthService.registerFeature("chat", "Active AI Provider");
+			healthService.registerFeature(AIUIService.FEATURE_CHAT, CHECK_ACTIVE_PROVIDER);
 
 			registered = true;
 			log.info("Registered AI health checks with core service");
@@ -126,7 +130,7 @@ public class AIHealthCheckRegistrar {
 
 		@Override
 		public String getCheckName() {
-			return "AI Provider Table";
+			return CHECK_PROVIDER_TABLE;
 		}
 
 		@Override
@@ -165,7 +169,7 @@ public class AIHealthCheckRegistrar {
 
 		@Override
 		public String getCheckName() {
-			return "Active AI Provider";
+			return CHECK_ACTIVE_PROVIDER;
 		}
 
 		@Override

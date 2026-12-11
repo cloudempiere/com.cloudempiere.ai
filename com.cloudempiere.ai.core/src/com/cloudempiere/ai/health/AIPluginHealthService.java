@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
@@ -165,6 +166,32 @@ public class AIPluginHealthService {
 			return coreHealthService.getFailures();
 		}
 		return Collections.emptyList();
+	}
+
+	/** Check names the chat depends on, as AIHealthCheckRegistrar registers them */
+	public static final Set<String> CHAT_CHECK_NAMES = Set.of(
+		AIHealthCheckRegistrar.CHECK_PROVIDER_TABLE, AIHealthCheckRegistrar.CHECK_ACTIVE_PROVIDER);
+
+	/**
+	 * Why the chat is unavailable, or null when it is available.
+	 *
+	 * <p>With the core health service bound, only the AI's own chat checks count: core
+	 * {@code isHealthy()} and {@code isFeatureAvailable()} fail whenever any plugin's critical or required check
+	 * fails, which would hide the chat for an unrelated reason (CLD-3139). In standalone mode the AI checks are the
+	 * only ones, so {@link #isHealthy()} decides.
+	 *
+	 * @return the failing check's message, or null
+	 */
+	public String getChatUnavailableReason() {
+		if (coreHealthService != null) {
+			for (CheckResult failure : coreHealthService.getFailures()) {
+				if (CHAT_CHECK_NAMES.contains(failure.getCheckName())) {
+					return failure.getCheckName() + ": " + failure.getMessage();
+				}
+			}
+			return null;
+		}
+		return isHealthy() ? null : getStatusMessage();
 	}
 
 	/**

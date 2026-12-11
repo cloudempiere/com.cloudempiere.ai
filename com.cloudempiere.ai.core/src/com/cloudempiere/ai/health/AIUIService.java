@@ -126,10 +126,14 @@ public final class AIUIService {
 		}, featureName);
 	}
 
+	/** Feature the AI chat needs; AIHealthCheckRegistrar registers it with the core health service */
+	public static final String FEATURE_CHAT = "chat";
+
 	/**
-	 * Check if AI features are available.
+	 * Check if the AI chat is available: only the AI's own chat checks decide, see
+	 * {@link AIPluginHealthService#getChatUnavailableReason()} (CLD-3139).
 	 *
-	 * @return Result with availability status
+	 * @return Result with availability status; when not available, the message names the failing check
 	 */
 	public static Result<Boolean> checkAvailability() {
 		AIPluginHealthService health = AIPluginHealthService.getInstance();
@@ -137,8 +141,9 @@ public final class AIUIService {
 			return Result.notAvailable(getUnavailableMessage());
 		}
 
-		if (!health.isHealthy()) {
-			return Result.notAvailable(health.getStatusMessage());
+		String reason = health.getChatUnavailableReason();
+		if (reason != null) {
+			return Result.notAvailable(reason);
 		}
 
 		return Result.success(true);

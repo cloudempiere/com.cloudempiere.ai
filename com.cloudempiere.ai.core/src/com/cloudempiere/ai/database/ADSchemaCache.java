@@ -23,9 +23,10 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
+import org.compiere.model.I_AD_Column;
+import org.compiere.util.CCache;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
 
@@ -40,7 +41,7 @@ import com.cloudempiere.ai.database.dto.ADTableMeta;
  * AI tool call.
  *
  * <p>Adapted from idempiere-hub's SchemaCache (Java 17/Quarkus) for
- * iDempiere's OSGi runtime. Uses a simple ConcurrentHashMap
+ * iDempiere's OSGi runtime. Uses an iDempiere CCache (cleared by Cache Reset)
  * instead of Quarkus CDI. Lazy-loaded on first access.
  *
  * <p>Holds physical columns only: a virtual column (non-empty {@code ColumnSQL}) has no database column, so SQL
@@ -64,8 +65,13 @@ public class ADSchemaCache {
     /** Singleton instance */
     private static final ADSchemaCache INSTANCE = new ADSchemaCache();
 
-    /** Cache: tableName (UPPER_CASE) -> ADTableMeta */
-    private final Map<String, ADTableMeta> cache = new ConcurrentHashMap<>();
+    /**
+     * Cache: tableName (UPPER_CASE) -> ADTableMeta. A CCache on AD_Column, so iDempiere clears it on Cache Reset
+     * and whenever a column changes (string keys: a record reset clears all); the next lookup reloads (CLD-3139).
+     * Expiry stays with {@link #CACHE_TTL_MINUTES}.
+     */
+    private final Map<String, ADTableMeta> cache =
+        new CCache<>(I_AD_Column.Table_Name, "AI_ADSchemaCache", 2000, 0, false, 0);
 
     /** When cache was last loaded (millis since epoch) */
     private volatile long lastLoadedTime = 0;
@@ -204,7 +210,7 @@ public class ADSchemaCache {
     }
 
     /**
-     * Clear cache (e.g., on CacheMgt reset).
+     * Clear the cache; iDempiere's Cache Reset does the same through CCache.
      */
     public synchronized void reset() {
         cache.clear();

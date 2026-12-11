@@ -12,6 +12,14 @@ Implemented
 
 - Development Team
 
+## Amendment 2026-12-11 (CLD-3139)
+
+The map is now a `CCache<String, ADTableMeta>` on `AD_Column` (`ADSchemaCache.java`), no longer a plain
+`ConcurrentHashMap`. The reason given below for avoiding `CCache` does not hold: the singleton is created when
+`ERPTools` first uses it, which is after server start and inside the OSGi runtime, so `CacheMgt` registration works.
+Effect: iDempiere's Cache Reset and any `AD_Column` change clear the cache (string keys, so a record reset clears all),
+and the next lookup reloads it. The 30-minute TTL stays. The "No `ICacheReset` integration" gap below is closed.
+
 ## Context and Problem Statement
 
 The AI plugin's `ERPTools` class queries the iDempiere database on every tool call without any cached knowledge of the Application Dictionary schema. When the LLM needs to write SQL, it either guesses table/column names (causing hallucinations) or must first call `getTableMetadata()` as a separate round-trip, adding latency and token cost.
@@ -270,7 +278,7 @@ Result: the same question in one query and 2 round trips, ~11 s.
 
 ## Known Gaps
 
-- No `ICacheReset` integration — cache does not invalidate on AD changes, only on TTL
+- ~~No `ICacheReset` integration — cache does not invalidate on AD changes, only on TTL~~ closed by the 2026-12-11 amendment (CCache)
 - No translation support — column/table names always in base language
 - Column validation does not check subquery aliases
 - LLM may skip `prepareQuery`/`getTableMetadata` on first attempt despite `@Tool` guidance (relies on model compliance)

@@ -1,0 +1,3 @@
+{
+  "disposable": ["com.cloudempiere.ai.core/lib/", "com.cloudempiere.ai.deps/lib/"]
+}

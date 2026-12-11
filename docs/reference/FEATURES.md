@@ -273,7 +273,7 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 
 | Feature | Priority | Technology | Description |
 |---------|----------|------------|-------------|
-| **RAG in Chat Flow** | 🔴 Critical | RAGContextManager | Semantic context retrieval |
+| **RAG in Chat Flow** | 🔴 Critical | RagTools (RAGContextManager removed, CLD-3139) | Semantic context retrieval |
 | **Streaming Responses** | 🔴 Critical | StreamingChatModel | Token-by-token rendering |
 | **Legacy Code Removal** | 🟡 Medium | Refactoring | Remove AIConversationService (~1,500 lines) |
 
