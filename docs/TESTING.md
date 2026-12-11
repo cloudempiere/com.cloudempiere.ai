@@ -40,8 +40,14 @@ pass `getTrxName()` to every model, `Query` and `DB` call; use `DictionaryIDs`, 
 Garden World records; do not depend on today's date or on test order.
 
 ```bash
-./mvnw verify -Pintegration -DskipTests=false -Didempiere.home=/path/to/folder/with/idempiere.properties
+./mvnw clean verify -Pintegration -DskipTests=false -Didempiere.home=/path/to/folder/with/idempiere.properties
+# one class: add -Dtest=UsageRecorderTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
+
+`clean` matters: a second run without it fails to install the test runtime ("Only one of the following can be
+installed at once"), because the previous build is still in `com.cloudempiere.ai.test/target/work`. The runner is
+`junit59`; the v14 target platform cannot install the JUnit 5.8 runner (CLD-3135). Locally, build with
+`-P '!cloudempiere-local'` unless the sibling P2 builds the local profile points at exist.
 
 Provider tests skip themselves (`assumeTrue`) when `ANTHROPIC_API_KEY` or the AWS credentials are not set.
 

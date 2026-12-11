@@ -33,12 +33,12 @@ import com.cloudempiere.ai.guardrails.GuardedStreamCallback;
 import com.cloudempiere.ai.guardrails.InputGuard;
 import com.cloudempiere.ai.guardrails.OutputGuard;
 import com.cloudempiere.ai.guardrails.dto.GuardResult;
-import com.cloudempiere.ai.model.MAIBudget;
 import com.cloudempiere.ai.model.MAIPromptConfig;
 import com.cloudempiere.ai.model.MAIProvider;
-import com.cloudempiere.ai.model.MAIUsageMetrics;
 import com.cloudempiere.ai.core.service.LanguageDetectionService;
 import com.cloudempiere.ai.observability.CostGuard;
+import com.cloudempiere.ai.observability.UsageCountingChatModel;
+import com.cloudempiere.ai.observability.UsageRecorder;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.provider.langchain4j.mcp.MCPToolProviderFactory;
 import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
@@ -438,6 +438,8 @@ public class AIService implements IAIService {
         log.info("AIService.chat: session=" + sessionId +
                 ", message=" + message.substring(0, Math.min(50, message.length())));
 
+        long startMillis = System.currentTimeMillis();
+        UsageCountingChatModel countedModel = null;
         try {
             String processedMessage = message;
             int clientId = Env.getAD_Client_ID(ctx);
@@ -486,7 +488,8 @@ public class AIService implements IAIService {
             // AI CALL
             // ================================================================
 
-            ERPAgent agent = getOrCreateAgent(provider, ctx, sessionId);
+            countedModel = new UsageCountingChatModel(LangChain4jProviderFactory.getOrCreate(provider));
+            ERPAgent agent = getOrCreateAgent(provider, ctx, sessionId, countedModel);
             String response = agent.chat(sessionId, processedMessage);
 
             // ================================================================
@@ -512,6 +515,8 @@ public class AIService implements IAIService {
         } catch (Exception e) {
             log.severe("Chat failed: " + e.getMessage());
             throw new RuntimeException("AI chat failed: " + e.getMessage(), e);
+        } finally {
+            recordUsage(ctx, provider, countedModel, startMillis, sessionId, "chat", "SYNC", "CHAT");
         }
     }
 
@@ -557,6 +562,9 @@ public class AIService implements IAIService {
                 ", thread=" + threadRootId +
                 ", message=" + message.substring(0, Math.min(50, message.length())));
 
+        long startMillis = System.currentTimeMillis();
+        UsageCountingChatModel model = null;
+        String usageSessionId = null;
         try {
             String processedMessage = message;
             int clientId = Env.getAD_Client_ID(ctx);
@@ -651,10 +659,11 @@ public class AIService implements IAIService {
             // AI CALL
             // ================================================================
 
-            ChatModel model = LangChain4jProviderFactory.getOrCreate(provider);
+            model = new UsageCountingChatModel(LangChain4jProviderFactory.getOrCreate(provider));
 
             // Build session ID for the agent
             String sessionId = chat.getCM_Chat_ID() + "-" + memory.getCurrentThreadRootId();
+            usageSessionId = sessionId;
             String response;
 
             // Check if provider supports tools (non-streaming mode)
@@ -732,6 +741,8 @@ public class AIService implements IAIService {
             // Log full stack trace to identify NPE location
             log.log(Level.SEVERE, "ChatWithContext failed: " + errorMsg, e);
             return ChatResult.error("AI chat failed: " + errorMsg, threadRootId);
+        } finally {
+            recordUsage(ctx, provider, model, startMillis, usageSessionId, "chat-tools", "SYNC", "CHAT");
         }
     }
 
@@ -1339,43 +1350,20 @@ public class AIService implements IAIService {
                         inputTokens + ", out=" + outputTokens);
                 }
 
-                int latencyMs = (int) (streamingEndTime - metrics.startTime);
-
-                // Calculate cost in microdollars (1 USD = 1,000,000 microdollars)
-                int costMicrodollars = calculateCostMicrodollars(metrics.modelName, inputTokens, outputTokens);
-
-                // Persist metrics
-                MAIUsageMetrics.record(
-                    metrics.ctx,
-                    metrics.userId,
-                    metrics.roleId,
-                    metrics.providerId,
-                    "chat-streaming-tools",  // agentName (updated to reflect tools support)
-                    "STREAMING",             // agentType
-                    metrics.modelName,
-                    inputTokens,
-                    outputTokens,
-                    costMicrodollars,
-                    latencyMs,
-                    metrics.sessionId,
-                    "CHAT_STREAMING",        // requestType
-                    null                     // trxName (auto-commit)
-                );
-
-                log.info("[METRICS] Recorded: model=" + metrics.modelName +
-                    ", tokens=" + (inputTokens + outputTokens) +
-                    ", cost=$" + String.format("%.6f", costMicrodollars / 1000000.0) +
-                    ", latency=" + latencyMs + "ms");
-
-                // Update AIG_Budget CurrentDailyAmt / CurrentMonthlyAmt
-                // 1 cent = 10,000 microdollars
-                int costCents = costMicrodollars / 10000;
-                if (costCents > 0) {
-                    MAIBudget budget = MAIBudget.getEffective(metrics.ctx, metrics.userId, null, null);
-                    if (budget != null && !budget.addUsage(costCents)) {
-                        log.warning("[METRICS] Failed to update budget for user=" + metrics.userId);
-                    }
-                }
+                UsageRecorder.Usage usage = new UsageRecorder.Usage();
+                usage.userId = metrics.userId;
+                usage.roleId = metrics.roleId;
+                usage.providerId = metrics.providerId;
+                usage.agentName = "chat-streaming-tools";
+                usage.agentType = "STREAMING";
+                usage.requestType = "CHAT_STREAMING";
+                usage.modelName = (response != null && response.modelName() != null)
+                    ? response.modelName() : metrics.modelName;
+                usage.sessionId = metrics.sessionId;
+                usage.inputTokens = inputTokens;
+                usage.outputTokens = outputTokens;
+                usage.latencyMs = streamingEndTime - metrics.startTime;
+                UsageRecorder.record(metrics.ctx, usage);
 
             } catch (Exception e) {
                 log.log(Level.WARNING, "[METRICS] Failed to record metrics: " + e.getMessage(), e);
@@ -1778,6 +1766,8 @@ public class AIService implements IAIService {
         requireAccess(provider, ctx, "execute");
         log.info("AIService.execute: " + goal.substring(0, Math.min(50, goal.length())));
 
+        long startMillis = System.currentTimeMillis();
+        UsageCountingChatModel model = null;
         try {
             String processedGoal = goal;
             int clientId = Env.getAD_Client_ID(ctx);
@@ -1816,7 +1806,7 @@ public class AIService implements IAIService {
             // AI CALL
             // ================================================================
 
-            ChatModel model = LangChain4jProviderFactory.create(provider);
+            model = new UsageCountingChatModel(LangChain4jProviderFactory.create(provider));
             String response;
 
             // Check if provider supports tools (non-streaming mode)
@@ -1883,19 +1873,20 @@ public class AIService implements IAIService {
         } catch (Exception e) {
             log.severe("Execute failed: " + e.getMessage());
             throw new RuntimeException("AI execution failed: " + e.getMessage(), e);
+        } finally {
+            recordUsage(ctx, provider, model, startMillis, null, "execute", "SYNC", "EXECUTE");
         }
     }
 
     /**
      * Get or create an agent for the given provider and session.
      */
-    private ERPAgent getOrCreateAgent(MAIProvider provider, Properties ctx, String sessionId) {
+    private ERPAgent getOrCreateAgent(MAIProvider provider, Properties ctx, String sessionId, ChatModel model) {
         // Get or create memory for this session
         MessageWindowChatMemory memory = memoryCache.computeIfAbsent(sessionId,
             id -> MessageWindowChatMemory.withMaxMessages(DEFAULT_MEMORY_SIZE));
 
-        // Create agent (agents are stateless, memory is per-session)
-        ChatModel model = LangChain4jProviderFactory.getOrCreate(provider);
+        // Create agent (agents are stateless, memory is per-session); the model counts this request's tokens
 
         // Check if provider supports tools (non-streaming mode)
         if (supportsTools(provider)) {
@@ -2169,62 +2160,28 @@ public class AIService implements IAIService {
     // ========================================================================
 
     /**
-     * Calculate cost in microdollars based on model pricing.
-     *
-     * <p>Pricing (per 1M tokens):
-     * <ul>
-     *   <li>Claude Sonnet 4: $3 input, $15 output</li>
-     *   <li>Claude Haiku: $0.25 input, $1.25 output</li>
-     *   <li>Claude Opus: $15 input, $75 output</li>
-     *   <li>GPT-4o: $5 input, $15 output</li>
-     *   <li>Ollama (local): Free</li>
-     * </ul>
-     *
-     * @param modelName Model identifier
-     * @param inputTokens Input token count
-     * @param outputTokens Output token count
-     * @return Cost in microdollars (1 USD = 1,000,000 microdollars)
+     * Records one synchronous request: the tokens {@code model} counted over all its calls (ADR-013, CLD-3135).
+     * Called from {@code finally}, so a request that fails after some model calls (a tool error, a timeout) still
+     * records the tokens paid for; nothing is recorded when no model call answered (blocked input, first call failed).
      */
-    private static int calculateCostMicrodollars(String modelName, int inputTokens, int outputTokens) {
-        if (modelName == null) {
-            modelName = "";
+    private void recordUsage(Properties ctx, MAIProvider provider, UsageCountingChatModel model, long startMillis,
+            String sessionId, String agentName, String agentType, String requestType) {
+        if (model == null || model.getCalls() == 0) {
+            return;
         }
-        String model = modelName.toLowerCase();
-
-        // Rates in dollars per 1M tokens
-        double inputRatePerMillion;
-        double outputRatePerMillion;
-
-        if (model.contains("opus")) {
-            inputRatePerMillion = 15.0;
-            outputRatePerMillion = 75.0;
-        } else if (model.contains("haiku")) {
-            inputRatePerMillion = 0.25;
-            outputRatePerMillion = 1.25;
-        } else if (model.contains("sonnet") || model.contains("claude")) {
-            // Claude Sonnet 4 / 3.5 Sonnet
-            inputRatePerMillion = 3.0;
-            outputRatePerMillion = 15.0;
-        } else if (model.contains("gpt-4o-mini")) {
-            inputRatePerMillion = 0.15;
-            outputRatePerMillion = 0.6;
-        } else if (model.contains("gpt-4o") || model.contains("gpt-4")) {
-            inputRatePerMillion = 5.0;
-            outputRatePerMillion = 15.0;
-        } else if (model.contains("llama") || model.contains("mistral") || model.contains("ollama")) {
-            // Local models are free
-            return 0;
-        } else {
-            // Default to Sonnet pricing
-            inputRatePerMillion = 3.0;
-            outputRatePerMillion = 15.0;
-        }
-
-        // Calculate cost: (tokens / 1M) * rate * 1M (for microdollars)
-        double inputCost = (inputTokens / 1_000_000.0) * inputRatePerMillion * 1_000_000;
-        double outputCost = (outputTokens / 1_000_000.0) * outputRatePerMillion * 1_000_000;
-
-        return (int) (inputCost + outputCost);
+        UsageRecorder.Usage usage = new UsageRecorder.Usage();
+        usage.userId = Env.getAD_User_ID(ctx);
+        usage.roleId = Env.getAD_Role_ID(ctx);
+        usage.providerId = provider.getAIG_Provider_ID();
+        usage.agentName = agentName;
+        usage.agentType = agentType;
+        usage.requestType = requestType;
+        usage.modelName = model.getModelName() != null ? model.getModelName() : getModelNameForProvider(provider);
+        usage.sessionId = sessionId;
+        usage.inputTokens = model.getInputTokens();
+        usage.outputTokens = model.getOutputTokens();
+        usage.latencyMs = System.currentTimeMillis() - startMillis;
+        UsageRecorder.record(ctx, usage);
     }
 
     // ========================================================================

@@ -37,7 +37,7 @@
 | [010](adr/010-agent-orchestration-architecture.md) | Agent Orchestration | 🚧 Partial — `ERPAgent` + `ERPTools` live; tool-provider SPI wired (`AIService.java:656,1191,1816,1890`; `McpServlet.java:173`); `OrchestratorAgent.chat` (`OrchestratorAgent.java:92`) has no caller; direction changed by ADR-064 |
 | [011](adr/011-specialized-agent-scopes.md) | Specialized Agent Scopes | 🚧 Present, not reachable — 5 agents and 5 tool classes are DS services (`com.cloudempiere.ai.{sales,inventory,purchasing,support,kb}/OSGI-INF`), none implements `IAIToolProvider`, so chat and MCP never see them |
 | [012](adr/012-rag-based-context-retrieval.md) | RAG Context Retrieval | 🚧 Partial — `RagTools` added on chat and MCP when RAG is available (`AIService.java:652-655,1190`; `McpServlet.java:168`); K_Entry embedded on change (`KEntryEventHandler.java:94`); `RagService.ingestAll` (`RagService.java:297`) has no caller; needs pgvector (ADR-026) |
-| [013](adr/013-observability-cost-tracking.md) | Observability & Cost Tracking | 🚧 Partial — usage recorded on the streaming path only (`AIService.java:1333`), not batch or MCP; `CostGuard` and `AIG_Budget` live; `AIMetricsListener` never instantiated; prices hard-coded (`AIService.java:2169`), `AIG_ModelPricing` unused |
+| [013](adr/013-observability-cost-tracking.md) | Observability & Cost Tracking | ✅ Implemented (CLD-3135, mechanism per ADR-065) — one `AIG_UsageMetrics` row per request on streaming, synchronous chat and `execute` (`UsageRecorder`); prices from `AIG_ModelPricing` (`ModelPrices`); `CostGuard` checks budgets derived from the stored rows; MCP calls no model, so it records nothing; dashboards not built |
 | [014](adr/014-guardrails-and-safety.md) | Guardrails & Safety | 🚧 Partial — `InputGuard` (`AIService.java:454,568,941`) and `OutputGuard` (`:698`, streaming `:876`) live with 7 detectors; `ExecutionGuard` has no caller — nothing to gate until the first write tool (ADR-064) |
 | [015](adr/015-conversational-ux-patterns.md) | Conversational UX Patterns | 🚧 Partial — `ZoomLinkProcessor` wired (`AIMessageRenderer.java:121`); pattern-based record links removed unwired (CLD-3139); parameter chains, proactive insights, action links absent |
 | [016](adr/016-knowledge-base-agent.md) | Knowledge Base Agent | 🚧 Present, not reachable — `KbAgent`, `KbTools` (6 tools) are DS services but not `IAIToolProvider`s |
@@ -118,7 +118,7 @@
 
 ---
 
-## Schema, Prompts and Commands (060–064)
+## Schema, Prompts, Commands and Usage (060–065)
 
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
@@ -127,6 +127,7 @@
 | [062](adr/062-schema-aware-system-prompt.md) | Schema-Aware System Prompt | 🚧 Partial — tier 3 (RAG over AD metadata via `RagTools`, `AIService.java:1188-1191`) works; tier 1 (table list in the prompt) and `SchemaAwarePromptBuilder` do not exist; the unwired `RAGContextManager` / `RAGConversationService` were removed (CLD-3139) |
 | [063](adr/063-role-based-prompt-profile-routing.md) | Role-Based Prompt Profile Routing | 🚧 Phase 1 done — `PromptProfileResolver.resolve()` called from `AIService.java:1731`; phases 2 and 3 do not exist |
 | [064](adr/064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands (workspace ADR-136) | 📋 Proposed — the SPI it builds on is wired: `AIToolProviders.collect()` from chat (`AIService.java:656,1191,1816,1890`) and MCP (`McpServlet.java:173`); no provider implements it yet |
+| [065](adr/065-usage-recording-per-request.md) | Usage Recording per Request | ✅ Implemented — `UsageCountingChatModel` + `UsageRecorder` in `AIService` (`recordUsage`, streaming completion); `MAIBudget.refreshFromUsage` |
 
 ---
 
@@ -134,8 +135,8 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 19 | 002, 003, 004, 006, 007, 008, 031, 035, 037, 038, 042, 047, 049, 050, 054, 056, 058, 059, 060 |
-| 🚧 Partial / present, not called | 25 | 009, 010, 011, 012, 013, 014, 015, 016, 018, 019, 026, 029, 032, 033, 036, 039, 040, 048, 051, 052, 055, 057, 061, 062, 063 |
+| ✅ Implemented | 21 | 002, 003, 004, 006, 007, 008, 013, 031, 035, 037, 038, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065 |
+| 🚧 Partial / present, not called | 24 | 009, 010, 011, 012, 014, 015, 016, 018, 019, 026, 029, 032, 033, 036, 039, 040, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |
 | ⚠️ Superseded | 1 | 005 (→ ADR-012) |
@@ -148,6 +149,8 @@
 
 - Fixed in CLD-3139: long answers refused (ADR-056), batch and `execute` agents without system prompt (ADR-008),
   `execute` failing for lack of chat memory, chat health stubs (ADR-050/051).
+- Fixed in CLD-3135: usage and cost recorded only on the streaming path, with hard-coded prices, and sub-cent
+  requests never reaching the budget (ADR-013, ADR-065).
 
 **Not reachable**
 
@@ -158,18 +161,17 @@
 
 **Not recorded / not configured**
 
-- Usage and cost only on the streaming path; prices hard-coded; `AIMetricsListener` unused (ADR-013).
 - pgvector not installed in the database; RAG falls back to the in-memory store (ADR-026).
 - Chat sharing is a stub that always returns OWNER (ADR-036).
 - No security violation table or audit logger; `ExecutionGuard` unused until the first write tool (ADR-048, 014).
 
 **Dead code to wire or delete**
 
-- Unused models `MAIModelPricing`, `MAIEmbedding`, `MAIIngestionMetadata`, `MAIProviderAccess` (ADR-006); pricing and
-  embedding models belong to CLD-3135 and CLD-3136. `RAGConversationService`, `RAGContextManager`,
+- Unused models `MAIEmbedding`, `MAIIngestionMetadata`, `MAIProviderAccess` (ADR-006); the embedding model belongs to
+  CLD-3136. `MAIModelPricing` is used since CLD-3135; `AIMetricsListener` and its `UsageMetrics` DTO were deleted. `RAGConversationService`, `RAGContextManager`,
   `ChatRecordLinkRenderer`, `RecordReferenceExtractor` and the legacy `provider/dto` classes were deleted in CLD-3139.
 
-**Stale ADR texts** — status headers or Java 11 / LangChain4j 0.35 notes contradict the code in ADR-001, 002, 004, 013,
+**Stale ADR texts** — status headers or Java 11 / LangChain4j 0.35 notes contradict the code in ADR-001, 002, 004,
 016, 026, 027, 029, 031, 033, 036, 037, 038, 039, 047, 054, 055, 060, 061, 062.
 
 ---

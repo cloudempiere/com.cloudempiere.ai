@@ -22,7 +22,9 @@ import java.util.Properties;
 
 import org.compiere.model.Query;
 import org.compiere.util.CLogger;
+import org.compiere.util.DB;
 import org.compiere.util.Env;
+import org.compiere.util.TimeUtil;
 
 /**
  * Model class for AIG_UsageMetrics (ADR-013).
@@ -43,7 +45,7 @@ import org.compiere.util.Env;
  * @author Cloudempiere AI Team
  * @version 1.0.0
  * @since v0.11.0
- * @see com.cloudempiere.ai.observability.AIMetricsListener
+ * @see com.cloudempiere.ai.observability.UsageRecorder
  * @see com.cloudempiere.ai.observability.CostGuard
  */
 public class MAIUsageMetrics extends X_AIG_UsageMetrics {
@@ -240,6 +242,18 @@ public class MAIUsageMetrics extends X_AIG_UsageMetrics {
     // ========================================================================
     // Query Methods
     // ========================================================================
+
+    /**
+     * Requests of a tenant recorded today (CLD-3135; was {@code AIMetricsListener.getTodayRequestCount}).
+     *
+     * @param clientId tenant
+     * @return number of AIG_UsageMetrics rows since midnight
+     */
+    public static int countToday(int clientId) {
+        Timestamp today = TimeUtil.trunc(new Timestamp(System.currentTimeMillis()), TimeUtil.TRUNC_DAY);
+        return DB.getSQLValueEx(null,
+            "SELECT COUNT(*) FROM AIG_UsageMetrics WHERE AD_Client_ID=? AND RequestTimestamp>=?", clientId, today);
+    }
 
     /**
      * Get usage metrics by ID.
