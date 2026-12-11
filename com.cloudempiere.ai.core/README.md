@@ -37,38 +37,13 @@ Core infrastructure for AI capabilities in iDempiere. Provides shared business l
 
 ### 1. Provider Framework (`com.cloudempiere.ai.provider`)
 
-**Purpose:** Unified interface for AI providers (Anthropic, AWS Bedrock, Ollama, OpenAI).
+The chat runs on LangChain4j (section 2). What remains here:
 
-**Key Classes:**
-- `IAIProvider` - Provider interface with text generation, embeddings, vision
-- `AIProviderFactory` - OSGi service (@Component) for provider instantiation
-- `AIProviderException` - Exception with error codes and retry flags
+- `AIProviderException` - exception with error codes and a retryable flag
+- `dto.AIStreamCallback` - streaming callback used by `AIService` and the chat widget
 
-**DTOs:**
-- `AIRequest` - Request wrapper (Builder pattern)
-- `AIResponse` - Response with tokens, cost, function calls
-- `AIMessage` - Conversation message (role, content, tools)
-- `AITokenUsage` - Token tracking (input, output, total)
-- `AIModelCapabilities` - Feature flags (streaming, vision, tools)
-- `AIFunction` / `AIFunctionCall` - Tool use support
-- `AIStreamCallback` - Streaming interface
-
-**Example:**
-```java
-IAIProvider provider = AIProviderFactory.getProvider(providerId);
-
-AIRequest request = AIRequest.builder()
-    .message("Summarize sales for Q4 2025")
-    .model("claude-3-5-sonnet-20241022")
-    .temperature(0.7)
-    .maxTokens(4096)
-    .build();
-
-AIResponse response = provider.generateText(request);
-System.out.println(response.getContent());
-System.out.println("Tokens: " + response.getTokenUsage().getTotalTokens());
-System.out.println("Cost: $" + response.getCost());
-```
+The earlier provider-neutral API (`IAIProvider`, `AIProviderFactory`, `AIRequest`, `AIResponse`, `AIMessage`, …) was
+removed: the last DTOs went in CLD-3139. Agents and tools use LangChain4j types directly.
 
 ### 2. LangChain4j Integration (`com.cloudempiere.ai.provider.langchain4j`)
 
@@ -346,35 +321,10 @@ mvn test -Dtest=LangChain4jProviderFactoryTest
 
 ## Usage in Domain Plugins
 
-```java
-// com.cloudempiere.ai.sales/src/.../SalesAgent.java
-import com.cloudempiere.ai.provider.IAIProvider;
-import com.cloudempiere.ai.provider.dto.AIRequest;
-import com.cloudempiere.ai.provider.dto.AIResponse;
-import com.cloudempiere.ai.boundary.DomainBoundary;
-import com.cloudempiere.ai.database.SecureDatabaseQueryExecutor;
-
-public class SalesAgent {
-    private DomainBoundary boundary = new SalesDomainBoundary();
-    private IAIProvider provider;
-
-    public String analyzeSales(int orderId) {
-        // Domain boundary validation
-        boundary.validateReadTable("C_Order");
-
-        // Secure database query
-        SecureQueryResult result = SecureDatabaseQueryExecutor.executeSecureQuery(...);
-
-        // AI analysis
-        AIRequest request = AIRequest.builder()
-            .message("Analyze this order: " + result.getResultSetAsJSON())
-            .build();
-
-        AIResponse response = provider.generateText(request);
-        return response.getContent();
-    }
-}
-```
+A domain plugin offers tools to the chat agent through the `IAIToolProvider` SPI
+(`com.cloudempiere.ai.provider.langchain4j.tools`, ADR-064): implement `createTools(Properties)` returning objects
+with LangChain4j `@Tool` methods, register the class as a DS component, and read data through
+`SecureDatabaseQueryExecutor` so the asking user's role applies.
 
 ## Dependencies
 

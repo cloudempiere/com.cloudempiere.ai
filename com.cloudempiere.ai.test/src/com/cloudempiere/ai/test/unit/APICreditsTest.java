@@ -17,15 +17,12 @@ import com.cloudempiere.ai.test.categories.UnitTest;
 import com.cloudempiere.ai.test.support.TestLogger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
-
-import com.cloudempiere.ai.provider.dto.AIRateLimitStatus;
 
 /**
  * Tests for API credit/billing error detection.
@@ -187,123 +184,6 @@ class APICreditsTest {
             assertThat(userMessage)
                 .as("Rate limit message should suggest retry")
                 .containsIgnoringCase("try again");
-        }
-    }
-
-    // ========================================================================
-    // Rate Limit Status Tests
-    // ========================================================================
-
-    @Nested
-    @UnitTest
-@DisplayName("Rate Limit Status Parsing")
-    class RateLimitStatusTests {
-
-        @Test
-        @UnitTest
-@DisplayName("Should parse Anthropic rate limit headers")
-        void shouldParseRateLimitHeaders() {
-            log.section("Testing Rate Limit Header Parsing");
-
-            // Simulate Anthropic response headers
-            int requestsLimit = 1000;
-            int requestsRemaining = 950;
-            int inputTokensLimit = 450000;
-            int inputTokensRemaining = 420000;
-            int outputTokensLimit = 90000;
-            int outputTokensRemaining = 85000;
-
-            log.input("Requests", requestsRemaining + "/" + requestsLimit);
-            log.input("Input Tokens", inputTokensRemaining + "/" + inputTokensLimit);
-            log.input("Output Tokens", outputTokensRemaining + "/" + outputTokensLimit);
-
-            // Create and populate status
-            AIRateLimitStatus status = new AIRateLimitStatus();
-            status.setLimitRequests(requestsLimit);
-            status.setRemainingRequests(requestsRemaining);
-            status.setLimitInputTokens(inputTokensLimit);
-            status.setRemainingInputTokens(inputTokensRemaining);
-            status.setLimitOutputTokens(outputTokensLimit);
-            status.setRemainingOutputTokens(outputTokensRemaining);
-
-            log.output("Requests Usage %", String.format("%.1f%%", status.getRequestsUsagePercent()));
-            log.output("Input Tokens Usage %", String.format("%.1f%%", status.getInputTokensUsagePercent()));
-            log.output("Output Tokens Usage %", String.format("%.1f%%", status.getOutputTokensUsagePercent()));
-            log.output("Approaching Limit", status.isApproachingLimit());
-            log.output("Critical", status.isCritical());
-            log.var("summary", status.getSummary());
-
-            assertThat(status.getRequestsUsagePercent()).isCloseTo(5.0, within(0.1));
-            assertThat(status.getInputTokensUsagePercent()).isCloseTo(6.67, within(0.1));
-            assertThat(status.isApproachingLimit()).isFalse();
-            assertThat(status.isCritical()).isFalse();
-        }
-
-        @Test
-        @UnitTest
-@DisplayName("Should detect approaching rate limit")
-        void shouldDetectApproachingLimit() {
-            log.section("Testing Approaching Limit Detection");
-
-            AIRateLimitStatus status = new AIRateLimitStatus();
-            status.setLimitRequests(1000);
-            status.setRemainingRequests(150); // 85% used
-            status.setLimitInputTokens(450000);
-            status.setRemainingInputTokens(400000);
-            status.setLimitOutputTokens(90000);
-            status.setRemainingOutputTokens(80000);
-
-            log.output("Requests Usage %", String.format("%.1f%%", status.getRequestsUsagePercent()));
-            log.output("Approaching Limit", status.isApproachingLimit());
-
-            assertThat(status.getRequestsUsagePercent()).isCloseTo(85.0, within(0.1));
-            assertThat(status.isApproachingLimit()).isTrue();
-            assertThat(status.isCritical()).isFalse();
-        }
-
-        @Test
-        @UnitTest
-@DisplayName("Should detect critical rate limit")
-        void shouldDetectCriticalLimit() {
-            log.section("Testing Critical Limit Detection");
-
-            AIRateLimitStatus status = new AIRateLimitStatus();
-            status.setLimitRequests(1000);
-            status.setRemainingRequests(30); // 97% used
-            status.setLimitInputTokens(450000);
-            status.setRemainingInputTokens(400000);
-            status.setLimitOutputTokens(90000);
-            status.setRemainingOutputTokens(80000);
-
-            log.output("Requests Usage %", String.format("%.1f%%", status.getRequestsUsagePercent()));
-            log.output("Critical", status.isCritical());
-
-            assertThat(status.getRequestsUsagePercent()).isCloseTo(97.0, within(0.1));
-            assertThat(status.isCritical()).isTrue();
-        }
-
-        @Test
-        @UnitTest
-@DisplayName("Should format summary for display")
-        void shouldFormatSummary() {
-            log.section("Testing Summary Formatting");
-
-            AIRateLimitStatus status = new AIRateLimitStatus();
-            status.setLimitRequests(1000);
-            status.setRemainingRequests(900);
-            status.setLimitInputTokens(450000);
-            status.setRemainingInputTokens(405000);
-            status.setLimitOutputTokens(90000);
-            status.setRemainingOutputTokens(81000);
-            status.setCreditStatus("ok");
-
-            String summary = status.getSummary();
-            log.output("Summary", summary);
-
-            assertThat(summary).contains("Requests:");
-            assertThat(summary).contains("Input:");
-            assertThat(summary).contains("Output:");
-            assertThat(summary).contains("Credits: ok");
         }
     }
 

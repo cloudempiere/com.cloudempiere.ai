@@ -724,7 +724,7 @@ public class MarkdownTableRenderer {
      * <p>Zoom links are identified by the presence of:
      * <ul>
      *   <li>class="ai-zoom-link" (from ZoomLinkProcessor)</li>
-     *   <li>class="ai-record-link" (from ChatRecordLinkRenderer)</li>
+     *   <li>class="ai-record-link" (record links)</li>
      * </ul>
      *
      * <p>These links are safe to preserve without escaping because they're
@@ -737,7 +737,7 @@ public class MarkdownTableRenderer {
         if (text == null || text.isEmpty()) {
             return false;
         }
-        // Check for zoom link markers from ZoomLinkProcessor and ChatRecordLinkRenderer
+        // Check for zoom and record link markers
         return text.contains("class=\"ai-zoom-link\"") ||
                text.contains("class=\"ai-record-link\"");
     }

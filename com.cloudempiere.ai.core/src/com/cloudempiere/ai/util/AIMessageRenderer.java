@@ -120,11 +120,9 @@ public class AIMessageRenderer {
 		if (widgetId != null && ctx != null) {
 			processed = ZoomLinkProcessor.processZoomLinks(processed, ctx, widgetId);
 
-			// FUTURE (ADR-039): Pattern-based extraction for natural references like "SO-1234"
-			// Currently bypassed - requires vector DB for fast lookup across 2000+ tables.
-			// See RecordReferenceExtractor and ChatRecordLinkRenderer for implementation.
-			// Uncomment when vector DB caching is available:
-			// processed = ChatRecordLinkRenderer.extractAndRender(processed, ctx, widgetId);
+			// FUTURE (ADR-039): pattern-based links for natural references like "SO-1234" need a fast lookup across
+			// all tables; the unwired first attempt (RecordReferenceExtractor, ChatRecordLinkRenderer) was removed
+			// in CLD-3139 and is in git history.
 		}
 
 		// Step 5: Normalize excessive line breaks AGAIN after table/link rendering
