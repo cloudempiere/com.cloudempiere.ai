@@ -77,7 +77,7 @@
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
 | [031](adr/031-chat-panel-langchain4j-chatmodel-integration.md) | Chat Panel LangChain4j Integration | ✅ Implemented — `AIChatWidget.java:1519` → `AIService.chatStreamingWithContext` (`AIService.java:747`), `ThreadAwareChatMemory` (`AIService.java:588`), stop button (`AIChatWidget.java:186-201`), tests (`ThreadAwareChatMemoryTrimTest`, `AIServiceToolsTest`) |
-| [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Partial — test bundle in the reactor (`pom.xml:41`), 48 test classes with categories; `.github/workflows/ci.yml` exists but is `continue-on-error: true` (`ci.yml:59`) and the test pom sets `skipTests=true` (`com.cloudempiere.ai.test/pom.xml:68`), so CI only compiles tests; no coverage |
+| [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Partial — unit tier (830 tests) runs in CI on every PR and fails on a red test (`.github/workflows/ci.yml`, `run-unit-tests.sh --coverage`, CLD-3134); line coverage 14.5 % (2026-12-11, [TESTING.md](TESTING.md#coverage-baseline)); integration tests local only (Garden World DB + OSGi runtime); MCP tests against `McpServlet` open |
 | [033](adr/033-streaming-thinking-timeline-ux.md) | Streaming + Thinking Timeline UX | 🚧 Partial — streaming and tool timeline wired (`AIService.java:1202` `ERPStreamingAgent`; `AIChatWidget.java:1247` → `AIChatStreamingMessage` with `StreamingMarkdownRenderer`, `:196,571`; tool events `ERPTools.java:1045,1059`); thinking UI exists (`AIChatStreamingMessage.java:756`) but nothing produces thinking — extended thinking is off (`LangChain4jProviderFactory.java:596-599`). Not blocked by Java any more |
 | [034](adr/034-google-gemini-provider-integration.md) | Google Gemini Provider | 📋 Not started — no Gemini provider type, class or jar; the Java 11 / LangChain4j 0.35 blocker is gone |
 | [035](adr/035-java-version-strategy.md) | Java Version Strategy (11 → 17) | ✅ Implemented — every bundle is JavaSE-17 (e.g. `com.cloudempiere.ai.core/META-INF/MANIFEST.MF:7`), LangChain4j 1.20.0 embedded (`com.cloudempiere.ai.deps/META-INF/MANIFEST.MF:9`) |
@@ -182,8 +182,9 @@
 
 ## Test coverage (2026-12-11)
 
-Static check — which production classes are referenced by any test. Measured line coverage needs a JaCoCo run
-(CLD-3134).
+Static check — which production classes are referenced by any test. Measured line coverage (JaCoCo, unit tier,
+CLD-3134): **14.5 %** of lines; guardrails 87.6 %, mcp 73.5 %, core 71.6 % — per package in
+[TESTING.md](TESTING.md#coverage-baseline).
 
 | Bundle | Classes | Referenced by a test |
 |--------|---------|----------------------|
@@ -193,10 +194,9 @@ Static check — which production classes are referenced by any test. Measured l
 | `com.cloudempiere.ai.sales`, `inventory`, `purchasing`, `support` | 3 each | 0 |
 
 - 50 test files; the tier annotations appear 418 × `@UnitTest`, 20 × `@IntegrationTest`, 3 × `@E2ETest`.
-- **Untested safety code:** all 7 guardrail detectors (`guardrails/detect/`: `PiiDetector`, `InjectionDetector`,
-  `SqlInjectionDetector`, `CredentialLeakDetector`, …) have no test.
+- The 7 guardrail detectors (`guardrails/detect/`) are tested directly since CLD-3134 (`GuardrailDetectorsTest`).
 - Also untested: `ERPStreamingAgent`, `PromptProfileResolver`, `BedrockClients`, `ChunkCleaner`, most `I_`/`X_`/`M`
   models (3 of 32 referenced).
 - Fully referenced: the tool-provider SPI (`provider/langchain4j/tools`) and the MCP client (`provider/langchain4j/mcp`).
-- **CI does not run the tests:** `com.cloudempiere.ai.test/pom.xml:68` sets `skipTests=true` and the CI job is
-  `continue-on-error: true` (`.github/workflows/ci.yml:59`), so tests only compile. No coverage tool is configured.
+- **CI** runs the unit tier (830 tests) on every push and PR and fails on a red test; coverage is in the job summary
+  (CLD-3134). Integration tests run locally only ([TESTING.md](TESTING.md)).
