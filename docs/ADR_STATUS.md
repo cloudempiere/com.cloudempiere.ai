@@ -1,139 +1,132 @@
-# ADR & Feature Status Analysis
+# ADR & Feature Status
 
-> Last updated: 2026-12-11 — rows for 003, 029, 049, 058 and 064 corrected (CLD-3131); other rows still as verified 2026-03-11.
-> The Java 17 blocker is gone: the plugin runs on iDempiere v14, Java 17, LangChain4j 1.x. Rows that still say "blocked (Java 17)" need a recheck.
+> **Checked against the code:** 2026-12-11, `origin/master` at `0422a74` (CLD-3133).
+> Every row was traced from the live entry points — chat (`AIService`, `AIChatWidget`, streaming classes), MCP
+> (`McpServlet`), DS components in `OSGI-INF/` and AD/migration registrations. A class that exists but is not
+> reached from those counts as *present, not called*.
 >
-> **Legend**: ✅ = class exists AND wired into live chat path | 🚧 = partial (class exists, not fully wired) | 📋 = not started | ❌ = blocked
+> The plugin runs on iDempiere v14, Java 17 and LangChain4j 1.20; no row is blocked by Java any more.
+>
+> **Legend:** ✅ implemented and reached from a live path · 🚧 partial, or present but not called · 📋 not started ·
+> 📝 decision or strategy only · ⚠️ superseded
+>
+> ADR-043 to ADR-046 do not exist.
 
 ---
 
-## Core Architecture (001–004)
+## Core Architecture (001–008)
 
-| ADR | Title | Status |
+| ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [001](adr/001-initial-architecture.md) | Initial Architecture & Standards | ✅ Implemented |
-| [002](adr/002-langchain4j-strategic-adoption.md) | LangChain4j Strategic Adoption | ✅ Implemented (70%) — providers done, RAG pending |
-| [003](adr/003-mcp-server-integration.md) | REST API / MCP Server Integration | ✅ Implemented as the embedded MCP server (`com.cloudempiere.ai.mcp`, CLD-2542); the REST design is superseded |
-| [064](adr/064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands (workspace ADR-136) | 📋 Proposed — builds on the tool-provider SPI (CLD-2549, merged) |
-| [004](adr/004-java-agent-framework.md) | Java Agent Framework (LangChain4j AiServices) | ✅ Implemented |
+| [001](adr/001-initial-architecture.md) | Initial Architecture & Standards | 📝 Decision only — process standards; the listed docs now live in `docs/reference/`; the text still says Java 11 (lines 168, 342) |
+| [002](adr/002-langchain4j-strategic-adoption.md) | LangChain4j Strategic Adoption | ✅ Implemented — LangChain4j 1.20.0 embedded (`com.cloudempiere.ai.deps/META-INF/MANIFEST.MF:9-18`), agents via `AiServices` (`AIService.java:666,1202,1823,1897`); legacy `provider/dto` classes (`AIRequest`, `AIResponse`, `AIHealthStatus`, …) have no callers left |
+| [003](adr/003-mcp-server-integration.md) | REST API / MCP Server Integration | ✅ Implemented as the embedded MCP server — `com.cloudempiere.ai.mcp` (`WEB-INF/web.xml` → `McpServlet`), exposes `ERPTools`, `RagTools` and SPI tools (`McpServlet.java:168-173`); the REST design is superseded |
+| [004](adr/004-java-agent-framework.md) | Java Agent Framework (LangChain4j) | ✅ Implemented — `ERPAgent`, `ERPStreamingAgent`, `SimpleAgent`, `SimpleStreamingAgent`; providers registered in `LangChain4jProviderFactory.java:135-167` |
+| [005](adr/005-intelligent-data-source-routing.md) | Intelligent Data Source Routing | ⚠️ Superseded (→ ADR-012) — the `routing/*` code was deleted (commit 2b2fd29) |
+| [006](adr/006-data-model-architecture.md) | Data Model | ✅ Implemented — `AIG_*` tables in `migration/postgresql`, chat on core `CM_Chat` (`MAIChat extends MChat`), models via `Activator.java:28`; `MAIModelPricing`, `MAIEmbedding`, `MAIIngestionMetadata`, `MAIProviderAccess` have no callers |
+| [007](adr/007-database-security-model.md) | DB Security — Dual Identity | ✅ Implemented — `SecureDatabaseQueryExecutor.java:145` (AI user), `:226` (`role.addAccessSQL`), `:277` (`AIG_QueryAudit`); live through `ERPTools.java:117` in chat and MCP |
+| [008](adr/008-llm-instruction-following.md) | LLM Instruction Following | ✅ Streaming only — system prompt and operator addendum through `systemMessageProvider` (`AIService.java:1207,1235`); **gap:** the batch path (`AIService.java:666`, `-Dai.chat.streaming=false`) builds `ERPAgent` without a system prompt; temperature 0.7 (`LangChain4jProviderFactory.java:487`) |
 
 ---
 
-## Data, Security & Routing (005–008)
+## Agents, RAG, Observability, Guardrails (009–016)
 
-| ADR | Title | Status |
+| ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [005](adr/005-intelligent-data-source-routing.md) | Intelligent Data Source Routing (regex-based) | ⚠️ Superseded by ADR-012 (code still active) |
-| [006](adr/006-data-model-architecture.md) | Data Model (AIG_Provider, AIG_Chat, etc.) | ✅ Implemented |
-| [007](adr/007-database-security-model.md) | DB Security — Dual-Identity Model | ✅ Implemented (`SecureDatabaseQueryExecutor`) |
-| [008](adr/008-llm-instruction-following.md) | LLM Instruction Following (structured prompts) | ✅ Implemented |
+| [009](adr/009-domain-boundaries-agent-scope.md) | Domain Boundaries | 🚧 Partial — `DomainBoundary.validateReadTable` (`DomainBoundary.java:60`) only used by unreachable domain tools; `OrchestratorAgent` / `IOrchestrator` have no callers |
+| [010](adr/010-agent-orchestration-architecture.md) | Agent Orchestration | 🚧 Partial — `ERPAgent` + `ERPTools` live; tool-provider SPI wired (`AIService.java:656,1191,1816,1890`; `McpServlet.java:173`); `OrchestratorAgent.chat` (`OrchestratorAgent.java:92`) has no caller; direction changed by ADR-064 |
+| [011](adr/011-specialized-agent-scopes.md) | Specialized Agent Scopes | 🚧 Present, not reachable — 5 agents and 5 tool classes are DS services (`com.cloudempiere.ai.{sales,inventory,purchasing,support,kb}/OSGI-INF`), none implements `IAIToolProvider`, so chat and MCP never see them |
+| [012](adr/012-rag-based-context-retrieval.md) | RAG Context Retrieval | 🚧 Partial — `RagTools` added on chat and MCP when RAG is available (`AIService.java:652-655,1190`; `McpServlet.java:168`); K_Entry embedded on change (`KEntryEventHandler.java:94`); `RagService.ingestAll` (`RagService.java:297`) has no caller; needs pgvector (ADR-026) |
+| [013](adr/013-observability-cost-tracking.md) | Observability & Cost Tracking | 🚧 Partial — usage recorded on the streaming path only (`AIService.java:1333`), not batch or MCP; `CostGuard` and `AIG_Budget` live; `AIMetricsListener` never instantiated; prices hard-coded (`AIService.java:2169`), `AIG_ModelPricing` unused |
+| [014](adr/014-guardrails-and-safety.md) | Guardrails & Safety | 🚧 Partial — `InputGuard` (`AIService.java:454,568,941`) and `OutputGuard` (`:698`, streaming `:876`) live with 7 detectors; `ExecutionGuard` has no caller — nothing to gate until the first write tool (ADR-064) |
+| [015](adr/015-conversational-ux-patterns.md) | Conversational UX Patterns | 🚧 Partial — `ZoomLinkProcessor` wired (`AIMessageRenderer.java:121`); `ChatRecordLinkRenderer` / `RecordReferenceExtractor` not called (`AIMessageRenderer.java:127`); parameter chains, proactive insights, action links absent |
+| [016](adr/016-knowledge-base-agent.md) | Knowledge Base Agent | 🚧 Present, not reachable — `KbAgent`, `KbTools` (6 tools) are DS services but not `IAIToolProvider`s |
 
 ---
 
-## Agent Architecture (009–016)
+## Use Cases (017–025, 030)
 
-| ADR | Title | Status |
+| ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [009](adr/009-domain-boundaries-agent-scope.md) | Domain Boundaries (5-boundary framework) | 🚧 Partial — boundary classes + domain agents exist; `OrchestratorAgent` **not wired into chat flow** |
-| [010](adr/010-agent-orchestration-architecture.md) | Agent Orchestration (layered LangChain4j) | 🚧 Partial — `ERPAgent` + `ERPTools` in use; `OrchestratorAgent` prepared but bypassed |
-| [011](adr/011-specialized-agent-scopes.md) | Specialized Agents (Inventory/Sales/Purchasing) | 🚧 Partial — 5 agent classes registered as OSGi services; not reachable via current chat path |
-| [012](adr/012-rag-based-context-retrieval.md) | RAG-Based Context Retrieval | 🚧 Plumbing wired in AIService — **inactive until pgvector installed** (ADR-026 blocker) |
-| [013](adr/013-observability-cost-tracking.md) | Observability & Cost Tracking | 🚧 Partial — `CostGuard` active; `AIMetricsListener` **not registered** (no token/cost persistence) |
-| [014](adr/014-guardrails-and-safety.md) | Guardrails & Safety (3-tier risk pipeline) | 🚧 Partial — `InputGuard` + `OutputGuard` active; `ExecutionGuard` class exists but **not wired** |
-| [015](adr/015-conversational-ux-patterns.md) | Conversational UX Patterns | 🚧 Partial — `ChatRecordLinkRenderer`/`ZoomLinkProcessor` classes exist but **not called**; `ParameterChainHandler`, `ProactiveInsightEngine` not implemented |
-| [016](adr/016-knowledge-base-agent.md) | Knowledge Base Agent Domain | 🚧 Partial — `KbAgent`/`KbTools` exist as OSGi services; **not reachable** via current chat path |
+| [017](adr/017-chart-executive-overview.md) | Chart Executive Overview | 📋 Not started — `ChartExplainerAgent`/`ChartExplainerTools` do not exist; `ChartContextProvider` is registered (`context/AIContextProviderRegistry.java:96`) but the chat only requests `"WINDOW"` (`component/AIChatWidget.java:2165`) |
+| [018](adr/018-sales-opportunity-summary.md) | Sales Opportunity Summary | 🚧 Present, not called — `SalesAgent.analyzeOpportunity()` (`com.cloudempiere.ai.sales/.../agent/SalesAgent.java:151`) and `SalesTools.searchOpportunities` are DS components; only `OrchestratorAgent.chat()` uses them and nothing calls that; summary agent, context provider and UI do not exist |
+| [019](adr/019-support-ticket-classification.md) | Support Ticket Classification | 🚧 Present, not called — `SupportAgent.classifyTicket()` (`com.cloudempiere.ai.support/.../agent/SupportAgent.java:137`) has no caller or trigger; `EmailParser`, `TicketCreator`, batch processor do not exist |
+| [020](adr/020-email-gateway-enhancement.md) | Email Gateway Enhancement | 📋 Not started — none of `SignatureDetector`, `EmailImageFilter`, `TextCleaner`, `EmailEnhancement*` exist |
+| [021](adr/021-product-catalog-enhancement.md) | Product Catalog Enhancement | 📋 Not started — `ProductCatalogAgent`, `ProductContextProvider`, `BrandVoiceConfig` do not exist |
+| [022](adr/022-translation-wizard.md) | Translation Wizard | 📋 Not started — `TranslationAgent`, `TranslationService`, `AIG_TranslationGlossary` do not exist |
+| [023](adr/023-ocr-invoice-processing.md) | OCR Invoice Processing | 📋 Not started — extraction and matching agents, `AIInvoiceCreator` do not exist |
+| [024](adr/024-import-data-normalization.md) | Import Data Normalization | 📋 Not started — normalisers, `DuplicateDetector`, `AIImportService` do not exist; now points to ADR-064 (inbound-engine contracts) |
+| [025](adr/025-idempiere-development-assistant.md) | iDempiere Development Assistant | 📋 Not started — dev-assistant agent and tools do not exist; only the AD metadata RAG (`rag/ingest/ADMetadataIngestor.java`, ADR-040) is related |
+| [030](adr/030-ecommerce-operations-automation.md) | E-Commerce Operations Automation | 📋 Not started — import, image and classification agents and their `AIG_*` tables do not exist |
 
 ---
 
-## Use Cases — Phase 1 MVP (017–020)
+## Strategy, Data and Access (026–029)
 
-| ADR | Title | Status |
+| ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [017](adr/017-chart-executive-overview.md) | Chart Executive Overview | 📋 Not started |
-| [018](adr/018-sales-opportunity-summary.md) | Sales Opportunity Summary | 📋 Not started |
-| [019](adr/019-support-ticket-classification.md) | Support Ticket Classification | 📋 Not started |
-| [020](adr/020-email-gateway-enhancement.md) | Email Gateway Enhancement | 📋 Not started |
-
----
-
-## Use Cases — Phase 2 & 3 (021–025)
-
-| ADR | Title | Status |
-|-----|-------|--------|
-| [021](adr/021-product-catalog-enhancement.md) | Product Catalog Enhancement | 📋 Phase 2 |
-| [022](adr/022-translation-wizard.md) | Translation Wizard | 📋 Phase 2 |
-| [023](adr/023-ocr-invoice-processing.md) | OCR Invoice Processing | 📋 Phase 3 |
-| [024](adr/024-import-data-normalization.md) | Import Data Normalization | 📋 Phase 3 |
-| [025](adr/025-idempiere-development-assistant.md) | iDempiere Development Assistant | 📋 Phase 3 |
-
----
-
-## Infrastructure & Multi-Tenancy (026–030)
-
-| ADR | Title | Status |
-|-----|-------|--------|
-| [026](adr/026-vector-database-strategy.md) | Vector DB Strategy (pgvector) | 🚧 Schema created (`AIG_Embedding`); pgvector persistence pending (Java 17 blocker) |
-| [027](adr/027-implementation-roadmap-priority.md) | Implementation Roadmap & Priority | ✅ Accepted (context-first approach) |
-| [028](adr/028-mcp-applicability-study.md) | MCP Applicability Study | ⚠️ Deprecated — superseded by ADR-003 |
-| [029](adr/029-multi-tenant-ai-access.md) | Multi-Tenant AI Access | 🚧 Partial — `AIG_Provider_Access` table + model exist; access enforced in `AIChatGadgetFactory.isAvailable()` (chat panel hidden) and in `AIService` (CLD-2541); dual-identity DB security active |
-| [030](adr/030-ecommerce-operations-automation.md) | E-Commerce Operations Automation | 📋 Planned |
+| [026](adr/026-vector-database-strategy.md) | Vector DB Strategy (pgvector) | 🚧 Code done, infrastructure missing — `PgVectorEmbeddingStore` built in `rag/embedding/EmbeddingStoreProvider.java:519` with in-memory fallback (`:287`), `langchain4j-pgvector` embedded (`com.cloudempiere.ai.deps/META-INF/MANIFEST.MF:17`); the database has no pgvector, the native DDL is commented out (`migration/postgresql/202512101600_CLD-1601.sql:15`) and `AIG_Embedding.Embedding` is VARCHAR, so RAG runs on the volatile in-memory store |
+| [027](adr/027-implementation-roadmap-priority.md) | Implementation Roadmap & Priority | 📝 Decision only — its technology table still says LangChain4j 0.35 / Java 11 (stale) |
+| [028](adr/028-idempiere-mcp-applicability-study.md) | iDempiere-MCP Applicability Study | 📝 Decision only (study) — acted on by the embedded MCP server (`com.cloudempiere.ai.mcp/.../McpServlet.java`) |
+| [029](adr/029-multi-tenant-ai-access.md) | Multi-Tenant AI Access | 🚧 Partial — provider access enforced in `AIService.java:538,781,1943` (`MAIProvider.isAccessible`, `model/MAIProvider.java:166`), MCP (`McpServlet.java:163`) and UI (`AIChatGadgetFactory.java:257`); the ADR's tier model (`AIG_AccessTier`, service-provider role flag, dual-query AD context, justification audit) is not built |
 
 ---
 
 ## Chat UX, Rendering & Integration (031–041)
 
-| ADR | Title | Status |
+| ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [031](adr/031-chat-panel-langchain4j-chatmodel-integration.md) | Chat Panel LangChain4j Integration (`AIService.java`) | ✅ Implemented |
-| [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Framework implemented (25+ tests, test bundle); CI/CD pending |
-| [033](adr/033-streaming-thinking-timeline-ux.md) | Streaming + Thinking Timeline UX | 🚧 Partial — `ERPStreamingAgent` active; `StreamingMarkdownRenderer`/`StreamingTextBuffer` classes exist but **not in pipeline**; thinking blocked (Java 17) |
-| [034](adr/034-google-gemini-provider-integration.md) | Google Gemini Provider | 📋 Deferred — blocked by Java 11 + LangChain4j 0.35.0 |
-| [035](adr/035-java-version-strategy.md) | Java Version Strategy (11 → 17 migration) | ✅ Accepted, Phase 2 target |
-| [036](adr/036-chat-ownership-and-sharing-model.md) | Chat Ownership & Sharing Model | ✅ Implemented |
-| [037](adr/037-language-detection-session-management.md) | Language Detection & Session Language | 🚧 Partial — `LanguageDetectionService` class exists but import disabled in AIService; stub used instead; language detection works functionally |
-| [038](adr/038-user-friendly-error-handling.md) | User-Friendly Error Handling | 🚧 Partial — `AIErrorHandler` class + migration scripts exist; **not called** from AIService catch blocks; no AD_Issue records created |
-| [039](adr/039-chat-panel-record-zoom-drill.md) | Record Zoom & Drill Integration | ✅ Implemented — Phase 1 & 2 complete |
-| [040](adr/040-embedding-ingestion-evolution.md) | Embedding Ingestion Evolution | 🚧 Ingestors implemented; pgvector persistence pending (ADR-026) |
-| [041](adr/041-chain-maintainability-ui-configuration.md) | Chain Maintainability & UI Config | 📋 Planned |
+| [031](adr/031-chat-panel-langchain4j-chatmodel-integration.md) | Chat Panel LangChain4j Integration | ✅ Implemented — `AIChatWidget.java:1519` → `AIService.chatStreamingWithContext` (`AIService.java:747`), `ThreadAwareChatMemory` (`AIService.java:588`), stop button (`AIChatWidget.java:186-201`), tests (`ThreadAwareChatMemoryTrimTest`, `AIServiceToolsTest`) |
+| [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Partial — test bundle in the reactor (`pom.xml:41`), 48 test classes with categories; `.github/workflows/ci.yml` exists but is `continue-on-error: true` (`ci.yml:59`) and the test pom sets `skipTests=true` (`com.cloudempiere.ai.test/pom.xml:68`), so CI only compiles tests; no coverage |
+| [033](adr/033-streaming-thinking-timeline-ux.md) | Streaming + Thinking Timeline UX | 🚧 Partial — streaming and tool timeline wired (`AIService.java:1202` `ERPStreamingAgent`; `AIChatWidget.java:1247` → `AIChatStreamingMessage` with `StreamingMarkdownRenderer`, `:196,571`; tool events `ERPTools.java:1045,1059`); thinking UI exists (`AIChatStreamingMessage.java:756`) but nothing produces thinking — extended thinking is off (`LangChain4jProviderFactory.java:596-599`). Not blocked by Java any more |
+| [034](adr/034-google-gemini-provider-integration.md) | Google Gemini Provider | 📋 Not started — no Gemini provider type, class or jar; the Java 11 / LangChain4j 0.35 blocker is gone |
+| [035](adr/035-java-version-strategy.md) | Java Version Strategy (11 → 17) | ✅ Implemented — every bundle is JavaSE-17 (e.g. `com.cloudempiere.ai.core/META-INF/MANIFEST.MF:7`), LangChain4j 1.20.0 embedded (`com.cloudempiere.ai.deps/META-INF/MANIFEST.MF:9`) |
+| [036](adr/036-chat-ownership-and-sharing-model.md) | Chat Ownership & Sharing | 🚧 Partial — private and global chats wired (`MAIChat.java:384`); sharing is a stub: `ChatAccessService` does not exist, `MAIChat` access methods are commented out (`MAIChat.java:25-27,266`), `AIChatWidget.java:96` always returns OWNER; `AIG_ChatOwnership` / `MAIChatOwnership` exist but are not called |
+| [037](adr/037-language-detection-session-management.md) | Language Detection & Session Language | ✅ Implemented — `LanguageDetectionService` used in `AIService.java:177,987-1079,1675`; session overrides in memory as decided |
+| [038](adr/038-user-friendly-error-handling.md) | User-Friendly Error Handling | ✅ Implemented — `AIErrorHandler.handleError` called from `AIChatWidget.java:1453,1676` and `AIUIService.java:178`; creates AD_Issue (`AIErrorHandler.java:342,402`); wired in the widget, not in `AIService` |
+| [039](adr/039-chat-panel-record-zoom-drill.md) | Record Zoom & Drill | 🚧 Partial — zoom links via `ZoomLinkProcessor` (`AIChatStreamingMessage.java:1320`, `AIMessageRenderer.java:121`) and `onZoom` (`AIChatWidget.java:336,835`); `ChatRecordLinkRenderer` / `RecordReferenceExtractor` present, not called (`AIMessageRenderer.java:127`); chart drill and zoom-across do not exist |
+| [040](adr/040-embedding-ingestion-evolution.md) | Embedding Ingestion Evolution | 🚧 Partial — incremental embedding for `K_Entry` only (`KEntryEventHandler.java:94-98`); `ADMetadataIngestor` / `KnowledgeEntryIngestor` bound to `RagService`, but `RagService.ingestAll` (`RagService.java:297`) has no caller (no process, no scheduler) |
+| [041](adr/041-chain-maintainability-ui-configuration.md) | Chain Maintainability & UI Config | 📋 Not started — no chain tables or classes; only prompt text is DB-configured (ADR-059); ADR-064 now points here |
 
 ---
 
-## Provider Integrations (042–046)
+## Providers (042)
 
-| ADR | Title | Status |
+| ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [042](adr/042-ai-hub-provider-integration.md) | AI Hub Provider Integration | ✅ Implemented |
-| [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ✅ Implemented without the AD tables (`MCPToolProviderFactory`; CLD-2540, CLD-2543) |
+| [042](adr/042-ai-hub-provider-integration.md) | AI Hub Provider | ✅ Implemented — registered in `LangChain4jProviderFactory.java:136-139`, OpenAI-compatible chat, streaming, embeddings (`:473-499`), mock hub (`:162`) |
 
 ---
 
 ## UI Components & Security (047–059)
 
-| ADR | Title | Status |
+| ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [047](adr/047-streaming-chat-rendering-best-practices.md) | Streaming Chat Rendering (`StreamingMarkdownRenderer`) | 🚧 Partial — `StreamingMarkdownRenderer` class exists; **not in streaming pipeline** (see ADR-033) |
-| [048](adr/048-comprehensive-security-strategy.md) | Comprehensive Security (OWASP LLM Top 10) | 📋 Phase 2 |
-| [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ✅ Implemented without the AD tables (`MCPToolProviderFactory`; CLD-2540, CLD-2543) |
-| [050](adr/050-plugin-health-prerequisite-verification.md) | Plugin Health & Prerequisite Checks | ✅ Implemented |
-| [051](adr/051-zk-ui-defensive-programming.md) | ZK UI Defensive Programming | ✅ Implemented |
-| [052](adr/052-ai-chat-widget-core-decoupling.md) | AI Chat Widget Core Decoupling | 🚧 Partial — `IAIChatWidgetFactory` removed ✅; `AIChatGadgetFactory` in plugin ✅; **1-line HelpController temp call still in iDempiereCLDE** pending ADR-053 |
-| [053](adr/053-floating-chat-bubble-zero-core-changes.md) | Floating Chat Bubble (ZK fragment injection) | 📋 Not implemented — `AIChatBubble.java`, `AIChatBubbleInjector.java`, `WEB-INF/zk.xml` do not exist |
-| [054](adr/054-html-only-chat-message-storage.md) | HTML-Only Message Storage | 🚧 Accepted — infrastructure done, integration pending |
-| [055](adr/055-constrained-markdown-syntax-support.md) | Constrained Markdown Sanitization | 📋 Proposed |
-| [056](adr/056-html-field-length-handling.md) | HTML Field Length Handling | ✅ Implemented |
-| [057](adr/057-context-aware-pii-detection.md) | Context-Aware PII Detection | ✅ Implemented |
-| [058](adr/058-ai-provider-user-role-access-control.md) | Provider-Level Role Access Control | ✅ Implemented — `AD_Role.AIAccessLevel` + `AIG_Provider_Access` enforced in `AIChatGadgetFactory.isAvailable()` (UI) and in `AIService` (backend, CLD-2541) |
-| [059](adr/059-configurable-system-prompt-architecture.md) | Configurable System Prompt (DB-driven addendum, `MAIPromptConfig`) | ✅ Implemented (v0.19.0+) |
+| [047](adr/047-streaming-chat-rendering-best-practices.md) | Streaming Chat Rendering | ✅ Implemented (phase 3 partly) — `ChunkCleaner` (`AIChatStreamingMessage.java:499`), 50 ms batched rendering (`:149,448`), one `StreamingMarkdownRenderer` with table states (`StreamingMarkdownRenderer.java:88`); incomplete-block detection only for code blocks (`:284`), no loading indicator |
+| [048](adr/048-comprehensive-security-strategy.md) | Comprehensive Security (OWASP LLM) | 🚧 Partial — InputGuard, OutputGuard, CostGuard wired (`AIService.java:438-483,557-699`; `ERPAgent.java:38-39`), seven detectors in `guardrails/detect/`, `ReadOnlySqlValidator` (`SecureDatabaseQueryExecutor.java:374`); missing: base64 / zero-width checks, per-tenant rate limiter, response cache, `AIG_SecurityViolation`, audit logger; `ExecutionGuard` used only by tests |
+| [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ✅ Implemented without the AD tables — `MCPToolProviderFactory.forCaller()` on all chat paths (`AIService.java:671,1208,1827`); servers from SysConfig `AIG_MCP_SERVERS` |
+| [050](adr/050-plugin-health-prerequisite-verification.md) | Plugin Health & Prerequisite Checks | 🚧 Partial — checks registered in core `IHealthService` by `AIHealthCheckRegistrar` (DS, `AIHealthCheckRegistrar.java:86-88`); the chat uses a no-op stub instead of `AIPluginHealthService` (import disabled at `AIChatWidget.java:68`, stub at `:161`) |
+| [051](adr/051-zk-ui-defensive-programming.md) | ZK UI Defensive Programming | 🚧 Partial — `AIErrorHandler` wired (`AIChatWidget.java:1453,1676`); the real `health/AIUIService` is replaced by an always-available stub (`AIChatWidget.java:142`); `AIErrorDesktopListener` does not exist |
+| [052](adr/052-ai-chat-widget-core-decoupling.md) | AI Chat Widget Core Decoupling | 🚧 Partial — `AIChatGadgetFactory` is a DS `IDashboardGadgetFactory`; core still calls the gadget from `HelpController.java:176` (iDempiereCLDE) until ADR-053 |
+| [053](adr/053-floating-chat-bubble-zero-core-changes.md) | Floating Chat Bubble | 📋 Not started — no bubble classes, no `zk.xml` / `lang-addon.xml`; the "after v11" precondition is met (v14) |
+| [054](adr/054-html-only-chat-message-storage.md) | HTML Message Storage | ✅ Implemented (variant: both formats kept) — HTML saved to `ContentHTML` (`AIChatWidget.java:1423-1425`, migration `202602051111_CLD-1704.sql`), reload falls back to `AIMessageRenderer` (`AIChatWidget.java:683-705`) |
+| [055](adr/055-constrained-markdown-syntax-support.md) | Constrained Markdown Sanitization | 🚧 Partial — `MarkdownSyntaxSanitizer` in streaming (`AIChatStreamingMessage.java:201,503`), `MarkdownValidator` on final render (`:1279`); per-provider limits on `AIG_Provider` do not exist |
+| [056](adr/056-html-field-length-handling.md) | HTML Field Length Handling | ✅ Phase 1 — length check in `AIChatStreamingMessage.java:881-905`; **bug:** it checks `CharacterData` while HTML goes to `ContentHTML` (TEXT), so long answers fail for no reason (`:915-921`); phase 2 not started |
+| [057](adr/057-context-aware-pii-detection.md) | Context-Aware PII Detection | 🚧 Partial — `InputGuard` → `PiiDetector` wired (`AIService.java:311,454,568,941`) with a Luhn check and bank-account detection off (`guardrails/detect/PiiDetector.java:44-46`); context-aware detector and config tables do not exist |
+| [058](adr/058-ai-provider-user-role-access-control.md) | Provider-Level Role Access Control | ✅ Implemented — UI (`AIChatGadgetFactory.java:257-260`) and backend (`AIService.java:422,1763,1943` → `MAIProvider.isAccessible`) |
+| [059](adr/059-configurable-system-prompt-architecture.md) | Configurable System Prompt (`MAIPromptConfig`) | ✅ Implemented — `AIService.java:1199,1692,1732` → `MAIPromptConfig.getPromptText`; context table deferred as decided |
 
 ---
 
-## Schema & SQL Intelligence (060–062)
+## Schema, Prompts and Commands (060–064)
 
-| ADR | Title | Status |
+| ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [060](adr/060-ad-metadata-schema-cache.md) | AD Metadata Schema Cache | 🚧 **Active dev** (`ADSchemaCache.java`, `ADTableMeta.java`) |
-| [061](adr/061-sql-context-enrichment.md) | SQL Context Enrichment | 📋 Planned (depends on ADR-060) |
-| [062](adr/062-schema-aware-system-prompt.md) | Schema-Aware System Prompt | 📋 Planned (depends on ADR-060) |
+| [060](adr/060-ad-metadata-schema-cache.md) | AD Metadata Schema Cache | ✅ Implemented — `ADSchemaCache` used by `ERPTools` (`ERPTools.java:185,238,417,491,1002`) on chat and MCP paths; TTL only, `reset()` has no caller |
+| [061](adr/061-sql-context-enrichment.md) | SQL Context Enrichment | 🚧 Partial (lighter form) — `queryDatabase` returns `schemaHints` (`ERPTools.java:176-178,1033`); `ADContextService` / full table context do not exist |
+| [062](adr/062-schema-aware-system-prompt.md) | Schema-Aware System Prompt | 🚧 Partial — tier 3 (RAG over AD metadata via `RagTools`, `AIService.java:1188-1191`) works; tier 1 (table list in the prompt) and `SchemaAwarePromptBuilder` do not exist; `RAGContextManager` only reached from unwired `RAGConversationService` |
+| [063](adr/063-role-based-prompt-profile-routing.md) | Role-Based Prompt Profile Routing | 🚧 Phase 1 done — `PromptProfileResolver.resolve()` called from `AIService.java:1731`; phases 2 and 3 do not exist |
+| [064](adr/064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands (workspace ADR-136) | 📋 Proposed — the SPI it builds on is wired: `AIToolProviders.collect()` from chat (`AIService.java:656,1191,1816,1890`) and MCP (`McpServlet.java:173`); no provider implements it yet |
 
 ---
 
@@ -141,18 +134,69 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Fully Wired & Active | ~18 | 001, 002, 004, 006, 007, 008, 027, 031, 035, 036, 039, 042, 050, 051, 056, 057, 003, 049, 058, 059 |
-| 🚧 Scaffolded / Partially Wired | ~18 | 009 (boundary classes only), 010 (ERPAgent only), 011 (agents not reachable), 012 (pgvector blocker), 013 (CostGuard only), 014 (no ExecutionGuard), 015 (link classes unwired), 016 (KbAgent not reachable), 026 (schema only), 029 (access done; multi-tenant service-provider part open), 032 (tests only), 033 (streaming agent only), 037 (stub active, real service disabled), 038 (AIErrorHandler unwired), 040 (ingestors only), 047 (renderer class unwired), 052 (HelpController temp code pending ADR-053), 054 (infra only) |
-| 📋 Not Started / Planned | ~16 | 017, 018, 019, 020, 021, 022, 023, 024, 025, 030, 041, 048, 053, 055, 061, 062 |
-| ❌ Blocked (Java 17) | 1 | 034 (recheck: Java 17 is in place) |
-| ⚠️ Superseded/Deprecated | 2 | 005 (→ ADR-012), 028 (→ ADR-003) |
+| ✅ Implemented | 18 | 002, 003, 004, 006, 007, 008 (streaming only), 031, 035, 037, 038, 042, 047, 049, 054, 056, 058, 059, 060 |
+| 🚧 Partial / present, not called | 26 | 009, 010, 011, 012, 013, 014, 015, 016, 018, 019, 026, 029, 032, 033, 036, 039, 040, 048, 050, 051, 052, 055, 057, 061, 062, 063 |
+| 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
+| 📝 Decision only | 3 | 001, 027, 028 |
+| ⚠️ Superseded | 1 | 005 (→ ADR-012) |
 
 ---
 
-## Critical Blockers
+## Real gaps (2026-12-11)
 
-| Blocker | Blocks | Resolution |
-|---------|--------|------------|
-| **ADR-026** — pgvector not implemented | RAG (ADR-012), Embeddings (ADR-040), Knowledge Base (ADR-016) | Implement PostgreSQL pgvector extension |
-| ~~Java 17 migration~~ | Done on v14 (Java 17, LangChain4j 1.x); MCP (ADR-003, 049) shipped | Recheck ADR-034 and the remaining "Java 17" notes |
-| **ADR-060** — schema cache in progress | SQL enrichment (ADR-061), schema-aware prompts (ADR-062) | Complete `ADSchemaCache` on `feat/adr-060-schema-cache` branch |
+**Bugs**
+
+- **ADR-056:** the HTML length check reads `CM_ChatEntry.CharacterData`, but the HTML is saved to `ContentHTML`
+  (`TEXT`, field length 400000); long answers are refused with an exception
+  (`AIChatStreamingMessage.java:888-901,915-920`).
+- **ADR-008:** batch mode (`-Dai.chat.streaming=false`) builds `ERPAgent` without `systemMessageProvider`
+  (`AIService.java:666`), so it runs with no ERP, security or formatting rules and no operator addendum.
+- **ADR-050/051:** the chat uses inner no-op stubs instead of `com.cloudempiere.ai.health` (`AIChatWidget.java:68,142,161`):
+  availability is always "OK" and Retry does nothing.
+
+**Not reachable**
+
+- Domain agents and tools (sales, inventory, purchasing, support, kb; ADR-009/010/011/016/018/019): no
+  `IAIToolProvider`, and `OrchestratorAgent` has no caller.
+- `RagService.ingestAll` has no caller (ADR-012/040): AD metadata and knowledge entries are never bulk-ingested.
+- Chart context is never requested (ADR-017).
+
+**Not recorded / not configured**
+
+- Usage and cost only on the streaming path; prices hard-coded; `AIMetricsListener` unused (ADR-013).
+- pgvector not installed in the database; RAG falls back to the in-memory store (ADR-026).
+- `ADSchemaCache.reset()` not hooked to cache reset (ADR-060).
+- Chat sharing is a stub that always returns OWNER (ADR-036).
+- No security violation table or audit logger; `ExecutionGuard` unused until the first write tool (ADR-048, 014).
+
+**Dead code to wire or delete**
+
+- `RAGConversationService`, `RAGContextManager` (ADR-012/062); `ChatRecordLinkRenderer`, `RecordReferenceExtractor`
+  (ADR-015/039); legacy `provider/dto` classes (ADR-002); unused models `MAIModelPricing`, `MAIEmbedding`,
+  `MAIIngestionMetadata`, `MAIProviderAccess` (ADR-006).
+
+**Stale ADR texts** — status headers or Java 11 / LangChain4j 0.35 notes contradict the code in ADR-001, 002, 004, 013,
+016, 026, 027, 029, 031, 033, 036, 037, 038, 039, 047, 054, 055, 060, 061, 062.
+
+---
+
+## Test coverage (2026-12-11)
+
+Static check — which production classes are referenced by any test. Measured line coverage needs a JaCoCo run
+(CLD-3134).
+
+| Bundle | Classes | Referenced by a test |
+|--------|---------|----------------------|
+| `com.cloudempiere.ai.core` | 153 | 55 (35 %) |
+| `com.cloudempiere.ai.mcp` | 5 | 3 — `McpServlet` and `McpBundleStarter` untested |
+| `com.cloudempiere.ai.kb` | 12 | 0 |
+| `com.cloudempiere.ai.sales`, `inventory`, `purchasing`, `support` | 3 each | 0 |
+
+- 50 test files; the tier annotations appear 418 × `@UnitTest`, 20 × `@IntegrationTest`, 3 × `@E2ETest`.
+- **Untested safety code:** all 7 guardrail detectors (`guardrails/detect/`: `PiiDetector`, `InjectionDetector`,
+  `SqlInjectionDetector`, `CredentialLeakDetector`, …) have no test.
+- Also untested: `ERPStreamingAgent`, `PromptProfileResolver`, `BedrockClients`, `ChunkCleaner`, most `I_`/`X_`/`M`
+  models (3 of 32 referenced).
+- Fully referenced: the tool-provider SPI (`provider/langchain4j/tools`) and the MCP client (`provider/langchain4j/mcp`).
+- **CI does not run the tests:** `com.cloudempiere.ai.test/pom.xml:68` sets `skipTests=true` and the CI job is
+  `continue-on-error: true` (`.github/workflows/ci.yml:59`), so tests only compile. No coverage tool is configured.
