@@ -292,7 +292,7 @@ The following features are temporarily disabled (Week 4 focused on infrastructur
 
 | Feature | Status | Files | ADR | Re-enable |
 |---------|--------|-------|-----|-----------|
-| **Metrics/Observability** | Commented out | `AIMetricsListener` | ADR-013 | Phase 3 |
+| **Metrics/Observability** | Done | `UsageCountingChatModel`, `UsageRecorder`, `ModelPrices` | ADR-013, ADR-065 | CLD-3135 |
 | **Chat Access Control** | Commented out | `ChatAccessService` | ADR-036 | Phase 3 |
 | **Language Detection** | Commented out | `LanguageDetectionService` | ADR-037 | Phase 3 |
 | **RAG Service** | Disabled | `RagTools.java.disabled` | ADR-012 | Phase 3 |

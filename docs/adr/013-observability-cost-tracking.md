@@ -4,6 +4,12 @@
 
 ## Status
 
+> **Amendment 2026-12-11 (CLD-3135):** the recording mechanism and the budget counters below are superseded by
+> [ADR-065](065-usage-recording-per-request.md). Every chat path (streaming, synchronous chat, `execute`) now writes
+> one `AIG_UsageMetrics` row per request through `UsageRecorder`, priced from `AIG_ModelPricing`; `AIG_Budget` usage
+> is derived from the stored rows; `AIMetricsListener` and `AIService.calculateCostMicrodollars` were removed. The
+> checklist and notes below describe the state before that.
+
 Accepted — **Partially Wired**: `AIG_UsageMetrics` records written via direct `MAIUsageMetrics.record()` call in the **streaming path** of `AIService` only; `CostGuard` active in all paths; sync path has no metrics recording; `AIMetricsListener` listener wiring in `LangChain4jProviderFactory` is **dead code to be removed** (see Architecture Notes below)
 
 ## Date

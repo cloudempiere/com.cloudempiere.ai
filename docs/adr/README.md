@@ -49,7 +49,8 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 
 | ADR | Title | Status | Date |
 |-----|-------|--------|------|
-| [013](013-observability-cost-tracking.md) | Observability and Cost Tracking | Accepted | 2025-12-01 |
+| [013](013-observability-cost-tracking.md) | Observability and Cost Tracking | Accepted (recording superseded by 065) | 2025-12-01 |
+| [065](065-usage-recording-per-request.md) | Usage Recording per Request | Accepted | 2026-12-12 |
 | [014](014-guardrails-and-safety.md) | Guardrails and Safety | Accepted | 2025-12-01 |
 | [015](015-conversational-ux-patterns.md) | Conversational UX Patterns | Accepted | 2025-12-01 |
 | [048](048-comprehensive-security-strategy.md) | Comprehensive Security Strategy | Accepted | 2025-12-19 |

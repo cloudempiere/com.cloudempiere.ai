@@ -23,6 +23,7 @@ import org.compiere.util.CLogger;
 import org.compiere.util.Env;
 
 import com.cloudempiere.ai.model.MAIBudget;
+import com.cloudempiere.ai.model.MAIUsageMetrics;
 
 /**
  * Cost Guard for AI budget enforcement (ADR-013).
@@ -47,7 +48,7 @@ import com.cloudempiere.ai.model.MAIBudget;
  * @author Cloudempiere AI Team
  * @version 1.0.0
  * @since v0.11.0
- * @see AIMetricsListener
+ * @see UsageRecorder
  * @see com.cloudempiere.ai.guardrails.ExecutionGuard
  */
 public class CostGuard {
@@ -86,8 +87,8 @@ public class CostGuard {
     /**
      * Check if budget allows the estimated cost.
      *
-     * <p>Resolves the effective AIG_Budget record for the user (agent → user → client scope)
-     * and checks the stored CurrentDailyAmt / CurrentMonthlyAmt counters directly.
+     * <p>Resolves the effective AIG_Budget record for the user (agent → user → client scope), sets its
+     * CurrentDailyAmt / CurrentMonthlyAmt from the stored AIG_UsageMetrics rows and checks them (CLD-3135).
      *
      * @param clientId Client ID
      * @param userId User ID
@@ -104,16 +105,12 @@ public class CostGuard {
             return; // No budget configured for this user/client
         }
 
-        // Run lazy reset before checking — counters are normally reset inside addUsage(),
-        // but if the guard blocks the request, addUsage() is never called and the stale
-        // counter would permanently block the user after a day/month boundary.
-        budget.maybeResetCounters();
-        if (budget.is_Changed()) {
-            budget.save();
-        }
+        // Today's and this month's usage from the stored AIG_UsageMetrics rows (CLD-3135): every request path
+        // records there, other server nodes included, and a new day or month starts from the rows, not a counter
+        budget = budget.refreshFromUsage(null);
 
         // Check daily budget against current usage (not projected)
-        // Actual cost is tracked post-request via addUsage(); pre-flight only blocks when limit is reached
+        // Pre-flight only blocks when the limit is already reached; the request's own cost is recorded after it
         if (budget.isDailyBudgetExceeded()) {
             log.warning("Daily budget exceeded for user " + userId +
                        ": used=" + budget.getCurrentDailyAmt() + "¢, limit=" + budget.getDailyLimit() + "¢");
@@ -241,7 +238,8 @@ public class CostGuard {
                 BigDecimal.ZERO, DEFAULT_MONTHLY_BUDGET, 0);
         }
 
-        int todayRequests = AIMetricsListener.getTodayRequestCount(clientId);
+        budget = budget.refreshFromUsage(null);
+        int todayRequests = MAIUsageMetrics.countToday(clientId);
 
         return new BudgetStatus(
             budget.getCurrentDailyAsBigDecimal(),

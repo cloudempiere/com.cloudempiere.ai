@@ -173,7 +173,7 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 | **ContentRetriever (RAG)** | - | 🔴 v0.10.0 | LangChain4j | Semantic search & context injection |
 | **Structured Outputs** | - | 🔴 v0.10.0 | LangChain4j | Java records as response schemas |
 | **Input/Output Guards** | 0.12.0 | ✅ Done | LangChain4j | InputGuard, OutputGuard, ExecutionGuard |
-| **Listeners (Observability)** | 0.12.0 | ✅ Done | LangChain4j | AIMetricsListener, CostGuard |
+| **Usage recording (Observability)** | vNext | ✅ Done | LangChain4j | UsageCountingChatModel, UsageRecorder, ModelPrices, CostGuard (CLD-3135, ADR-065) |
 | **Agentic Patterns** | - | 🔴 v0.11.0 | LangChain4j | Sequential, parallel, conditional workflows |
 | **Agents as Tools** | - | 🟡 v0.11.0 | LangChain4j | Agent-to-Agent delegation |
 
@@ -263,7 +263,7 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 |---------|----------|------------|-------------|
 | **AIChatWidget → AIService** | 🔴 Critical | LangChain4j | Replace legacy AIConversationService |
 | **Guardrails in Chat Flow** | 🔴 Critical | CostGuard, InputGuard, OutputGuard | Pre/post processing |
-| **Metrics in Chat Flow** | 🔴 Critical | AIMetricsListener | Token/cost tracking per message |
+| **Metrics in Chat Flow** | ✅ Done (CLD-3135) | UsageRecorder | One usage row per request on every chat path |
 | **ThreadAwareChatMemory** | 🔴 Critical | LangChain4j ChatMemory | Thread-isolated conversation memory |
 | **Feature Flag** | 🟡 Medium | System Property | `ai.chat.service=LANGCHAIN4J|LEGACY` |
 
@@ -324,7 +324,7 @@ Based on validation reports:
 
 ### ✅ Completed (v0.12.0)
 - **ADR-009** (Boundaries) - ✅ Done: 7 boundary classes + ADR-029 integration
-- **ADR-013** (Observability) - ✅ Done: AIMetricsListener, CostGuard, MAIUsageMetrics, MAIBudget
+- **ADR-013** (Observability) - ✅ Done: UsageRecorder (ADR-065), CostGuard, MAIUsageMetrics, MAIBudget, AIG_ModelPricing
 - **ADR-014** (Guardrails) - ✅ Done: InputGuard, OutputGuard, ExecutionGuard, GuardResult
 - **ADR-029** (Multi-Tenant) - ✅ Done: AIGAccessTier, tiered access filters
 
@@ -334,7 +334,7 @@ Based on validation reports:
 ### 🔴 Remaining Gaps
 - ✅ **RAG implementation** - Addressed by ADR-012 (86% code reduction via ContentRetriever)
 - ✅ **Database access** - Already implemented via ADR-002 ERPTools (36% code reduction vs planned)
-- ✅ **Observability listeners** - Done v0.12.0 via AIMetricsListener
+- ✅ **Usage recording** - every chat path records one row per request (CLD-3135, ADR-065)
 - ✅ **Guards for boundary enforcement** - Done v0.12.0 via InputGuard, OutputGuard, ExecutionGuard
 - ⚠️ **Structured outputs** - Planned v0.13.0 (80% less parsing code via LangChain4j)
 - ⚠️ **Temperature control** - Planned v0.13.0 (1-line quick win for deterministic function calling)

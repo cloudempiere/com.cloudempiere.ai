@@ -23,6 +23,10 @@ import java.util.Properties;
 import org.compiere.model.Query;
 import org.compiere.util.CCache;
 import org.compiere.util.CLogger;
+import org.compiere.util.DB;
+import org.compiere.util.TimeUtil;
+
+import com.cloudempiere.ai.observability.ModelPrices;
 
 /**
  * Model class for AIG_Budget (ADR-013).
@@ -464,39 +468,47 @@ public class MAIBudget extends X_AIG_Budget {
     // ========================================================================
 
     /**
-     * Add usage to current totals.
+     * Set today's and this month's usage from the stored {@code AIG_UsageMetrics} rows in this budget's scope
+     * (tenant; plus the user for a user budget, the agent for an agent budget), rounded up to whole cents
+     * (CLD-3135). Requests under one cent add up instead of being lost, as they were when each request
+     * added its own cost truncated to cents.
      *
-     * @param costCents Cost in cents to add
-     * @return true if saved successfully
+     * <p>Works on a copy loaded from the database and leaves this instance alone, because budgets come from a static
+     * cache shared by parallel requests.
+     *
+     * @param trxName transaction
+     * @return the copy with the current amounts; saved when they changed (a failed save is logged)
      */
-    public boolean addUsage(int costCents) {
-        maybeResetCounters();
-
-        setCurrentDailyAmt(getCurrentDailyAmt() + costCents);
-        setCurrentMonthlyAmt(getCurrentMonthlyAmt() + costCents);
-
-        return save();
+    public MAIBudget refreshFromUsage(String trxName) {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+        StringBuilder where = new StringBuilder("AD_Client_ID=?");
+        Object scopeParam = null;
+        if (BUDGETSCOPE_User.equals(getBudgetScope())) {
+            where.append(" AND AD_User_ID=?");
+            scopeParam = getAD_User_ID();
+        } else if (BUDGETSCOPE_Agent.equals(getBudgetScope())) {
+            where.append(" AND AgentName=?");
+            scopeParam = getAgentName();
+        }
+        String sql = "SELECT COALESCE(SUM(CostAmt),0) FROM AIG_UsageMetrics WHERE " + where
+            + " AND RequestTimestamp>=?";
+        long day = sumMicrodollars(sql, scopeParam, TimeUtil.trunc(now, TimeUtil.TRUNC_DAY), trxName);
+        long month = sumMicrodollars(sql, scopeParam, TimeUtil.trunc(now, TimeUtil.TRUNC_MONTH), trxName);
+        MAIBudget fresh = new MAIBudget(getCtx(), getAIG_Budget_ID(), trxName);
+        fresh.setCurrentDailyAmt(ModelPrices.centsFromMicrodollars(day));
+        fresh.setCurrentMonthlyAmt(ModelPrices.centsFromMicrodollars(month));
+        // save only a change: every save fires AIBudgetEventHandler, which clears the budget cache
+        if (fresh.is_Changed() && !fresh.save()) {
+            log.warning("Could not save usage of budget " + fresh.getAIG_Budget_ID());
+        }
+        return fresh;
     }
 
-    /**
-     * Reset daily counter if needed.
-     */
-    public void maybeResetCounters() {
-        Timestamp now = new Timestamp(System.currentTimeMillis());
-
-        // Check if daily reset needed
-        Timestamp lastDaily = getLastResetDaily();
-        if (lastDaily == null || !isSameDay(lastDaily, now)) {
-            setCurrentDailyAmt(0);
-            setLastResetDaily(now);
-        }
-
-        // Check if monthly reset needed
-        Timestamp lastMonthly = getLastResetMonthly();
-        if (lastMonthly == null || !isSameMonth(lastMonthly, now)) {
-            setCurrentMonthlyAmt(0);
-            setLastResetMonthly(now);
-        }
+    private long sumMicrodollars(String sql, Object scopeParam, Timestamp from, String trxName) {
+        BigDecimal sum = scopeParam == null
+            ? DB.getSQLValueBDEx(trxName, sql, getAD_Client_ID(), from)
+            : DB.getSQLValueBDEx(trxName, sql, getAD_Client_ID(), scopeParam, from);
+        return sum == null ? 0 : sum.longValue();
     }
 
     /**
@@ -551,25 +563,6 @@ public class MAIBudget extends X_AIG_Budget {
      */
     public BigDecimal getCurrentMonthlyAsBigDecimal() {
         return BigDecimal.valueOf(getCurrentMonthlyAmt()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-    }
-
-    /**
-     * Check if two timestamps are on the same day.
-     */
-    @SuppressWarnings("deprecation")
-    private boolean isSameDay(Timestamp t1, Timestamp t2) {
-        return t1.getYear() == t2.getYear() &&
-               t1.getMonth() == t2.getMonth() &&
-               t1.getDate() == t2.getDate();
-    }
-
-    /**
-     * Check if two timestamps are in the same month.
-     */
-    @SuppressWarnings("deprecation")
-    private boolean isSameMonth(Timestamp t1, Timestamp t2) {
-        return t1.getYear() == t2.getYear() &&
-               t1.getMonth() == t2.getMonth();
     }
 
     /**
