@@ -3,6 +3,8 @@ package com.cloudempiere.ai.mcp;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
@@ -21,6 +23,7 @@ import org.osgi.util.tracker.ServiceTracker;
 
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.langchain4j.ERPTools;
+import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
 import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
 import com.cloudempiere.ai.rag.IRagService;
 import com.cloudempiere.core.base.auth.RequestContextService;
@@ -150,6 +153,12 @@ public class McpServlet extends HttpServlet {
         }
 
         @Override
+        public int maxEmbeddedKb(Properties ctx) {
+            return MSysConfig.getIntValue("AI_MCP_MAX_EMBEDDED_KB", McpProtocol.DEFAULT_MAX_EMBEDDED_KB,
+                Env.getAD_Client_ID(ctx));
+        }
+
+        @Override
         public McpToolCatalog catalog(Properties ctx) {
             MAIProvider provider = MAIProvider.getForUser(ctx, null);
             if (provider == null) {
@@ -157,7 +166,12 @@ public class McpServlet extends HttpServlet {
             }
             IRagService rag = ragTracker != null ? ragTracker.getService() : null;
             RagTools ragTools = rag != null && rag.isAvailable() ? new RagTools(rag, ctx) : null;
-            return McpToolCatalog.of(new ERPTools(provider, ctx), ragTools);
+            // ERPTools and RagTools first: on a name clash the first tool wins, so providers cannot shadow them
+            List<Object> toolObjects = new ArrayList<>();
+            toolObjects.add(new ERPTools(provider, ctx));
+            toolObjects.add(ragTools);
+            toolObjects.addAll(AIToolProviders.collect(ctx));
+            return McpToolCatalog.of(toolObjects.toArray());
         }
 
         @Override

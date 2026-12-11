@@ -8,10 +8,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.logging.Level;
 
 import org.compiere.util.CLogger;
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolHints;
 
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
@@ -54,30 +57,44 @@ public final class McpToolCatalog {
                 continue;
             }
             List<Method> methods = new ArrayList<>();
-            for (Method method : toolObject.getClass().getDeclaredMethods()) {
-                if (method.isAnnotationPresent(Tool.class)) {
-                    methods.add(method);
+            try {
+                for (Method method : toolObject.getClass().getDeclaredMethods()) {
+                    if (method.isAnnotationPresent(Tool.class)) {
+                        methods.add(method);
+                    }
                 }
+            } catch (Exception | LinkageError e) {
+                log.log(Level.WARNING, "MCP tools of " + toolObject.getClass().getName() + " skipped: " + e, e);
+                continue;
             }
             // getDeclaredMethods() has no defined order: sort for a stable tools/list
             methods.sort((a, b) -> a.getName().compareTo(b.getName()));
             for (Method method : methods) {
-                ToolSpecification spec = ToolSpecifications.toolSpecificationFrom(method);
-                if (tools.containsKey(spec.name())) {
-                    log.warning("MCP tool '" + spec.name() + "' of " + toolObject.getClass().getName()
-                            + " skipped: the name is already taken");
+                // one method LangChain4j cannot describe must not fail tools/list or any other message
+                ToolSpecification spec;
+                DefaultToolExecutor executor;
+                try {
+                    spec = ToolSpecifications.toolSpecificationFrom(method);
+                    if (tools.containsKey(spec.name())) {
+                        log.warning("MCP tool '" + spec.name() + "' of " + toolObject.getClass().getName()
+                                + " skipped: the name is already taken");
+                        continue;
+                    }
+                    // Propagate failures: by default the executor returns the exception message as a normal
+                    // result, and the MCP client could not tell a failed call from a successful one (isError)
+                    executor = DefaultToolExecutor.builder()
+                        .object(toolObject)
+                        .originalMethod(method)
+                        .methodToInvoke(method)
+                        .wrapToolArgumentsExceptions(true)
+                        .propagateToolExecutionExceptions(true)
+                        .build();
+                } catch (Exception | LinkageError e) {
+                    log.log(Level.WARNING, "MCP tool method " + toolObject.getClass().getName() + "."
+                            + method.getName() + " skipped: LangChain4j cannot describe it: " + e, e);
                     continue;
                 }
-                // Propagate failures: by default the executor returns the exception message as a normal result,
-                // and the MCP client could not tell a failed call from a successful one (isError)
-                DefaultToolExecutor executor = DefaultToolExecutor.builder()
-                    .object(toolObject)
-                    .originalMethod(method)
-                    .methodToInvoke(method)
-                    .wrapToolArgumentsExceptions(true)
-                    .propagateToolExecutionExceptions(true)
-                    .build();
-                tools.put(spec.name(), new Entry(spec, executor));
+                tools.put(spec.name(), new Entry(spec, executor, method));
             }
         }
         return new McpToolCatalog(Collections.unmodifiableMap(tools));
@@ -102,9 +119,29 @@ public final class McpToolCatalog {
                 tool.put("description", entry.spec.description());
             }
             tool.put("inputSchema", inputSchema(entry.spec));
+            JSONObject annotations = annotations(entry.method);
+            if (annotations != null) {
+                tool.put("annotations", annotations);
+            }
             array.put(tool);
         }
         return array;
+    }
+
+    /**
+     * MCP tool annotations from {@link ToolHints}, or null for a method without it, so MCP's defaults apply
+     * (may write, may destroy). The destructive and idempotent hints are written only for write tools.
+     */
+    private static JSONObject annotations(Method method) {
+        ToolHints hints = method.getAnnotation(ToolHints.class);
+        if (hints == null) {
+            return null;
+        }
+        JSONObject annotations = new JSONObject().put("readOnlyHint", hints.readOnly());
+        if (!hints.readOnly()) {
+            annotations.put("destructiveHint", hints.destructive()).put("idempotentHint", hints.idempotent());
+        }
+        return annotations.put("openWorldHint", hints.openWorld());
     }
 
     private static JSONObject inputSchema(ToolSpecification spec) {
@@ -162,10 +199,12 @@ public final class McpToolCatalog {
     private static final class Entry {
         final ToolSpecification spec;
         final DefaultToolExecutor executor;
+        final Method method;
 
-        Entry(ToolSpecification spec, DefaultToolExecutor executor) {
+        Entry(ToolSpecification spec, DefaultToolExecutor executor, Method method) {
             this.spec = spec;
             this.executor = executor;
+            this.method = method;
         }
     }
 }

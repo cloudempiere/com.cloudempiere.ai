@@ -82,6 +82,7 @@ public class RagTools {
      * @param sourceFilter Optional filter: "ad_metadata", "knowledge_entry", "glossary", or empty for all
      * @return Relevant knowledge snippets with source references
      */
+    @ToolHints(readOnly = true)
     @Tool("Search the knowledge base for information about iDempiere windows, processes, tables, and business concepts. " +
           "Use this when you need to find how to do something in the system or understand a business concept.")
     public String searchKnowledge(
@@ -131,6 +132,7 @@ public class RagTools {
      * @param entityType Type: "window", "process", "table", "field"
      * @return Entity details with related information
      */
+    @ToolHints(readOnly = true)
     @Tool("Find a specific iDempiere Application Dictionary entity like a window, process, table, or field. " +
           "Use this when the user asks about a specific named entity.")
     public String findADEntity(
@@ -160,6 +162,7 @@ public class RagTools {
      * @param term Term or concept to look up
      * @return Definition, usage examples, and related terms
      */
+    @ToolHints(readOnly = true)
     @Tool("Look up a glossary term, naming convention, or business concept definition. " +
           "Use this when you need to understand what a term means in the business context.")
     public String lookupGlossary(
@@ -186,6 +189,7 @@ public class RagTools {
      *
      * @return Summary of indexed knowledge by source type
      */
+    @ToolHints(readOnly = true)
     @Tool("Get statistics about the knowledge base content - how many documents are indexed and when they were last updated")
     public String getKnowledgeStats() {
         log.fine("getKnowledgeStats called");

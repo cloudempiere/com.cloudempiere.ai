@@ -1,10 +1,17 @@
 package com.cloudempiere.ai.mcp;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolFile;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolResultFiles;
 
 /**
  * MCP JSON-RPC handling for the tools capability, without transport (CLD-2542).
@@ -19,6 +26,9 @@ public final class McpProtocol {
     /** Protocol versions this server speaks, newest first. */
     public static final List<String> SUPPORTED_VERSIONS = List.of("2025-11-25", "2025-06-18", "2025-03-26");
     public static final String LATEST_VERSION = SUPPORTED_VERSIONS.get(0);
+
+    /** Default for {@code AI_MCP_MAX_EMBEDDED_KB}: files up to this size are embedded in a tools/call result. */
+    public static final int DEFAULT_MAX_EMBEDDED_KB = 2048;
 
     public static final String SERVER_NAME = "cloudempiere-ai";
 
@@ -54,6 +64,14 @@ public final class McpProtocol {
      *         no reply
      */
     public JSONObject handle(String body, McpToolCatalog catalog, ToolCallListener listener) {
+        return handle(body, catalog, listener, DEFAULT_MAX_EMBEDDED_KB);
+    }
+
+    /**
+     * @param maxEmbeddedKb files a tool returns up to this size (KB) are embedded in the tools/call result
+     * @see #handle(String, McpToolCatalog, ToolCallListener)
+     */
+    public JSONObject handle(String body, McpToolCatalog catalog, ToolCallListener listener, int maxEmbeddedKb) {
         Object parsed;
         try {
             parsed = new org.json.JSONTokener(body).nextValue();
@@ -64,11 +82,17 @@ public final class McpProtocol {
             // JSON-RPC batches were removed from MCP in 2025-06-18
             return error(null, INVALID_REQUEST, "Expected a single JSON-RPC message object");
         }
-        return handle((JSONObject) parsed, catalog, listener);
+        return handle((JSONObject) parsed, catalog, listener, maxEmbeddedKb);
     }
 
     /** Handle one JSON-RPC message; see {@link #handle(String, McpToolCatalog, ToolCallListener)}. */
     public JSONObject handle(JSONObject message, McpToolCatalog catalog, ToolCallListener listener) {
+        return handle(message, catalog, listener, DEFAULT_MAX_EMBEDDED_KB);
+    }
+
+    /** Handle one JSON-RPC message; see {@link #handle(String, McpToolCatalog, ToolCallListener, int)}. */
+    public JSONObject handle(JSONObject message, McpToolCatalog catalog, ToolCallListener listener,
+            int maxEmbeddedKb) {
         Object id = message.opt("id");
         boolean isRequest = message.has("method") && id != null && id != JSONObject.NULL;
 
@@ -96,7 +120,7 @@ public final class McpProtocol {
                 case "tools/list":
                     return result(id, new JSONObject().put("tools", catalog.toMcpTools()));
                 case "tools/call":
-                    return toolsCall(id, params, catalog, listener);
+                    return toolsCall(id, params, catalog, listener, maxEmbeddedKb);
                 default:
                     return error(id, METHOD_NOT_FOUND, "Method not found: " + method);
             }
@@ -122,7 +146,8 @@ public final class McpProtocol {
         return result;
     }
 
-    private JSONObject toolsCall(Object id, JSONObject params, McpToolCatalog catalog, ToolCallListener listener) {
+    private JSONObject toolsCall(Object id, JSONObject params, McpToolCatalog catalog, ToolCallListener listener,
+            int maxEmbeddedKb) {
         String name = params != null ? params.optString("name", null) : null;
         if (name == null || name.isEmpty()) {
             return error(id, INVALID_PARAMS, "params.name is required");
@@ -139,21 +164,47 @@ public final class McpProtocol {
         long start = System.currentTimeMillis();
         String text;
         boolean isError;
+        List<ToolFile> files;
+        ToolResultFiles.begin();
         try {
             text = catalog.call(name, arguments);
             isError = false;
         } catch (McpToolCatalog.McpToolException e) {
             text = "Error: " + e.getMessage();
             isError = true;
+        } finally {
+            // also on failure and on unexpected exceptions, so files never reach the next call on this thread
+            files = ToolResultFiles.drain();
         }
         if (listener != null) {
             listener.onToolCall(name, !isError, System.currentTimeMillis() - start, isError ? text : null);
         }
 
         JSONObject content = new JSONObject().put("type", "text").put("text", text != null ? text : "");
+        JSONArray contents = new JSONArray().put(content);
+        for (ToolFile file : files) {
+            contents.put(fileItem(file, maxEmbeddedKb));
+        }
         return result(id, new JSONObject()
-            .put("content", new JSONArray().put(content))
+            .put("content", contents)
             .put("isError", isError));
+    }
+
+    /** An embedded resource for a file within the limit, else a text item saying it was left out. */
+    private static JSONObject fileItem(ToolFile file, int maxEmbeddedKb) {
+        byte[] bytes = file.content() != null ? file.content() : new byte[0];
+        long sizeKb = (bytes.length + 1023L) / 1024;
+        if (sizeKb > maxEmbeddedKb) {
+            return new JSONObject().put("type", "text").put("text", "File " + file.name() + " (" + sizeKb
+                + " KB) is larger than AI_MCP_MAX_EMBEDDED_KB=" + maxEmbeddedKb + " and was not embedded.");
+        }
+        String encodedName = URLEncoder.encode(file.name() != null ? file.name() : "file", StandardCharsets.UTF_8)
+            .replace("+", "%20");
+        JSONObject resource = new JSONObject()
+            .put("uri", "cloudempiere-file:///" + UUID.randomUUID() + "/" + encodedName)
+            .put("mimeType", file.mimeType() != null ? file.mimeType() : "application/octet-stream")
+            .put("blob", Base64.getEncoder().encodeToString(bytes));
+        return new JSONObject().put("type", "resource").put("resource", resource);
     }
 
     static JSONObject result(Object id, JSONObject result) {

@@ -2,9 +2,11 @@ package com.cloudempiere.ai.provider.langchain4j;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
@@ -39,10 +41,13 @@ import com.cloudempiere.ai.core.service.LanguageDetectionService;
 import com.cloudempiere.ai.observability.CostGuard;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.provider.langchain4j.mcp.MCPToolProviderFactory;
+import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
 import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
 import com.cloudempiere.ai.rag.IRagService;
 import com.cloudempiere.ai.util.SecuritySanitizer;
 
+import dev.langchain4j.agent.tool.ToolSpecification;
+import dev.langchain4j.agent.tool.ToolSpecifications;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.UserMessage;
@@ -184,6 +189,85 @@ public class AIService implements IAIService {
 
     /** Default conversation memory size */
     private static final int DEFAULT_MEMORY_SIZE = 20;
+
+    /**
+     * Assembles the tool objects of a chat agent: ERP tools first, then the RAG tools when present,
+     * then the tools of the registered {@code IAIToolProvider}s. Public so the separate test bundle can call it.
+     * <p>
+     * LangChain4j refuses duplicate tool names ({@code IllegalConfigurationException}), which would break every
+     * agent. So a provider object is dropped as a whole, with a WARNING naming the tool and its class, when any of
+     * its tool names is already used by an earlier object. A provider object is also dropped when LangChain4j
+     * cannot describe its tools (an exception or {@link LinkageError}), or when it has no {@code @Tool} methods
+     * (AiServices would refuse it; usually LangChain4j embedded in the provider bundle). ERP and RAG tools are
+     * never dropped.
+     *
+     * @param erpTools the ERP tools object
+     * @param ragToolsOrNull the RAG tools object, or null when RAG is not available
+     * @param providerTools tool objects collected from the tool providers
+     * @return the tool objects in registration order
+     */
+    public static Object[] buildToolObjects(Object erpTools, Object ragToolsOrNull, List<Object> providerTools) {
+        List<Object> all = new ArrayList<>();
+        Set<String> usedNames = new HashSet<>();
+        all.add(erpTools);
+        usedNames.addAll(toolNamesOrEmpty(erpTools));
+        if (ragToolsOrNull != null) {
+            all.add(ragToolsOrNull);
+            usedNames.addAll(toolNamesOrEmpty(ragToolsOrNull));
+        }
+        if (providerTools != null) {
+            for (Object tool : providerTools) {
+                if (tool == null)
+                    continue;
+                List<String> names;
+                try {
+                    names = toolNames(tool);
+                } catch (Exception | LinkageError e) {
+                    log.log(Level.WARNING, "Tool provider object " + tool.getClass().getName()
+                            + " dropped: LangChain4j cannot describe its tools: " + e, e);
+                    continue;
+                }
+                if (names.isEmpty()) {
+                    log.log(Level.WARNING, "Tool provider object " + tool.getClass().getName()
+                            + " dropped: it has no @Tool methods (is LangChain4j embedded in the provider bundle?)");
+                    continue;
+                }
+                String clash = null;
+                for (String name : names) {
+                    if (usedNames.contains(name)) {
+                        clash = name;
+                        break;
+                    }
+                }
+                if (clash != null) {
+                    log.log(Level.WARNING, "Tool provider object " + tool.getClass().getName()
+                            + " dropped: tool name '" + clash + "' is already used by an earlier tool object");
+                    continue;
+                }
+                all.add(tool);
+                usedNames.addAll(names);
+            }
+        }
+        return all.toArray();
+    }
+
+    /** Names of the {@code @Tool} methods of a tool object. */
+    private static List<String> toolNames(Object toolObject) {
+        List<String> names = new ArrayList<>();
+        for (ToolSpecification spec : ToolSpecifications.toolSpecificationsFrom(toolObject))
+            names.add(spec.name());
+        return names;
+    }
+
+    /** {@link #toolNames} for ERP and RAG tools, which are kept even when their names cannot be read. */
+    private static List<String> toolNamesOrEmpty(Object toolObject) {
+        try {
+            return toolNames(toolObject);
+        } catch (Exception | LinkageError e) {
+            log.log(Level.WARNING, "Tool names of " + toolObject.getClass().getName() + " unavailable: " + e, e);
+            return new ArrayList<>();
+        }
+    }
 
     /**
      * Check if provider supports tool calling (non-streaming).
@@ -569,10 +653,10 @@ public class AIService implements IAIService {
                 IRagService rag = getRagService();
                 if (rag != null && rag.isAvailable()) {
                     RagTools ragTools = new RagTools(rag, ctx);
-                    toolsList = new Object[] { erpTools, ragTools };
+                    toolsList = buildToolObjects(erpTools, ragTools, AIToolProviders.collect(ctx));
                     log.log(Level.FINE, "Agent created with ERPTools + RagTools");
                 } else {
-                    toolsList = new Object[] { erpTools };
+                    toolsList = buildToolObjects(erpTools, null, AIToolProviders.collect(ctx));
                     log.log(Level.FINE, "Agent created with ERPTools only (RAG not available)");
                 }
 
@@ -1104,10 +1188,10 @@ public class AIService implements IAIService {
             IRagService rag = getRagService();
             if (rag != null && rag.isAvailable()) {
                 RagTools ragTools = new RagTools(rag, ctx);
-                toolsList = new Object[] { erpTools, ragTools };
+                toolsList = buildToolObjects(erpTools, ragTools, AIToolProviders.collect(ctx));
                 log.log(Level.FINE, "[STREAM] Agent created with ERPTools + RagTools");
             } else {
-                toolsList = new Object[] { erpTools };
+                toolsList = buildToolObjects(erpTools, null, AIToolProviders.collect(ctx));
                 log.log(Level.FINE, "[STREAM] Agent created with ERPTools only (RAG not available)");
             }
 
@@ -1729,10 +1813,10 @@ public class AIService implements IAIService {
                 IRagService rag = getRagService();
                 if (rag != null && rag.isAvailable()) {
                     RagTools ragTools = new RagTools(rag, ctx);
-                    toolsList = new Object[] { erpTools, ragTools };
+                    toolsList = buildToolObjects(erpTools, ragTools, AIToolProviders.collect(ctx));
                     log.log(Level.FINE, "Execute: Agent created with ERPTools + RagTools");
                 } else {
-                    toolsList = new Object[] { erpTools };
+                    toolsList = buildToolObjects(erpTools, null, AIToolProviders.collect(ctx));
                     log.log(Level.FINE, "Execute: Agent created with ERPTools only (RAG not available)");
                 }
 
@@ -1803,10 +1887,10 @@ public class AIService implements IAIService {
             IRagService rag = getRagService();
             if (rag != null && rag.isAvailable()) {
                 RagTools ragTools = new RagTools(rag, ctx);
-                toolsList = new Object[] { erpTools, ragTools };
+                toolsList = buildToolObjects(erpTools, ragTools, AIToolProviders.collect(ctx));
                 log.log(Level.FINE, "getOrCreateAgent: Agent created with ERPTools + RagTools");
             } else {
-                toolsList = new Object[] { erpTools };
+                toolsList = buildToolObjects(erpTools, null, AIToolProviders.collect(ctx));
                 log.log(Level.FINE, "getOrCreateAgent: Agent created with ERPTools only (RAG not available)");
             }
 

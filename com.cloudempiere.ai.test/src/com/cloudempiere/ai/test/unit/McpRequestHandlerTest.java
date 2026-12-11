@@ -99,6 +99,11 @@ public class McpRequestHandlerTest {
         }
 
         @Override
+        public int maxEmbeddedKb(Properties ctx) {
+            return 2048;
+        }
+
+        @Override
         public McpToolCatalog catalog(Properties ctx) {
             calls.add("catalog");
             if (catalogFailure != null) {
