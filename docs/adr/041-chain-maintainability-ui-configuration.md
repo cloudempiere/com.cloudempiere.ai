@@ -6,6 +6,8 @@
 
 Proposed
 
+**See also:** [ADR-064](064-ai-consumes-platform-commands.md) (2026-12-11, Proposed) — a chain or recipe becomes an inbound-engine contract; one the AI drafted and a person approved replays without the LLM.
+
 ## Date
 
 2025-12-03

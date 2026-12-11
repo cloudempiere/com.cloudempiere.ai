@@ -6,6 +6,8 @@
 
 Accepted — **Partially Wired**: `InputGuard` and `OutputGuard` active in all chat paths; `ExecutionGuard` class exists but **not called** from any tool execution path
 
+**See also:** [ADR-064](064-ai-consumes-platform-commands.md) (2026-12-11, Proposed) — `ExecutionGuard.assessRisk` becomes the gate for Apply on AI-proposed commands; the AI itself only runs `VALIDATE`.
+
 ## Date
 
 2025-12-01

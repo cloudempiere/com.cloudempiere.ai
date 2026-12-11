@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted — **Implemented** (UI layer): `AIChatGadgetFactory.isAvailable()` enforces `AD_Role.AIAccessLevel` + `AIG_Provider_Access` lookup. **Not enforced at `AIService` backend** — direct API calls bypass the check.
+Accepted — **Implemented** in the UI (`AIChatGadgetFactory.isAvailable()`) and in the backend (`AIService`, CLD-2541; see [Backend Enforcement](#backend-enforcement-cld-2541)). Both check `AD_Role.AIAccessLevel` and `AIG_Provider_Access`.
 
 ## Date
 

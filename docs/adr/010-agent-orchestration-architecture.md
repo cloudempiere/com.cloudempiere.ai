@@ -1,6 +1,8 @@
 # ADR-010: Agent Orchestration Architecture
 
 **Status**: Partially Implemented — `ERPAgent` + `ERPTools` layer is fully active; `OrchestratorAgent` + domain agent layer is prepared but **not yet wired into the chat flow**
+
+**See also:** [ADR-064](064-ai-consumes-platform-commands.md) (2026-12-11, Proposed) — domain tools reach the chat through the tool-provider SPI (CLD-2549), writes come from platform commands; orchestration is revisited on top of the command registry.
 **Date**: 2025-12-01
 **Updated**: 2026-03-11
 **Deciders**: Architecture Team
