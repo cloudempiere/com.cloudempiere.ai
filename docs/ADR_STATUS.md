@@ -85,7 +85,7 @@
 | ADR | Title | Status |
 |-----|-------|--------|
 | [031](adr/031-chat-panel-langchain4j-chatmodel-integration.md) | Chat Panel LangChain4j Integration (`AIService.java`) | ✅ Implemented |
-| [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Framework implemented (25+ tests, test bundle); CI/CD pending |
+| [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Unit tier (830 tests) runs in CI on every PR and fails on a red test; line coverage 14.5 % (2026-12-11, CLD-3134, see [TESTING.md](TESTING.md#coverage-baseline)); integration tests local only; MCP E2E open |
 | [033](adr/033-streaming-thinking-timeline-ux.md) | Streaming + Thinking Timeline UX | 🚧 Partial — `ERPStreamingAgent` active; `StreamingMarkdownRenderer`/`StreamingTextBuffer` classes exist but **not in pipeline**; thinking blocked (Java 17) |
 | [034](adr/034-google-gemini-provider-integration.md) | Google Gemini Provider | 📋 Deferred — blocked by Java 11 + LangChain4j 0.35.0 |
 | [035](adr/035-java-version-strategy.md) | Java Version Strategy (11 → 17 migration) | ✅ Accepted, Phase 2 target |
@@ -142,7 +142,7 @@
 | Status | Count | ADRs |
 |--------|-------|------|
 | ✅ Fully Wired & Active | ~18 | 001, 002, 004, 006, 007, 008, 027, 031, 035, 036, 039, 042, 050, 051, 056, 057, 003, 049, 058, 059 |
-| 🚧 Scaffolded / Partially Wired | ~18 | 009 (boundary classes only), 010 (ERPAgent only), 011 (agents not reachable), 012 (pgvector blocker), 013 (CostGuard only), 014 (no ExecutionGuard), 015 (link classes unwired), 016 (KbAgent not reachable), 026 (schema only), 029 (access done; multi-tenant service-provider part open), 032 (tests only), 033 (streaming agent only), 037 (stub active, real service disabled), 038 (AIErrorHandler unwired), 040 (ingestors only), 047 (renderer class unwired), 052 (HelpController temp code pending ADR-053), 054 (infra only) |
+| 🚧 Scaffolded / Partially Wired | ~18 | 009 (boundary classes only), 010 (ERPAgent only), 011 (agents not reachable), 012 (pgvector blocker), 013 (CostGuard only), 014 (no ExecutionGuard), 015 (link classes unwired), 016 (KbAgent not reachable), 026 (schema only), 029 (access done; multi-tenant service-provider part open), 032 (unit tier in CI; integration and MCP E2E open), 033 (streaming agent only), 037 (stub active, real service disabled), 038 (AIErrorHandler unwired), 040 (ingestors only), 047 (renderer class unwired), 052 (HelpController temp code pending ADR-053), 054 (infra only) |
 | 📋 Not Started / Planned | ~16 | 017, 018, 019, 020, 021, 022, 023, 024, 025, 030, 041, 048, 053, 055, 061, 062 |
 | ❌ Blocked (Java 17) | 1 | 034 (recheck: Java 17 is in place) |
 | ⚠️ Superseded/Deprecated | 2 | 005 (→ ADR-012), 028 (→ ADR-003) |

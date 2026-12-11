@@ -64,7 +64,7 @@
              without one they fail with NullPointerException in AbstractTestCase.getTrxName /
              DynamicServiceLocator — exactly how com.cloudempiere.ccp.test failed in its CI
              build #6, 14/14, on a bundle that had compiled cleanly.
-             CI's job is to prove the fragment COMPILES; execution is opt-in via -Prun-tests. -->
+             CI compiles the fragment and runs the @UnitTest tier on a plain JVM (run-unit-tests.sh, CLD-3134); Tycho execution is opt-in: -DskipTests=false with -Pintegration (docs/TESTING.md). -->
         <skipTests>true</skipTests>
         <sonar.skip>true</sonar.skip>
         <idempiere.home>../../iDempiereCLDE</idempiere.home>

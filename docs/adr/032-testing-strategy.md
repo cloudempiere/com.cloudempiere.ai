@@ -53,9 +53,9 @@ The com.cloudempiere.ai plugin requires a comprehensive, automated testing strat
 - [x] 25+ test classes implemented covering: guardrails, markdown rendering, streaming, RAG, security, error handling, providers
 - [x] `RagServiceMock` and test utilities implemented
 - [x] Bash test runner scripts: `./run-unit-tests.sh` (unit), `./run-unit-tests.sh --integration` (integration)
-- [ ] GitHub Actions CI/CD workflow (not configured)
+- [x] GitHub Actions CI: the unit tier runs on every push and PR and fails on a red test (CLD-3134, 2026-12-11). Integration and E2E tests run locally only: they need a Garden World database and an OSGi runtime, and the former nightly job was a placeholder that always passed. See [TESTING.md](../TESTING.md).
 - [ ] MCP Inspector CLI validation (blocked — MCP not yet implemented, ADR-003)
-- [ ] Code coverage > 70% (coverage not measured systematically)
+- [ ] Code coverage > 70% — measured since CLD-3134 (`./run-unit-tests.sh --coverage`, JaCoCo in CI): 14.5 % of lines for the unit tier on 2026-12-11; guardrails 87.6 %, mcp 73.5 %, core 71.6 %
 
 ## Testing Architecture
 

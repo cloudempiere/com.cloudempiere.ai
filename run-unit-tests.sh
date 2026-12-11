@@ -8,12 +8,18 @@
 #   ./run-unit-tests.sh AIRequestTest             # Run specific test class
 #   ./run-unit-tests.sh -v                        # Run all tests with verbose logging
 #   ./run-unit-tests.sh -v AIMessageTest          # Run specific test with verbose logging
-#   ./run-unit-tests.sh --integration             # Run integration tests (requires API keys)
+#   ./run-unit-tests.sh --integration             # Run the @IntegrationTest methods that need no runtime (see below)
 #   ./run-unit-tests.sh --all                     # Run all tests (unit + integration)
+#   ./run-unit-tests.sh --coverage                # Also measure coverage (JaCoCo): target/jacoco/html, report.csv
+#
+# Environment:
+#   IDEMPIERE_DIR   iDempiereCLDE/core to take org.adempiere.base from; without it the bundle Tycho
+#                   downloaded during `mvn compile` (~/.m2/repository/p2/osgi/bundle/org.adempiere.base) is used
 #
 # Testing Pyramid Profiles:
 #   Default: unit tests only (fast, no external deps)
-#   --integration: tests requiring external APIs (Anthropic, etc.)
+#   --integration: only @IntegrationTest methods under unit/, which run on a plain JVM. Tests on AbstractTestCase
+#                  (integration/) need an OSGi runtime and a database: run them with Tycho, see docs/TESTING.md
 #   --all: all tests
 
 set -e
@@ -23,6 +29,7 @@ cd "$SCRIPT_DIR"
 
 # Parse arguments
 VERBOSE=false
+COVERAGE=false
 TEST_FILTER=""
 TEST_PROFILE="unit"
 
@@ -38,6 +45,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --all)
             TEST_PROFILE="all"
+            shift
+            ;;
+        --coverage)
+            COVERAGE=true
             shift
             ;;
         *)
@@ -76,8 +87,11 @@ echo ""
 
 # Directories
 # iDempiereCLDE keeps upstream iDempiere under core/ since the Phase 2.R restructure
-IDEMPIERE_DIR="$SCRIPT_DIR/../iDempiereCLDE/core"
-[ -d "$IDEMPIERE_DIR" ] || IDEMPIERE_DIR="$SCRIPT_DIR/../iDempiereCLDE"
+# IDEMPIERE_DIR may be set from outside (a worktree under ~/wt, CI); it points at iDempiereCLDE/core.
+if [ -z "$IDEMPIERE_DIR" ]; then
+    IDEMPIERE_DIR="$SCRIPT_DIR/../iDempiereCLDE/core"
+    [ -d "$IDEMPIERE_DIR" ] || IDEMPIERE_DIR="$SCRIPT_DIR/../iDempiereCLDE"
+fi
 TEST_BUNDLE_DIR="$SCRIPT_DIR/com.cloudempiere.ai.test"
 TEST_SRC_DIR="$TEST_BUNDLE_DIR/src"
 LIB_DIR="$SCRIPT_DIR/lib"
@@ -185,8 +199,22 @@ if [ -d "$IDEMPIERE_BASE_CLASSES" ]; then
 else
     # Try using the p2 repository jar
     IDEMPIERE_BASE_JAR=$(find "$IDEMPIERE_DIR/org.idempiere.p2/target/repository/plugins" -name "org.adempiere.base_*.jar" 2>/dev/null | head -1)
+    # No sibling iDempiereCLDE (CI, a fresh clone): use the bundle Tycho downloaded from the core P2 during `mvn compile`
+    if [ -z "$IDEMPIERE_BASE_JAR" ]; then
+        P2_CACHE="${MAVEN_REPO:-$HOME/.m2/repository}/p2/osgi/bundle/org.adempiere.base"
+        IDEMPIERE_BASE_JAR=$(ls -d "$P2_CACHE"/*/ 2>/dev/null | sort | tail -1)
+        [ -n "$IDEMPIERE_BASE_JAR" ] && IDEMPIERE_BASE_JAR=$(ls "$IDEMPIERE_BASE_JAR"org.adempiere.base-*.jar 2>/dev/null | head -1)
+    fi
     if [ -n "$IDEMPIERE_BASE_JAR" ]; then
+        echo "iDempiere base: $IDEMPIERE_BASE_JAR"
         CLASSPATH="$CLASSPATH:$IDEMPIERE_BASE_JAR"
+        # its embedded libraries (Bundle-ClassPath lib/*.jar) are not visible on a plain classpath: extract them
+        BASE_LIB_DIR="$SCRIPT_DIR/target/idempiere-base-lib"
+        rm -rf "$BASE_LIB_DIR" && mkdir -p "$BASE_LIB_DIR"
+        (cd "$BASE_LIB_DIR" && unzip -qo "$IDEMPIERE_BASE_JAR" 'lib/*.jar' 2>/dev/null || true)
+        for jar in "$BASE_LIB_DIR"/lib/*.jar; do
+            [ -f "$jar" ] && CLASSPATH="$CLASSPATH:$jar"
+        done
     else
         echo "WARNING: iDempiere base classes not found. Some tests may fail."
     fi
@@ -286,6 +314,17 @@ elif [ "$TEST_PROFILE" = "integration" ]; then
     TAG_OPTS="--include-tag integration"
 fi
 
+JACOCO_DIR="$SCRIPT_DIR/target/jacoco"
+if [ "$COVERAGE" = true ]; then
+    JACOCO_VERSION="0.8.12"
+    download_if_missing "org.jacoco.agent-$JACOCO_VERSION-runtime.jar" \
+        "https://repo1.maven.org/maven2/org/jacoco/org.jacoco.agent/$JACOCO_VERSION/org.jacoco.agent-$JACOCO_VERSION-runtime.jar"
+    download_if_missing "org.jacoco.cli-$JACOCO_VERSION-nodeps.jar" \
+        "https://repo1.maven.org/maven2/org/jacoco/org.jacoco.cli/$JACOCO_VERSION/org.jacoco.cli-$JACOCO_VERSION-nodeps.jar"
+    rm -rf "$JACOCO_DIR" && mkdir -p "$JACOCO_DIR"
+    JAVA_OPTS="$JAVA_OPTS -javaagent:$TEST_LIB_DIR/org.jacoco.agent-$JACOCO_VERSION-runtime.jar=destfile=$JACOCO_DIR/unit.exec,includes=com.cloudempiere.ai.*,excludes=com.cloudempiere.ai.test.*"
+fi
+
 JUNIT_CMD="$JAVA_HOME/bin/java $JAVA_OPTS -jar $TEST_LIB_DIR/junit-platform-console-standalone-1.10.2.jar --classpath $BUILD_DIR:$CLASSPATH"
 
 if [ -n "$TEST_FILTER" ]; then
@@ -302,14 +341,35 @@ if [ -n "$TEST_FILTER" ]; then
         --details $DETAILS_MODE
 else
     # Run all tests matching profile
+    EXIT_CODE=0
     $JUNIT_CMD \
         --scan-class-path "$BUILD_DIR" \
         --include-classname ".*Test$" \
         $TAG_OPTS \
-        --details $DETAILS_MODE
+        --details $DETAILS_MODE || EXIT_CODE=$?
 fi
 
-EXIT_CODE=$?
+EXIT_CODE=${EXIT_CODE:-0}
+
+if [ "$COVERAGE" = true ] && [ -f "$JACOCO_DIR/unit.exec" ]; then
+    REPORT_ARGS=""
+    for classes_dir in "${CLASSES_DIRS[@]}"; do
+        [ -d "$classes_dir" ] || continue
+        REPORT_ARGS="$REPORT_ARGS --classfiles $classes_dir"
+        src="${classes_dir%/target/classes}/src"
+        [ -d "$src" ] && REPORT_ARGS="$REPORT_ARGS --sourcefiles $src"
+    done
+    "$JAVA_HOME/bin/java" -jar "$TEST_LIB_DIR/org.jacoco.cli-$JACOCO_VERSION-nodeps.jar" report "$JACOCO_DIR/unit.exec" \
+        $REPORT_ARGS --html "$JACOCO_DIR/html" --csv "$JACOCO_DIR/report.csv" --quiet
+    echo ""
+    echo "=== Line coverage (unit tests) ==="
+    # CSV columns: GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED($8),LINE_COVERED($9)
+    awk -F, 'NR > 1 { split($2, p, "."); b = p[1] "." p[2] "." p[3] "." p[4]; m[b] += $8; c[b] += $9; tm += $8; tc += $9 }
+        END { for (b in m) printf "  %-40s %5.1f %%  (%d / %d lines)\n", b, 100 * c[b] / (m[b] + c[b]), c[b], m[b] + c[b];
+              printf "  %-40s %5.1f %%  (%d / %d lines)\n", "TOTAL", 100 * tc / (tm + tc), tc, tm + tc }' \
+        "$JACOCO_DIR/report.csv" | sort
+    echo "Report: $JACOCO_DIR/html/index.html"
+fi
 
 echo ""
 if [ $EXIT_CODE -eq 0 ]; then

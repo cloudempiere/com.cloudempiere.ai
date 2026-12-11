@@ -1,0 +1,67 @@
+# Testing com.cloudempiere.ai
+
+All tests live in the fragment `com.cloudempiere.ai.test` and carry one tag annotation from
+`com.cloudempiere.ai.test.categories`: `@UnitTest`, `@IntegrationTest` or `@E2ETest` ([ADR-032](adr/032-testing-strategy.md)).
+The tiers follow the three kinds of plugin test on docs.idempiere.org
+([Testing plugins](https://docs.idempiere.org/docs/basic-development/testing/testing-plugins)).
+
+| Tier | Runs on | Needs | Where it runs |
+|---|---|---|---|
+| `@UnitTest` | plain JVM, JUnit 5 | the compiled bundles only | every push and PR in GitHub Actions; locally with `./run-unit-tests.sh` |
+| `@IntegrationTest` | OSGi runtime, `org.idempiere.test.AbstractTestCase` | a Garden World database, `idempiere.properties`; provider keys for the provider tests | locally only |
+| `@E2ETest` | a running server | server, database, browser or MCP client | locally only |
+
+## Unit tests
+
+```bash
+export JAVA_HOME=/Library/Java/JavaVirtualMachines/amazon-corretto-17.jdk/Contents/Home
+./mvnw compile                         # after any change to main code: the runner uses target/classes
+./run-unit-tests.sh                    # all unit tests
+./run-unit-tests.sh InputGuardTest     # one class
+./run-unit-tests.sh --coverage         # with JaCoCo: target/jacoco/html/index.html, target/jacoco/report.csv
+```
+
+The runner takes `org.adempiere.base` from `IDEMPIERE_DIR` (default: the sibling `../iDempiereCLDE/core`) and,
+when that is missing, from the bundle Tycho downloaded during `mvnw compile`. In a worktree under `~/wt`, set
+`IDEMPIERE_DIR` or rely on the downloaded bundle.
+
+Rules for a unit test:
+- No database, no `Env` login, no network. Code that needs them is an integration test.
+- Test through the public API of the class. Use Mockito or a small fake for collaborators.
+- One behaviour per test; name it after the behaviour (`leavesBusinessIdsAlone`), not the method.
+- Pin what a pattern must leave alone as well as what it must catch (see `GuardrailDetectorsTest`).
+
+## Integration tests
+
+They extend `AbstractTestCase`, which starts iDempiere and logs in to Garden World; each test runs in its own
+transaction that is rolled back afterwards. Rules from docs.idempiere.org
+([Writing core tests](https://docs.idempiere.org/docs/basic-development/testing/core-tests/writing-core-tests)):
+pass `getTrxName()` to every model, `Query` and `DB` call; use `DictionaryIDs`, never raw IDs; do not change shared
+Garden World records; do not depend on today's date or on test order.
+
+```bash
+./mvnw verify -Pintegration -DskipTests=false -Didempiere.home=/path/to/folder/with/idempiere.properties
+```
+
+Provider tests skip themselves (`assumeTrue`) when `ANTHROPIC_API_KEY` or the AWS credentials are not set.
+
+## Coverage baseline
+
+Unit tier, 2026-12-11, master 0422a74 plus CLD-3134 (830 tests, all green): **14.5 %** of lines
+(2,291 of 15,775). By package:
+
+| Package | Lines covered |
+|---|---|
+| `guardrails` | 87.6 % |
+| `mcp` | 73.5 % |
+| `core` | 71.6 % |
+| `error` | 30.9 % |
+| `provider` | 22.6 % |
+| `database` | 18.9 % |
+| `util` | 13.5 % |
+| `rag` | 6.9 % |
+| `model` | 0.7 % |
+| `component` (ZK UI), `context`, `event`, `health`, `observability`, `kb`, `sales`, `inventory`, `purchasing`, `support`, `orchestrator` | 0 % |
+
+Much of the 0 % code needs a running server (ZK components, event handlers, DB-backed models); it is the target of
+integration tests, not unit tests. CI prints the current numbers in the job summary.
