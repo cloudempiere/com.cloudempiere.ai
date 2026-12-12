@@ -399,6 +399,7 @@ Follow [Conventional Commits](https://conventionalcommits.org/):
 - [ADR-041](docs/adr/041-chain-maintainability-ui-configuration.md) - Chain Maintainability and UI Configuration
 - [ADR-047](docs/adr/047-streaming-chat-rendering-best-practices.md) - Streaming Chat Rendering Best Practices
 - [ADR-048](docs/adr/048-comprehensive-security-strategy.md) - Comprehensive Security Strategy
+- [ADR-067](docs/adr/067-ai-data-access-columns-and-violations.md) - AI Data Access by Column and Security Violation Log
 - [ADR-059](docs/adr/059-configurable-system-prompt-architecture.md) - Configurable System Prompt Architecture (Operator Layer)
 - [ADR-063](docs/adr/063-role-based-prompt-profile-routing.md) - Role-Based Prompt Profile Routing (3-Phase Roadmap)
 

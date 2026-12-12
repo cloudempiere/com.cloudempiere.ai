@@ -13,6 +13,8 @@
  *****************************************************************************/
 package com.cloudempiere.ai.guardrails;
 
+import java.util.function.Consumer;
+
 import org.compiere.util.CLogger;
 
 import com.cloudempiere.ai.guardrails.dto.GuardResult;
@@ -37,6 +39,8 @@ public class GuardedStreamCallback implements AIStreamCallback {
 
     private final AIStreamCallback delegate;
     private final OutputGuard guard;
+    /** Told about a refusal, e.g. to audit it (CLD-2546); may be null */
+    private final Consumer<GuardResult> onBlocked;
     /** Text of the current line, not yet checked */
     private final StringBuilder pending = new StringBuilder();
     /** Text shown so far, after masking */
@@ -50,8 +54,23 @@ public class GuardedStreamCallback implements AIStreamCallback {
      * @param guard the output guard
      */
     public GuardedStreamCallback(AIStreamCallback delegate, OutputGuard guard) {
+        this(delegate, guard, null);
+    }
+
+    /** @return true once the guard has blocked a line of this answer */
+    public boolean isBlocked() {
+        return blocked;
+    }
+
+    /**
+     * @param delegate the callback that shows the answer
+     * @param guard the output guard
+     * @param onBlocked told about a refusal (e.g. to audit it), or null
+     */
+    public GuardedStreamCallback(AIStreamCallback delegate, OutputGuard guard, Consumer<GuardResult> onBlocked) {
         this.delegate = delegate;
         this.guard = guard;
+        this.onBlocked = onBlocked;
     }
 
     @Override
@@ -146,6 +165,9 @@ public class GuardedStreamCallback implements AIStreamCallback {
             blocked = true;
             pending.setLength(0);
             log.warning("[STREAM] Output guard blocked the answer: " + result.getViolations());
+            if (onBlocked != null) {
+                onBlocked.accept(result);
+            }
             delegate.onError(new Exception("Output blocked by the output guard: " + result.getBlockReason()));
             return;
         }

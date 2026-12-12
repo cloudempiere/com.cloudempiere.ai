@@ -5,18 +5,24 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.compiere.model.MRole;
+import org.compiere.model.MSysConfig;
 import org.compiere.util.CLogger;
+import org.compiere.util.Env;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import com.cloudempiere.ai.database.ADSchemaCache;
+import com.cloudempiere.ai.database.ColumnAccessGuard;
 import com.cloudempiere.ai.database.SecureDatabaseQueryExecutor;
 import com.cloudempiere.ai.database.dto.ADColumnMeta;
 import com.cloudempiere.ai.database.dto.ADTableMeta;
@@ -57,6 +63,12 @@ public class ERPTools {
 
     /** Optional callback for streaming tool events */
     private final AIStreamCallback callback;
+
+    /** The caller's role, for what the schema tools show (CLD-2546); read on first use */
+    private MRole role;
+
+    /** Role view per table id: Optional.empty() when the role may not read the table */
+    private final Map<Integer, Optional<ADTableMeta>> roleViews = new ConcurrentHashMap<>();
 
     /** Tracks consecutive queryDatabase failures to suppress intermediate errors from the UI */
     private int queryFailureCount = 0;
@@ -147,6 +159,11 @@ public class ERPTools {
         fireToolStart(toolName, args);
         long startTime = System.currentTimeMillis();
 
+        String switchedOff = freeSqlSwitchedOff(toolName);
+        if (switchedOff != null) {
+            return switchedOff;
+        }
+
         try {
             SecureQueryRequest request = new SecureQueryRequest();
             request.setCtx(ctx);
@@ -182,7 +199,7 @@ public class ERPTools {
                 return resultStr;
             } else {
                 // CLD-2427: the database's own message (e.g. "column pp.x does not exist") plus that table's columns
-                String error = enrichDatabaseError(result.getErrorMessage(), sql, ADSchemaCache.get()::getTableMetadata);
+                String error = enrichDatabaseError(result.getErrorMessage(), sql, this::visibleTable);
                 return handleQueryFailure(toolName, error, sql);
             }
         } catch (RuntimeException e) {
@@ -244,9 +261,9 @@ public class ERPTools {
         for (String tableName : tableNames) {
             if (tableName == null || tableName.isEmpty()) continue;
 
-            ADTableMeta meta = schemaCache.getTableMetadata(tableName);
+            ADTableMeta meta = visibleTable(tableName);
             if (meta == null) {
-                List<String> suggestions = schemaCache.suggestTable(tableName);
+                List<String> suggestions = visibleSuggestions(tableName);
                 JSONObject notFound = new JSONObject();
                 notFound.put("table", tableName);
                 if (!suggestions.isEmpty()) {
@@ -266,7 +283,7 @@ public class ERPTools {
                 if (col.isKey() || col.getForeignTable() != null) {
                     String entry = col.isKey()
                         ? col.getColumnName() + " (PK)"
-                        : foreignKeyLabel(col, schemaCache::getTableMetadata);
+                        : foreignKeyLabel(col, this::visibleTable);
                     keyAndFk.put(entry);
                 } else {
                     other.put(col.getColumnName());
@@ -307,8 +324,8 @@ public class ERPTools {
         try {
             // Build query for audit trail (before validation so it's recorded on failure too)
             String sql = String.format(
-                "SELECT * FROM %s WHERE %s_ID = %d",
-                tableName, tableName, recordId
+                "SELECT %s FROM %s WHERE %s_ID = %d",
+                visibleColumnList(tableName), tableName, tableName, recordId
             );
 
             SecureQueryRequest request = new SecureQueryRequest();
@@ -359,9 +376,16 @@ public class ERPTools {
         fireToolStart(toolName, args);
         long startTime = System.currentTimeMillis();
 
+        // free WHERE text is free SQL: the same switch as queryDatabase (CLD-2546)
+        String switchedOff = freeSqlSwitchedOff(toolName);
+        if (switchedOff != null) {
+            return switchedOff;
+        }
+
         try {
             // Build query for audit trail (before validation so it's recorded on failure too)
-            String sql = String.format("SELECT * FROM %s WHERE %s", tableName, whereClause);
+            String sql = String.format("SELECT %s FROM %s WHERE %s", visibleColumnList(tableName), tableName,
+                whereClause);
 
             SecureQueryRequest request = new SecureQueryRequest();
             request.setCtx(ctx);
@@ -415,11 +439,11 @@ public class ERPTools {
         try {
             // ADR-060: Use schema cache for fast metadata lookup
             ADSchemaCache schemaCache = ADSchemaCache.get();
-            ADTableMeta tableMeta = schemaCache.getTableMetadata(tableName);
+            ADTableMeta tableMeta = visibleTable(tableName);
 
             if (tableMeta == null) {
-                // Table not in cache — provide suggestions
-                List<String> suggestions = schemaCache.suggestTable(tableName);
+                // Not in the dictionary, or the role may not read it (CLD-2546): the same answer
+                List<String> suggestions = visibleSuggestions(tableName);
                 String msg = "Table not found: " + tableName;
                 if (!suggestions.isEmpty()) {
                     msg += ". Did you mean: " + suggestions;
@@ -492,6 +516,9 @@ public class ERPTools {
             JSONArray tablesArray = new JSONArray();
 
             for (ADTableMeta table : schemaCache.getAllTables()) {
+                if (!canReadTable(table)) {
+                    continue; // CLD-2546: only tables the role may read
+                }
                 // Apply name pattern filter if provided
                 if (namePattern != null && !namePattern.isEmpty()) {
                     // Convert SQL LIKE pattern to regex: % = .*, leave _ as literal
@@ -783,7 +810,7 @@ public class ERPTools {
 
         for (String tableName : tableNames) {
             if (!schemaCache.tableExists(tableName)) {
-                List<String> suggestions = schemaCache.suggestTable(tableName);
+                List<String> suggestions = visibleSuggestions(tableName);
                 StringBuilder msg = new StringBuilder();
                 msg.append("Table '").append(tableName).append("' does not exist in the Application Dictionary");
                 if (!suggestions.isEmpty()) {
@@ -812,13 +839,14 @@ public class ERPTools {
                 StringBuilder msg = new StringBuilder();
                 msg.append("Column '").append(column).append("' does not exist in table '")
                    .append(resolvedTable).append("'");
-                List<String> colSuggestions = tableMeta.findSimilarColumns(column);
+                ADTableMeta visible = visibleTable(resolvedTable);
+                List<String> colSuggestions = visible != null ? visible.findSimilarColumns(column) : List.of();
                 if (!colSuggestions.isEmpty()) {
                     msg.append(". Did you mean: ").append(colSuggestions);
                 }
                 // Include available columns so the LLM can self-correct without an extra getTableMetadata call
                 msg.append(". Available columns in ").append(resolvedTable).append(": ")
-                   .append(getColumnSummary(tableMeta, schemaCache::getTableMetadata));
+                   .append(visible != null ? getColumnSummary(visible, this::visibleTable) : "[]");
                 log.warning("[SCHEMA-VALIDATE] REJECTED unknown column: " + msg);
                 return msg.toString();
             }
@@ -844,7 +872,7 @@ public class ERPTools {
 
         JSONArray tablesArray = new JSONArray();
         for (String tableName : tableNames) {
-            ADTableMeta meta = schemaCache.getTableMetadata(tableName);
+            ADTableMeta meta = visibleTable(tableName);
             if (meta == null) continue;
 
             JSONObject tableInfo = new JSONObject();
@@ -856,7 +884,7 @@ public class ERPTools {
             for (ADColumnMeta col : meta.getColumns()) {
                 if (col.isKey() || col.getForeignTable() != null) {
                     keyAndFk.put(col.isKey() ? col.getColumnName()
-                        : foreignKeyLabel(col, schemaCache::getTableMetadata));
+                        : foreignKeyLabel(col, this::visibleTable));
                 } else {
                     other.put(col.getColumnName());
                 }
@@ -1001,7 +1029,7 @@ public class ERPTools {
 
         ADSchemaCache schemaCache = ADSchemaCache.get();
         if (!schemaCache.tableExists(tableName)) {
-            List<String> suggestions = schemaCache.suggestTable(tableName);
+            List<String> suggestions = visibleSuggestions(tableName);
             StringBuilder msg = new StringBuilder();
             msg.append("Table '").append(tableName).append("' does not exist in the Application Dictionary");
             if (!suggestions.isEmpty()) {
@@ -1084,5 +1112,92 @@ public class ERPTools {
         if (s == null) return "";
         if (s.length() <= maxLength) return s;
         return s.substring(0, maxLength) + "...";
+    }
+
+    // ========================================================================
+    // Role view of the dictionary (CLD-2546)
+    // ========================================================================
+
+    /** Switch to turn the free-SQL tool off for a tenant (default on, CLD-2546) */
+    public static final String SYSCONFIG_QUERY_DATABASE_ENABLED = "AIG_QUERY_DATABASE_ENABLED";
+
+    private MRole role() {
+        if (role == null) {
+            role = SecureDatabaseQueryExecutor.callerRights(ctx);
+        }
+        return role;
+    }
+
+    private boolean canReadTable(ADTableMeta table) {
+        return roleView(table) != null;
+    }
+
+    /**
+     * The table as the caller's role sees it: null when the role may not read the table, else without the columns
+     * the role's column access hides. The model learns nothing about what it may not read.
+     */
+    private ADTableMeta roleView(ADTableMeta table) {
+        return roleViews.computeIfAbsent(table.getAdTableId(), id -> {
+            if (!role().isTableAccess(id, true)) {
+                return Optional.empty();
+            }
+            List<String> hidden = ColumnAccessGuard.hiddenColumns(role(), id);
+            if (hidden.isEmpty()) {
+                return Optional.of(table);
+            }
+            List<ADColumnMeta> visible = new ArrayList<>();
+            for (ADColumnMeta col : table.getColumns()) {
+                if (hidden.stream().noneMatch(h -> h.equalsIgnoreCase(col.getColumnName()))) {
+                    visible.add(col);
+                }
+            }
+            return Optional.of(new ADTableMeta(table.getAdTableId(), table.getTableName(), table.getName(),
+                table.getDescription(), table.getAccessLevel(), table.isView(), visible));
+        }).orElse(null);
+    }
+
+    /** Metadata of a table the caller's role may read, without its hidden columns; null otherwise. */
+    ADTableMeta visibleTable(String tableName) {
+        ADTableMeta meta = tableName != null ? ADSchemaCache.get().getTableMetadata(tableName) : null;
+        return meta != null ? roleView(meta) : null;
+    }
+
+    /**
+     * The columns the caller's role may read, comma-separated, for a select list instead of {@code *}: {@code *}
+     * would include the hidden ones and is refused for such a table. {@code *} when the role may not read the table
+     * at all, so the executor refuses and audits it.
+     */
+    private String visibleColumnList(String tableName) {
+        ADTableMeta meta = visibleTable(tableName);
+        if (meta == null || meta.getColumns().isEmpty()) {
+            return "*";
+        }
+        List<String> names = new ArrayList<>();
+        for (ADColumnMeta col : meta.getColumns()) {
+            names.add(col.getColumnName());
+        }
+        return String.join(", ", names);
+    }
+
+    /** The error answer when the tenant switched free SQL off ({@value #SYSCONFIG_QUERY_DATABASE_ENABLED}=N); else null */
+    private String freeSqlSwitchedOff(String toolName) {
+        if (MSysConfig.getBooleanValue(SYSCONFIG_QUERY_DATABASE_ENABLED, true, Env.getAD_Client_ID(ctx))) {
+            return null;
+        }
+        String msg = "Free SQL queries are switched off for this tenant (" + SYSCONFIG_QUERY_DATABASE_ENABLED
+            + "=N). Answer without database data, or tell the user an administrator can switch them on.";
+        fireToolError(toolName, msg);
+        return createErrorResponse(msg);
+    }
+
+    /** Table name suggestions, only tables the caller's role may read. */
+    private List<String> visibleSuggestions(String tableName) {
+        List<String> visible = new ArrayList<>();
+        for (String suggestion : ADSchemaCache.get().suggestTable(tableName)) {
+            if (visibleTable(suggestion) != null) {
+                visible.add(suggestion);
+            }
+        }
+        return visible;
     }
 }
