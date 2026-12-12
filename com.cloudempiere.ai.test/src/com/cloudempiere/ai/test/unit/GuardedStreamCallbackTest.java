@@ -118,6 +118,21 @@ class GuardedStreamCallbackTest {
     }
 
     @Test
+    @DisplayName("a block is reported to the listener once, e.g. for the audit (CLD-2546)")
+    void blockIsReportedToListener() {
+        List<GuardResult> reported = new ArrayList<>();
+        GuardedStreamCallback audited = new GuardedStreamCallback(chat, new OutputGuard(), reported::add);
+        audited.onChunk("fine line\n");
+        audited.onChunk("password: hunter22\n");
+        audited.onChunk("password: again\n");
+        audited.onComplete();
+
+        assertThat(reported).hasSize(1);
+        assertThat(reported.get(0).isBlocked()).isTrue();
+        assertThat(audited.isBlocked()).as("so the completion does not record it again").isTrue();
+    }
+
+    @Test
     @DisplayName("an error after a block is not reported twice")
     void oneErrorAfterBlock() {
         stream.onChunk("password: hunter22\n");

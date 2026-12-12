@@ -35,6 +35,7 @@ import org.json.JSONObject;
 
 import com.cloudempiere.ai.database.dto.SecureQueryRequest;
 import com.cloudempiere.ai.database.dto.SecureQueryResult;
+import com.cloudempiere.ai.guardrails.SecurityViolationLog;
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.util.AuthorisedUserContext;
 import com.cloudempiere.ai.model.MAIQueryAudit;
@@ -83,13 +84,6 @@ public class SecureDatabaseQueryExecutor {
 
     /** Default query timeout in milliseconds */
     private static final int DEFAULT_TIMEOUT_MS = 5000;
-
-    /** Sensitive column patterns to redact */
-    private static final String[] SENSITIVE_PATTERNS = {
-        "PASSWORD", "USERPIN", "CREDITCARD", "CVV", "CVC", "SSN",
-        "TAXID", "BANKACCOUNT", "IBAN", "APIKEY", "TOKEN", "SECRET",
-        "SALT", "LDAP", "PRIVATEKEY", "CERTIFICATE"
-    };
 
     /**
      * Execute a secure database query using AI user with logged-in user's permissions
@@ -155,10 +149,8 @@ public class SecureDatabaseQueryExecutor {
                 throw new SecurityException("Invalid user context - user not authenticated");
             }
 
-            // 3. Get logged-in user's role (permissions to apply)
-            // CLD-2546: the caller's own user and role, as in the UI: user-dependent rules (user org access,
-            // personal and private records) are the caller's. The AI user is kept for the audit only.
-            MRole role = MRole.get(ctx, loggedInRoleId, loggedInUserId, false);
+            // 3. The rights to apply: the login user's (ADR-007)
+            MRole role = callerRights(ctx);
             result.setUserId(aiUserId);
             result.setRoleId(loggedInRoleId);
             result.setRoleName(role.getName());
@@ -206,10 +198,15 @@ public class SecureDatabaseQueryExecutor {
 
                 // Check if logged-in user's role allows table access (read-only)
                 if (!role.isTableAccess(tableId, true)) { // true = read-only
-                    String error = "Logged-in user's role does not have access to table: " + tableName;
-                    auditQuery(request, result, MAIQueryAudit.AIGQUERYSTATUS_PermissionDenied, error,
-                              System.currentTimeMillis() - startTime, loggedInUserId);
-                    throw new SecurityException(error);
+                    // audited once, in the SecurityException handler below
+                    throw new SecurityException("Logged-in user's role does not have access to table: " + tableName);
+                }
+
+                // CLD-2546: column access of the role, and sensitive columns only as plain select items
+                String columnError = ColumnAccessGuard.check(request.getSql(), tableName, tableInfo.getSynonymOrTableName(),
+                    ColumnAccessGuard.hiddenColumns(role, tableId), ColumnAccessGuard.sensitiveColumns(tableId));
+                if (columnError != null) {
+                    throw new SecurityException(columnError); // audited in the handler below
                 }
             }
 
@@ -282,8 +279,11 @@ public class SecureDatabaseQueryExecutor {
             result.setErrorMessage(e.getMessage());
             result.setTotalExecutionTimeMs(System.currentTimeMillis() - startTime);
             log.log(Level.WARNING, "Security violation in AI query", e);
-            auditQuery(request, result, MAIQueryAudit.AIGQUERYSTATUS_PermissionDenied, e.getMessage(),
+            int auditId = auditQuery(request, result, MAIQueryAudit.AIGQUERYSTATUS_PermissionDenied, e.getMessage(),
                     result.getTotalExecutionTimeMs(), loggedInUserId);
+            // ADR-048: the refusal for the security admin, linked to the query's log row (CLD-2546)
+            SecurityViolationLog.record(request.getCtx(), request.getProviderId(), SecurityViolationLog.QUERY,
+                SecurityViolationLog.QUERY_DENIED, e.getMessage(), auditId);
             throw e;
 
         } catch (RejectedQueryException e) {
@@ -773,13 +773,10 @@ public class SecureDatabaseQueryExecutor {
         // Find columns to redact
         List<Integer> redactIndices = new ArrayList<>();
         for (int i = 0; i < columns.length(); i++) {
-            String colName = columns.getString(i).toUpperCase();
-            for (String pattern : SENSITIVE_PATTERNS) {
-                if (colName.contains(pattern)) {
-                    redactIndices.add(i);
-                    log.fine("Redacting sensitive column: " + colName);
-                    break;
-                }
+            String colName = columns.getString(i);
+            if (ColumnAccessGuard.isSensitive(colName)) {
+                redactIndices.add(i);
+                log.fine("Redacting sensitive column: " + colName);
             }
         }
 
@@ -806,7 +803,7 @@ public class SecureDatabaseQueryExecutor {
      *   <li>The AI provider (AIG_Provider_ID)</li>
      * </ul>
      */
-    private void auditQuery(
+    private int auditQuery(
         SecureQueryRequest request,
         SecureQueryResult result,
         String status,
@@ -861,10 +858,25 @@ public class SecureDatabaseQueryExecutor {
                     " | Tables: " + result.getTablesAccessed() +
                     " | Rows: " + result.getRowCount() +
                     " | Time: " + executionTimeMs + "ms");
+            return audit.getAIG_QueryAudit_ID();
 
         } catch (Exception e) {
             log.log(Level.WARNING, "Failed to audit AI query", e);
             // Don't fail the main operation due to audit logging failure
+            return 0;
         }
     }
+
+    /**
+     * The rights the AI works with (ADR-007): the provider's AI user (AIG_Provider.AD_User_ID) executes and is audited,
+     * and it inherits the login user's rights: that user's role and user-dependent rules (user org access, personal
+     * and private records), as in the UI. The one place this is decided; the schema tools use it too (CLD-2546).
+     *
+     * @param ctx the login user's context
+     * @return the login user's role
+     */
+    public static MRole callerRights(Properties ctx) {
+        return MRole.get(ctx, Env.getAD_Role_ID(ctx), Env.getAD_User_ID(ctx), false);
+    }
+
 }

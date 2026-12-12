@@ -24,7 +24,7 @@
 | [004](adr/004-java-agent-framework.md) | Java Agent Framework (LangChain4j) | ✅ Implemented — `ERPAgent`, `ERPStreamingAgent`, `SimpleAgent`, `SimpleStreamingAgent`; providers registered in `LangChain4jProviderFactory.java:135-167` |
 | [005](adr/005-intelligent-data-source-routing.md) | Intelligent Data Source Routing | ⚠️ Superseded (→ ADR-012) — the `routing/*` code was deleted (commit 2b2fd29) |
 | [006](adr/006-data-model-architecture.md) | Data Model | ✅ Implemented — `AIG_*` tables in `migration/postgresql`, chat on core `CM_Chat` (`MAIChat extends MChat`), models via `Activator.java:28`; `MAIModelPricing`, `MAIEmbedding`, `MAIIngestionMetadata`, `MAIProviderAccess` have no callers |
-| [007](adr/007-database-security-model.md) | DB Security — Dual Identity | ✅ Implemented — `SecureDatabaseQueryExecutor.java:145` (AI user), `:226` (`role.addAccessSQL`), `:277` (`AIG_QueryAudit`); live through `ERPTools.java:117` in chat and MCP |
+| [007](adr/007-database-security-model.md) | DB Security — Dual Identity | ✅ Implemented — `SecureDatabaseQueryExecutor.java:139` (AI user), `:223` (`role.addAccessSQL`), `:821` (`AIG_QueryAudit`); live through `ERPTools.java:117` in chat and MCP; caller's own user (CLD-2546); column access and sensitive columns checked on the SQL (`ColumnAccessGuard`), schema tools show only what the role may read, free SQL switchable per tenant (`AIG_QUERY_DATABASE_ENABLED`) |
 | [008](adr/008-llm-instruction-following.md) | LLM Instruction Following | ✅ Implemented — every agent gets the system prompt and operator addendum: streaming through `systemMessageProvider`, batch, `execute` and cached agents through `AIService.agentBuilder` (CLD-3139, `AgentSystemPromptTest`); temperature 0.7 (`LangChain4jProviderFactory.java:487`) |
 
 ---
@@ -103,7 +103,7 @@
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
 | [047](adr/047-streaming-chat-rendering-best-practices.md) | Streaming Chat Rendering | ✅ Implemented (phase 3 partly) — `ChunkCleaner` (`AIChatStreamingMessage.java:499`), 50 ms batched rendering (`:149,448`), one `StreamingMarkdownRenderer` with table states (`StreamingMarkdownRenderer.java:88`); incomplete-block detection only for code blocks (`:284`), no loading indicator |
-| [048](adr/048-comprehensive-security-strategy.md) | Comprehensive Security (OWASP LLM) | 🚧 Partial — InputGuard, OutputGuard, CostGuard wired (`AIService.java:438-483,557-699`; `ERPAgent.java:38-39`), seven detectors in `guardrails/detect/`, `ReadOnlySqlValidator` (`SecureDatabaseQueryExecutor.java:374`); missing: base64 / zero-width checks, per-tenant rate limiter, response cache, `AIG_SecurityViolation`, audit logger; `ExecutionGuard` used only by tests |
+| [048](adr/048-comprehensive-security-strategy.md) | Comprehensive Security (OWASP LLM) | 🚧 Partial — InputGuard, OutputGuard, CostGuard wired (`AIService.java:438-483,557-699`; `ERPAgent.java:38-39`), seven detectors in `guardrails/detect/`, `ReadOnlySqlValidator` (`SecureDatabaseQueryExecutor.java:374`); every refusal (input and output guardrail, refused query) recorded in `AIG_SecurityViolation` (`SecurityViolationLog`, AI Provider window tab, CLD-2546); missing: base64 / zero-width checks, per-tenant rate limiter, response cache; `ExecutionGuard` used only by tests |
 | [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ✅ Implemented without the AD tables — `MCPToolProviderFactory.forCaller()` on all chat paths (`AIService.java:671,1208,1827`); servers from SysConfig `AIG_MCP_SERVERS` |
 | [050](adr/050-plugin-health-prerequisite-verification.md) | Plugin Health & Prerequisite Checks | ✅ Implemented — checks registered in core `IHealthService` by `AIHealthCheckRegistrar`; the chat's availability comes from the AI's own checks only (AIG_Provider table, an active provider; `AIPluginHealthService.getChatUnavailableReason`), so another plugin's failing check does not hide it; Retry re-runs the checks (CLD-3139) |
 | [051](adr/051-zk-ui-defensive-programming.md) | ZK UI Defensive Programming | 🚧 Partial — `AIErrorHandler` wired (`AIChatWidget.java`); the chat uses the real `health/AIUIService` and `Result` (CLD-3139); `AIErrorDesktopListener` does not exist |
@@ -118,7 +118,7 @@
 
 ---
 
-## Schema, Prompts, Commands and Usage (060–065)
+## Schema, Prompts, Commands and Usage (060–067)
 
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
@@ -128,6 +128,7 @@
 | [063](adr/063-role-based-prompt-profile-routing.md) | Role-Based Prompt Profile Routing | 🚧 Phase 1 done — `PromptProfileResolver.resolve()` called from `AIService.java:1731`; phases 2 and 3 do not exist |
 | [064](adr/064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands (workspace ADR-136) | 📋 Proposed — the SPI it builds on is wired: `AIToolProviders.collect()` from chat (`AIService.java:656,1191,1816,1890`) and MCP (`McpServlet.java:173`); no provider implements it yet |
 | [065](adr/065-usage-recording-per-request.md) | Usage Recording per Request | ✅ Implemented — `UsageCountingChatModel` + `UsageRecorder` in `AIService` (`recordUsage`, streaming completion); `MAIBudget.refreshFromUsage` |
+| [067](adr/067-ai-data-access-columns-and-violations.md) | AI Data Access by Column, Security Violation Log | ✅ Implemented — `ColumnAccessGuard` in `SecureDatabaseQueryExecutor`; role-filtered schema tools in `ERPTools`; `AIG_QUERY_DATABASE_ENABLED`; `SecurityViolationLog` → `AIG_SecurityViolation` (CLD-2546) |
 
 ---
 
@@ -135,7 +136,7 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 21 | 002, 003, 004, 006, 007, 008, 013, 031, 035, 037, 038, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065 |
+| ✅ Implemented | 22 | 002, 003, 004, 006, 007, 008, 013, 031, 035, 037, 038, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 067 |
 | 🚧 Partial / present, not called | 24 | 009, 010, 011, 012, 014, 015, 016, 018, 019, 026, 029, 032, 033, 036, 039, 040, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |
@@ -163,7 +164,7 @@
 
 - pgvector not installed in the database; RAG falls back to the in-memory store (ADR-026).
 - Chat sharing is a stub that always returns OWNER (ADR-036).
-- No security violation table or audit logger; `ExecutionGuard` unused until the first write tool (ADR-048, 014).
+- Every refusal is recorded in `AIG_SecurityViolation` since CLD-2546; `ExecutionGuard` unused until the first write tool (ADR-048, 014).
 
 **Dead code to wire or delete**
 

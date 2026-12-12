@@ -30,6 +30,7 @@ import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
 
 import com.cloudempiere.ai.guardrails.GuardedStreamCallback;
+import com.cloudempiere.ai.guardrails.SecurityViolationLog;
 import com.cloudempiere.ai.guardrails.InputGuard;
 import com.cloudempiere.ai.guardrails.OutputGuard;
 import com.cloudempiere.ai.guardrails.dto.GuardResult;
@@ -470,6 +471,7 @@ public class AIService implements IAIService {
                 try {
                     GuardResult inputResult = inputGuard.validate(message);
                     if (inputResult.isBlocked()) {
+                        SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.INPUT, inputResult); // ADR-048, CLD-2546
                         log.warning("Input blocked: " + inputResult.getBlockReason());
                         return "I cannot process this request: " + inputResult.getBlockReason();
                     }
@@ -500,6 +502,7 @@ public class AIService implements IAIService {
                 // 3. Output Guard: Filter response
                 GuardResult outputResult = outputGuard.validate(response);
                 if (outputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, outputResult); // ADR-048, CLD-2546
                     log.warning("Output blocked: " + outputResult.getBlockReason());
                     return "I apologize, but I cannot provide that response. " +
                            "Please try rephrasing your question.";
@@ -590,6 +593,7 @@ public class AIService implements IAIService {
                 // 2. Input Guard: Sanitize input
                 GuardResult inputResult = inputGuard.validate(message);
                 if (inputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.INPUT, inputResult); // ADR-048, CLD-2546
                     log.warning("Input blocked: " + inputResult.getBlockReason());
                     return ChatResult.blocked("I cannot process this request: " + inputResult.getBlockReason(),
                                               threadRootId, inputResult.getViolationType());
@@ -722,6 +726,7 @@ public class AIService implements IAIService {
             if (guardrailsEnabled) {
                 GuardResult outputResult = outputGuard.validate(response);
                 if (outputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, outputResult); // ADR-048, CLD-2546
                     log.warning("Output blocked: " + outputResult.getBlockReason());
                     return ChatResult.blocked(
                         "I apologize, but I cannot provide that response. Please try rephrasing your question.",
@@ -835,7 +840,8 @@ public class AIService implements IAIService {
             // PRE-REQUEST GUARDRAILS
             // ================================================================
 
-            String processedMessage = applyStreamingPreRequestGuardrails(message, clientId, userId, callback);
+            String processedMessage = applyStreamingPreRequestGuardrails(ctx, provider.getAIG_Provider_ID(), message,
+                clientId, userId, callback);
             if (processedMessage == null) {
                 return; // blocked; callback.onError already invoked
             }
@@ -899,7 +905,8 @@ public class AIService implements IAIService {
 
             // Output guard per line, not LangChain4j's @OutputGuardrails: that holds back every token until the answer
             // is complete and then shows the unmasked tokens (CLD-2436)
-            final AIStreamCallback streamCallback = new GuardedStreamCallback(callback, new OutputGuard());
+            final AIStreamCallback streamCallback = new GuardedStreamCallback(callback, new OutputGuard(),
+                blocked -> SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, blocked));
 
             // Check if provider supports streaming tools
             dev.langchain4j.service.TokenStream tokenStream = createStreamingTokenStream(
@@ -946,7 +953,8 @@ public class AIService implements IAIService {
      * @return the (possibly PII-masked) message to send to the model, or {@code null} if
      *         blocked - callers must stop processing when {@code null} comes back
      */
-    private String applyStreamingPreRequestGuardrails(String message, int clientId, int userId, AIStreamCallback callback) {
+    private String applyStreamingPreRequestGuardrails(Properties ctx, int providerId, String message, int clientId,
+            int userId, AIStreamCallback callback) {
         if (!guardrailsEnabled) {
             return message;
         }
@@ -966,6 +974,7 @@ public class AIService implements IAIService {
 
         GuardResult inputResult = inputGuard.validate(message);
         if (inputResult.isBlocked()) {
+            SecurityViolationLog.guardrail(ctx, providerId, SecurityViolationLog.INPUT, inputResult); // ADR-048, CLD-2546
             log.warning("Input blocked: " + inputResult.getBlockReason());
             callback.onError(new RuntimeException("Input blocked: " + inputResult.getBlockReason()));
             return null;
@@ -1377,6 +1386,11 @@ public class AIService implements IAIService {
             if (guardrailsEnabled && finalAiResponseText != null && !finalAiResponseText.isEmpty()) {
                 GuardResult outputResult = outputGuard.validate(finalAiResponseText);
                 if (outputResult.isBlocked()) {
+                    // recorded once: the line-by-line guard of the stream already recorded its own block
+                    if (!(callback instanceof GuardedStreamCallback guarded && guarded.isBlocked())) {
+                        SecurityViolationLog.guardrail(metrics.ctx, metrics.providerId, SecurityViolationLog.OUTPUT,
+                            outputResult); // ADR-048, CLD-2546
+                    }
                     blockedViolationType = outputResult.getViolationType();
                     textToPersist = null;
                     log.warning("Output blocked (already streamed to user): " + outputResult.getBlockReason());
@@ -1513,6 +1527,7 @@ public class AIService implements IAIService {
                 if (guardrailsEnabled && response != null && !response.isEmpty()) {
                     GuardResult outputResult = outputGuard.validate(response);
                     if (outputResult.isBlocked()) {
+                        SecurityViolationLog.guardrail(chat.getCtx(), provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, outputResult); // ADR-048, CLD-2546
                         future.complete(ChatResult.blocked(
                             "I apologize, but I cannot provide that response.",
                             threadRootId, outputResult.getViolationType()));
@@ -1793,6 +1808,7 @@ public class AIService implements IAIService {
                 // 2. Input Guard: Sanitize input
                 GuardResult inputResult = inputGuard.validate(goal);
                 if (inputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.INPUT, inputResult); // ADR-048, CLD-2546
                     log.warning("Input blocked: " + inputResult.getBlockReason());
                     return "I cannot process this request: " + inputResult.getBlockReason();
                 }
@@ -1859,6 +1875,7 @@ public class AIService implements IAIService {
             if (guardrailsEnabled) {
                 GuardResult outputResult = outputGuard.validate(response);
                 if (outputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, outputResult); // ADR-048, CLD-2546
                     log.warning("Output blocked: " + outputResult.getBlockReason());
                     return "I apologize, but I cannot provide that response.";
                 }
