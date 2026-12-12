@@ -18,6 +18,7 @@ import com.cloudempiere.ai.model.X_AIG_Provider;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.anthropic.AnthropicStreamingChatModel;
 import dev.langchain4j.model.bedrock.BedrockChatModel;
+import dev.langchain4j.model.bedrock.BedrockChatRequestParameters;
 import dev.langchain4j.model.bedrock.BedrockStreamingChatModel;
 import dev.langchain4j.model.bedrock.BedrockTitanEmbeddingModel;
 import dev.langchain4j.model.chat.ChatModel;
@@ -101,7 +102,26 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
      * the same 3 inputs every {@code createXxxModel} method below already took, just
      * bundled so the registry can call any of them uniformly.
      */
-    private record ResolvedConfig(String apiKey, String modelName, String baseUrl) {
+    private record ResolvedConfig(String apiKey, String modelName, String baseUrl, int thinkingBudget) {
+        ResolvedConfig(String apiKey, String modelName, String baseUrl) {
+            this(apiKey, modelName, baseUrl, 0);
+        }
+    }
+
+    /** Tokens of the answer itself, on top of a thinking budget */
+    static final int ANSWER_MAX_TOKENS = 4096;
+
+    /** Anthropic's smallest thinking budget; a smaller one set on the provider is raised to it */
+    static final int MIN_THINKING_BUDGET = 1024;
+
+    /**
+     * The thinking budget to request (ADR-033, CLD-3137): 0 = no thinking.
+     *
+     * @param configured AIG_Provider.ThinkingBudgetTokens
+     * @return 0 when not set, else at least {@link #MIN_THINKING_BUDGET}
+     */
+    public static int thinkingBudget(int configured) {
+        return configured <= 0 ? 0 : Math.max(MIN_THINKING_BUDGET, configured);
     }
 
     /**
@@ -141,7 +161,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         ),
         PROVIDER_ANTHROPIC, new ProviderDefinition(
             rc -> createAnthropicModel(rc.apiKey(), rc.modelName()),
-            rc -> createAnthropicStreamingModel(rc.apiKey(), rc.modelName()),
+            rc -> createAnthropicStreamingModel(rc.apiKey(), rc.modelName(), rc.thinkingBudget()),
             // Anthropic has no embedding models of its own - falls back to AWS Bedrock
             // Titan. nativeEmbeddings=false reflects that fallback, not unavailability.
             rc -> createBedrockEmbeddingModel(rc.modelName(), rc.apiKey()),
@@ -149,7 +169,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         ),
         PROVIDER_BEDROCK, new ProviderDefinition(
             rc -> createBedrockModel(rc.modelName(), rc.apiKey()),
-            rc -> createBedrockStreamingModel(rc.modelName(), rc.apiKey()),
+            rc -> createBedrockStreamingModel(rc.modelName(), rc.apiKey(), rc.thinkingBudget()),
             rc -> createBedrockEmbeddingModel(rc.modelName(), rc.apiKey()),
             true, true, true, true
         ),
@@ -342,8 +362,14 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         log.info("Creating LangChain4j streaming model for provider: " + providerType +
                 (modelName != null ? ", model: " + modelName : " (using default model)"));
 
+        // Thinking only in streaming: the streaming chat shows it in the timeline, the other paths would pay for it unseen
+        int thinking = thinkingBudget(config.getThinkingBudgetTokens());
+        if (thinking > 0) {
+            log.warning("Streaming model for provider " + config.getAIG_Provider_ID() + " with thinking, budget "
+                + thinking + " tokens");
+        }
         return requireDefinition(providerType, "Streaming")
-            .streamingChatModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl));
+            .streamingChatModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl, thinking));
     }
 
     /**
@@ -593,26 +619,33 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             // identical across requests within a session, so this is a guaranteed win.
             .cacheSystemMessages(true)
             .cacheTools(true)
-            // Extended thinking (ADR-033) is NOT enabled here - it changes response
-            // latency/shape and needs a UI surface (thinking budget, timeline display)
-            // that doesn't exist yet. Wire up via .thinkingType("enabled")
-            // .thinkingBudgetTokens(...).returnThinking(true) once that UI lands.
+            // Extended thinking (ADR-033) only in the streaming model, which shows it: createAnthropicStreamingModel
             .build();
     }
 
-    private static StreamingChatModel createAnthropicStreamingModel(String apiKey, String modelName) {
+    private static StreamingChatModel createAnthropicStreamingModel(String apiKey, String modelName, int thinkingBudget) {
         if (apiKey == null || apiKey.isEmpty()) {
             throw new IllegalArgumentException("Anthropic API key is not configured. Please set the API Key in the AI Provider configuration.");
         }
-        return AnthropicStreamingChatModel.builder()
+        AnthropicStreamingChatModel.AnthropicStreamingChatModelBuilder builder = AnthropicStreamingChatModel.builder()
             .apiKey(apiKey)
             .modelName(modelName != null ? modelName : DEFAULT_ANTHROPIC_MODEL)
-            .maxTokens(4096)
-            .temperature(0.7)
             // Prompt caching (ADR-013) - see createAnthropicModel() for rationale.
             .cacheSystemMessages(true)
-            .cacheTools(true)
-            .build();
+            .cacheTools(true);
+        if (thinkingBudget > 0) {
+            // Extended thinking (ADR-033, CLD-3137): streamed to the timeline. Anthropic requires temperature 1 and
+            // max_tokens above the budget; thinking blocks go back with tool results (sendThinking) as the API asks
+            builder.thinkingType("enabled")
+                .thinkingBudgetTokens(thinkingBudget)
+                .returnThinking(true)
+                .sendThinking(true)
+                .maxTokens(thinkingBudget + ANSWER_MAX_TOKENS)
+                .temperature(1.0);
+        } else {
+            builder.maxTokens(ANSWER_MAX_TOKENS).temperature(0.7);
+        }
+        return builder.build();
     }
 
     // ========================================================================
@@ -694,20 +727,31 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             .build();
     }
 
-    private static StreamingChatModel createBedrockStreamingModel(String modelName, String apiKey) {
+    private static StreamingChatModel createBedrockStreamingModel(String modelName, String apiKey, int thinkingBudget) {
         BedrockCredentials creds = parseBedrockCredentials(apiKey, "Bedrock streaming");
         Region region = Region.of(creds.region);
         AwsCredentialsProvider credentialsProvider = toCredentialsProvider(creds);
 
-        return BedrockStreamingChatModel.builder()
+        BedrockStreamingChatModel.Builder builder = BedrockStreamingChatModel.builder()
             .client(BedrockClients.createAsyncClient(region, credentialsProvider))
             .region(region)
-            .modelId(modelName != null ? modelName : DEFAULT_BEDROCK_MODEL)
-            .defaultRequestParameters(ChatRequestParameters.builder()
-                .maxOutputTokens(4096)
+            .modelId(modelName != null ? modelName : DEFAULT_BEDROCK_MODEL);
+        if (thinkingBudget > 0) {
+            // Extended thinking of Claude on Bedrock (ADR-033, CLD-3137): same rules as the Anthropic API
+            builder.defaultRequestParameters(BedrockChatRequestParameters.builder()
+                    .enableReasoning(thinkingBudget)
+                    .maxOutputTokens(thinkingBudget + ANSWER_MAX_TOKENS)
+                    .temperature(1.0)
+                    .build())
+                .returnThinking(true)
+                .sendThinking(true);
+        } else {
+            builder.defaultRequestParameters(ChatRequestParameters.builder()
+                .maxOutputTokens(ANSWER_MAX_TOKENS)
                 .temperature(0.7)
-                .build())
-            .build();
+                .build());
+        }
+        return builder.build();
     }
 
     private static EmbeddingModel createBedrockEmbeddingModel(String modelName, String apiKey) {

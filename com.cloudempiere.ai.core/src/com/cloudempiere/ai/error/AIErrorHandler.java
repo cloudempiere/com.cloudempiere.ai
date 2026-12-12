@@ -5,6 +5,7 @@ import java.io.StringWriter;
 import java.sql.Timestamp;
 import java.util.Properties;
 import java.util.logging.Level;
+import java.util.regex.Pattern;
 
 import org.compiere.model.MIssue;
 import org.compiere.model.MUser;
@@ -12,6 +13,9 @@ import org.compiere.util.CLogger;
 import org.compiere.util.Env;
 import org.compiere.util.Msg;
 import org.json.JSONObject;
+
+import com.cloudempiere.ai.observability.CostGuard;
+import com.cloudempiere.ai.provider.langchain4j.AIAccessDeniedException;
 
 /**
  * AI Error Handler - Converts technical errors to user-friendly messages
@@ -51,6 +55,8 @@ public class AIErrorHandler {
     public static final String CATEGORY_CONTEXT_LENGTH = "CONTEXT_LENGTH";
     public static final String CATEGORY_SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE";
     public static final String CATEGORY_BUDGET_EXCEEDED = "BUDGET_EXCEEDED";
+    /** The caller's role or user may not use the AI assistant (ADR-058); not a fault, no retry helps */
+    public static final String CATEGORY_ACCESS_DENIED = "ACCESS_DENIED";
     public static final String CATEGORY_GENERIC = "GENERIC";
 
     /** AD_Message keys for each category */
@@ -61,6 +67,7 @@ public class AIErrorHandler {
     private static final String MSG_CONTEXT_LENGTH = "AIG_Error_ContextLength";
     private static final String MSG_SERVICE_UNAVAILABLE = "AIG_Error_ServiceUnavailable";
     private static final String MSG_BUDGET_EXCEEDED = "AIG_BudgetExceeded";
+    private static final String MSG_ACCESS_DENIED = "AIG_Error_AccessDenied";
     private static final String MSG_GENERIC = "AIG_Error_Generic";
 
     /** Fallback messages (used if AD_Message not found) - includes user-friendly text + actionable hint */
@@ -91,6 +98,15 @@ public class AIErrorHandler {
     private static final String FALLBACK_BUDGET_EXCEEDED =
         "You have reached your AI usage budget limit for today or this month. " +
         "\n\n**What you can do:** Wait until the limit resets, or contact your system administrator to increase your budget.";
+
+    private static final String FALLBACK_ACCESS_DENIED =
+        "You do not have access to the AI assistant with your current role. " +
+        "\n\n**What you can do:** Switch to a role with AI access, or ask your system administrator for access.";
+
+    /** HTTP status codes as whole numbers, so record IDs or amounts such as 1500 or 4013 do not match */
+    private static final Pattern HTTP_RATE_LIMIT = Pattern.compile("\\b429\\b(?![.,]\\d)");
+    private static final Pattern HTTP_AUTH = Pattern.compile("\\b40[13]\\b(?![.,]\\d)");
+    private static final Pattern HTTP_SERVER = Pattern.compile("\\b50[0234]\\b(?![.,]\\d)");
 
     private static final String FALLBACK_GENERIC =
         "Something unexpected went wrong while processing your request. " +
@@ -187,12 +203,41 @@ public class AIErrorHandler {
             return CATEGORY_GENERIC;
         }
 
+        // 1. By exception type anywhere in the cause chain: streaming wraps the original (CLD-3137)
+        for (Throwable t = error; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof AIAccessDeniedException) {
+                return CATEGORY_ACCESS_DENIED;
+            }
+            if (t instanceof CostGuard.BudgetExceededException) {
+                return CATEGORY_BUDGET_EXCEEDED;
+            }
+            if (t instanceof CostGuard.RateLimitExceededException) {
+                return CATEGORY_RATE_LIMIT;
+            }
+            if (t instanceof java.net.SocketTimeoutException || t instanceof java.util.concurrent.TimeoutException
+                    || t instanceof java.net.http.HttpTimeoutException) {
+                return CATEGORY_TIMEOUT;
+            }
+        }
+
+        // 2. By text. Our own refusals first: their text may carry amounts or IDs that look like HTTP codes
         String message = getFullErrorMessage(error).toLowerCase();
         String className = error.getClass().getName().toLowerCase();
 
+        if (message.contains(AIAccessDeniedException.MESSAGE.toLowerCase())) {
+            return CATEGORY_ACCESS_DENIED;
+        }
+
+        // Budget exceeded
+        if (className.contains("budgetexceeded") ||
+            message.contains("budget exceeded") || message.contains("daily ai budget") ||
+            message.contains("monthly ai budget")) {
+            return CATEGORY_BUDGET_EXCEEDED;
+        }
+
         // Rate limiting
         if (message.contains("rate_limit") || message.contains("rate limit") ||
-            message.contains("too many requests") || message.contains("429") ||
+            message.contains("too many requests") || HTTP_RATE_LIMIT.matcher(message).find() ||
             message.contains("throttl")) {
             return CATEGORY_RATE_LIMIT;
         }
@@ -213,8 +258,8 @@ public class AIErrorHandler {
 
         // Authentication/Configuration
         if (message.contains("authentication") || message.contains("api_key") ||
-            message.contains("unauthorized") || message.contains("403") ||
-            message.contains("401") || message.contains("invalid_api_key") ||
+            message.contains("unauthorized") || HTTP_AUTH.matcher(message).find() ||
+            message.contains("invalid_api_key") ||
             message.contains("credential") || message.contains("permission denied")) {
             return CATEGORY_CONFIGURATION;
         }
@@ -227,18 +272,11 @@ public class AIErrorHandler {
         }
 
         // Service unavailable
-        if (message.contains("service unavailable") || message.contains("503") ||
-            message.contains("500") || message.contains("internal_error") ||
+        if (message.contains("service unavailable") || HTTP_SERVER.matcher(message).find() ||
+            message.contains("internal_error") ||
             message.contains("server_error") || message.contains("overloaded") ||
             message.contains("capacity")) {
             return CATEGORY_SERVICE_UNAVAILABLE;
-        }
-
-        // Budget exceeded
-        if (className.contains("budgetexceeded") ||
-            message.contains("budget exceeded") || message.contains("daily ai budget") ||
-            message.contains("monthly ai budget")) {
-            return CATEGORY_BUDGET_EXCEEDED;
         }
 
         return CATEGORY_GENERIC;
@@ -274,42 +312,8 @@ public class AIErrorHandler {
      * Get user-friendly message from AD_Message or fallback.
      */
     private static String getUserFriendlyMessage(Properties ctx, String category) {
-        String msgKey;
-        String fallback;
-
-        switch (category) {
-            case CATEGORY_RATE_LIMIT:
-                msgKey = MSG_RATE_LIMIT;
-                fallback = FALLBACK_RATE_LIMIT;
-                break;
-            case CATEGORY_TIMEOUT:
-                msgKey = MSG_TIMEOUT;
-                fallback = FALLBACK_TIMEOUT;
-                break;
-            case CATEGORY_CONTENT_FILTER:
-                msgKey = MSG_CONTENT_FILTER;
-                fallback = FALLBACK_CONTENT_FILTER;
-                break;
-            case CATEGORY_CONFIGURATION:
-                msgKey = MSG_CONFIGURATION;
-                fallback = FALLBACK_CONFIGURATION;
-                break;
-            case CATEGORY_CONTEXT_LENGTH:
-                msgKey = MSG_CONTEXT_LENGTH;
-                fallback = FALLBACK_CONTEXT_LENGTH;
-                break;
-            case CATEGORY_SERVICE_UNAVAILABLE:
-                msgKey = MSG_SERVICE_UNAVAILABLE;
-                fallback = FALLBACK_SERVICE_UNAVAILABLE;
-                break;
-            case CATEGORY_BUDGET_EXCEEDED:
-                msgKey = MSG_BUDGET_EXCEEDED;
-                fallback = FALLBACK_BUDGET_EXCEEDED;
-                break;
-            default:
-                msgKey = MSG_GENERIC;
-                fallback = FALLBACK_GENERIC;
-        }
+        String msgKey = messageKey(category);
+        String fallback = fallbackMessage(category);
 
         // Try to get translated message from AD_Message
         String translated = Msg.getMsg(ctx, msgKey);
@@ -320,6 +324,46 @@ public class AIErrorHandler {
         }
 
         return translated;
+    }
+
+    /**
+     * The AD_Message key of a category's friendly message.
+     *
+     * @param category one of the {@code CATEGORY_*} constants
+     * @return the message key; the generic one for an unknown category
+     */
+    public static String messageKey(String category) {
+        switch (category != null ? category : CATEGORY_GENERIC) {
+            case CATEGORY_RATE_LIMIT: return MSG_RATE_LIMIT;
+            case CATEGORY_TIMEOUT: return MSG_TIMEOUT;
+            case CATEGORY_CONTENT_FILTER: return MSG_CONTENT_FILTER;
+            case CATEGORY_CONFIGURATION: return MSG_CONFIGURATION;
+            case CATEGORY_CONTEXT_LENGTH: return MSG_CONTEXT_LENGTH;
+            case CATEGORY_SERVICE_UNAVAILABLE: return MSG_SERVICE_UNAVAILABLE;
+            case CATEGORY_BUDGET_EXCEEDED: return MSG_BUDGET_EXCEEDED;
+            case CATEGORY_ACCESS_DENIED: return MSG_ACCESS_DENIED;
+            default: return MSG_GENERIC;
+        }
+    }
+
+    /**
+     * The English friendly message of a category, shown when its AD_Message is missing.
+     *
+     * @param category one of the {@code CATEGORY_*} constants
+     * @return the message with what the user can do; the generic one for an unknown category
+     */
+    public static String fallbackMessage(String category) {
+        switch (category != null ? category : CATEGORY_GENERIC) {
+            case CATEGORY_RATE_LIMIT: return FALLBACK_RATE_LIMIT;
+            case CATEGORY_TIMEOUT: return FALLBACK_TIMEOUT;
+            case CATEGORY_CONTENT_FILTER: return FALLBACK_CONTENT_FILTER;
+            case CATEGORY_CONFIGURATION: return FALLBACK_CONFIGURATION;
+            case CATEGORY_CONTEXT_LENGTH: return FALLBACK_CONTEXT_LENGTH;
+            case CATEGORY_SERVICE_UNAVAILABLE: return FALLBACK_SERVICE_UNAVAILABLE;
+            case CATEGORY_BUDGET_EXCEEDED: return FALLBACK_BUDGET_EXCEEDED;
+            case CATEGORY_ACCESS_DENIED: return FALLBACK_ACCESS_DENIED;
+            default: return FALLBACK_GENERIC;
+        }
     }
 
     /**

@@ -362,12 +362,16 @@ Merge table parsing into `StreamingMarkdownRenderer` as an additional state: `IN
 - [ ] Document migration in CHANGELOG
 
 ### Phase 3: Incomplete Block Detection (v0.33.0)
-- [ ] Create `IncompleteBlockDetector` utility
-- [ ] Implement table incompleteness detection
-- [ ] Implement code block incompleteness detection
-- [ ] Add loading indicator CSS/HTML
-- [ ] Integrate with `updateContentDisplay()`
-- [ ] Write tests for detection logic
+
+Done 2026-12-12 (CLD-3137) inside `StreamingMarkdownRenderer`, which already knows its table and code block
+states, instead of a separate `IncompleteBlockDetector` that would parse the text a second time.
+
+- [x] Implement table incompleteness detection (`renderCurrentState` closes the open table with a loading row)
+- [x] Implement code block incompleteness detection (code blocks are held back until closed)
+- [x] Add loading indicator CSS/HTML (`ai-table-loading` row)
+- [x] Integrate with `updateContentDisplay()` (it calls `renderCurrentState`)
+- [x] Write tests for detection logic (`StreamingTableRenderingTest`)
+- [ ] Incomplete lists: not done; a list item renders as it arrives
 
 ## References
 
@@ -396,7 +400,7 @@ Merge table parsing into `StreamingMarkdownRenderer` as an additional state: `IN
 | Phase 2 | v0.31.0 | ✅ Complete | Render throttling (50ms batches, 20 FPS) |
 | Phase 2.5 | v0.31.0 | 🚧 In Progress | Unified markdown rendering (CommonMark) |
 | Phase 4 | v0.32.0 | 🚧 In Progress | Unified streaming renderer (eliminate dual rendering) |
-| Phase 3 | v0.33.0 | Planned | Incomplete block detection |
+| Phase 3 | vNext | ✅ Complete (lists open) | Incomplete block detection (CLD-3137) |
 
 ## Metrics
 
