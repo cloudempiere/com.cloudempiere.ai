@@ -29,9 +29,10 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 | [007](007-database-security-model.md) | Database Security Model | Accepted | 2025-12-01 |
 | [008](008-llm-instruction-following.md) | LLM Instruction Following Strategy | Accepted | 2025-12-01 |
 | [012](012-rag-based-context-retrieval.md) | RAG-Based Context Retrieval | Accepted | 2025-12-01 |
-| [026](026-vector-database-strategy.md) | Vector Database Strategy | Proposed | 2025-12-03 |
+| [026](026-vector-database-strategy.md) | Vector Database Strategy | Implemented (store and dimension amended by 066) | 2025-12-03 |
 | [029](029-multi-tenant-ai-access.md) | Multi-Tenant AI Access for Service Providers | Proposed | 2025-12-03 |
-| [040](040-embedding-ingestion-evolution.md) | Embedding Ingestion Evolution Strategy | Accepted | 2025-12-10 |
+| [040](040-embedding-ingestion-evolution.md) | Embedding Ingestion Evolution Strategy | Accepted (filling amended by 066) | 2025-12-10 |
+| [066](066-rag-store-on-aig-embedding.md) | RAG Store on AIG_Embedding, One Dimension, Role-Filtered Search | Accepted | 2026-12-12 |
 | [060](060-ad-metadata-schema-cache.md) | AD Metadata Schema Cache | Proposed | 2026-03-11 |
 | [061](061-sql-context-enrichment.md) | SQL Query Context Enrichment | Proposed | 2026-03-11 |
 | [062](062-schema-aware-system-prompt.md) | Schema-Aware System Prompt and RAG Integration | Proposed | 2026-03-11 |

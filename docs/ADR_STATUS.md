@@ -36,7 +36,7 @@
 | [009](adr/009-domain-boundaries-agent-scope.md) | Domain Boundaries | 🚧 Partial — `DomainBoundary.validateReadTable` (`DomainBoundary.java:60`) only used by unreachable domain tools; `OrchestratorAgent` / `IOrchestrator` have no callers |
 | [010](adr/010-agent-orchestration-architecture.md) | Agent Orchestration | 🚧 Partial — `ERPAgent` + `ERPTools` live; tool-provider SPI wired (`AIService.java:656,1191,1816,1890`; `McpServlet.java:173`); `OrchestratorAgent.chat` (`OrchestratorAgent.java:92`) has no caller; direction changed by ADR-064 |
 | [011](adr/011-specialized-agent-scopes.md) | Specialized Agent Scopes | 🚧 Present, not reachable — 5 agents and 5 tool classes are DS services (`com.cloudempiere.ai.{sales,inventory,purchasing,support,kb}/OSGI-INF`), none implements `IAIToolProvider`, so chat and MCP never see them |
-| [012](adr/012-rag-based-context-retrieval.md) | RAG Context Retrieval | 🚧 Partial — `RagTools` added on chat and MCP when RAG is available (`AIService.java:652-655,1190`; `McpServlet.java:168`); K_Entry embedded on change (`KEntryEventHandler.java:94`); `RagService.ingestAll` (`RagService.java:297`) has no caller; needs pgvector (ADR-026) |
+| [012](adr/012-rag-based-context-retrieval.md) | RAG Context Retrieval | ✅ Implemented (CLD-3136, store per ADR-066) — `RagTools` on chat and MCP when RAG is available (`AIService`, `McpServlet`); search filtered by tenant and role (`RagService.search`, `RagAccess`); filled by events (`KEntryEventHandler`) and the process RAG Ingestion (maintenance) (`process/RagIngest`, AD_Process 800177) |
 | [013](adr/013-observability-cost-tracking.md) | Observability & Cost Tracking | ✅ Implemented (CLD-3135, mechanism per ADR-065) — one `AIG_UsageMetrics` row per request on streaming, synchronous chat and `execute` (`UsageRecorder`); prices from `AIG_ModelPricing` (`ModelPrices`); `CostGuard` checks budgets derived from the stored rows; MCP calls no model, so it records nothing; dashboards not built |
 | [014](adr/014-guardrails-and-safety.md) | Guardrails & Safety | 🚧 Partial — `InputGuard` (`AIService.java:454,568,941`) and `OutputGuard` (`:698`, streaming `:876`) live with 7 detectors; `ExecutionGuard` has no caller — nothing to gate until the first write tool (ADR-064) |
 | [015](adr/015-conversational-ux-patterns.md) | Conversational UX Patterns | 🚧 Partial — `ZoomLinkProcessor` wired (`AIMessageRenderer.java:121`); pattern-based record links removed unwired (CLD-3139); parameter chains, proactive insights, action links absent |
@@ -65,7 +65,7 @@
 
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [026](adr/026-vector-database-strategy.md) | Vector DB Strategy (pgvector) | 🚧 Code done, infrastructure missing — `PgVectorEmbeddingStore` built in `rag/embedding/EmbeddingStoreProvider.java:519` with in-memory fallback (`:287`), `langchain4j-pgvector` embedded (`com.cloudempiere.ai.deps/META-INF/MANIFEST.MF:17`); the database has no pgvector, the native DDL is commented out (`migration/postgresql/202512101600_CLD-1601.sql:15`) and `AIG_Embedding.Embedding` is VARCHAR, so RAG runs on the volatile in-memory store |
+| [026](adr/026-vector-database-strategy.md) | Vector DB Strategy (pgvector) | ✅ Implemented as amended by ADR-066 (CLD-3136) — `AIGEmbeddingStore` on `AIG_Embedding`, `vector(1024)` with HNSW index (migration `202612120100_CLD-3136.sql`); without pgvector RAG is off and the health check *pgvector Extension* says why |
 | [027](adr/027-implementation-roadmap-priority.md) | Implementation Roadmap & Priority | 📝 Decision only — its technology table still says LangChain4j 0.35 / Java 11 (stale) |
 | [028](adr/028-idempiere-mcp-applicability-study.md) | iDempiere-MCP Applicability Study | 📝 Decision only (study) — acted on by the embedded MCP server (`com.cloudempiere.ai.mcp/.../McpServlet.java`) |
 | [029](adr/029-multi-tenant-ai-access.md) | Multi-Tenant AI Access | 🚧 Partial — provider access enforced in `AIService.java:538,781,1943` (`MAIProvider.isAccessible`, `model/MAIProvider.java:166`), MCP (`McpServlet.java:163`) and UI (`AIChatGadgetFactory.java:257`); the ADR's tier model (`AIG_AccessTier`, service-provider role flag, dual-query AD context, justification audit) is not built |
@@ -85,7 +85,7 @@
 | [037](adr/037-language-detection-session-management.md) | Language Detection & Session Language | ✅ Implemented — `LanguageDetectionService` used in `AIService.java:177,987-1079,1675`; session overrides in memory as decided |
 | [038](adr/038-user-friendly-error-handling.md) | User-Friendly Error Handling | ✅ Implemented — `AIErrorHandler.handleError` called from `AIChatWidget.java:1453,1676` and `AIUIService.java:178`; creates AD_Issue (`AIErrorHandler.java:342,402`); wired in the widget, not in `AIService` |
 | [039](adr/039-chat-panel-record-zoom-drill.md) | Record Zoom & Drill | 🚧 Partial — zoom links via `ZoomLinkProcessor` (`AIChatStreamingMessage.java:1320`, `AIMessageRenderer.java:121`) and `onZoom` (`AIChatWidget.java:336,835`); the unwired pattern-based record links were removed (CLD-3139); chart drill and zoom-across do not exist |
-| [040](adr/040-embedding-ingestion-evolution.md) | Embedding Ingestion Evolution | 🚧 Partial — incremental embedding for `K_Entry` only (`KEntryEventHandler.java:94-98`); `ADMetadataIngestor` / `KnowledgeEntryIngestor` bound to `RagService`, but `RagService.ingestAll` (`RagService.java:297`) has no caller (no process, no scheduler) |
+| [040](adr/040-embedding-ingestion-evolution.md) | Embedding Ingestion Evolution | ✅ Implemented as amended by ADR-066 (CLD-3136) — `K_Entry` on save (`KEntryEventHandler`), bulk by the process RAG Ingestion (maintenance) (menu or `AD_Scheduler`) over every `IKnowledgeIngestor`; one row per source record; last ingestion from `AIG_Embedding` |
 | [041](adr/041-chain-maintainability-ui-configuration.md) | Chain Maintainability & UI Config | 📋 Not started — no chain tables or classes; only prompt text is DB-configured (ADR-059); ADR-064 now points here |
 
 ---
@@ -118,7 +118,7 @@
 
 ---
 
-## Schema, Prompts, Commands and Usage (060–065)
+## Schema, Prompts, Commands, Usage and RAG Store (060–066)
 
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
@@ -127,7 +127,8 @@
 | [062](adr/062-schema-aware-system-prompt.md) | Schema-Aware System Prompt | 🚧 Partial — tier 3 (RAG over AD metadata via `RagTools`, `AIService.java:1188-1191`) works; tier 1 (table list in the prompt) and `SchemaAwarePromptBuilder` do not exist; the unwired `RAGContextManager` / `RAGConversationService` were removed (CLD-3139) |
 | [063](adr/063-role-based-prompt-profile-routing.md) | Role-Based Prompt Profile Routing | 🚧 Phase 1 done — `PromptProfileResolver.resolve()` called from `AIService.java:1731`; phases 2 and 3 do not exist |
 | [064](adr/064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands (workspace ADR-136) | 📋 Proposed — the SPI it builds on is wired: `AIToolProviders.collect()` from chat (`AIService.java:656,1191,1816,1890`) and MCP (`McpServlet.java:173`); no provider implements it yet |
-| [065](adr/065-usage-recording-per-request.md) | Usage Recording per Request | ✅ Implemented — `UsageCountingChatModel` + `UsageRecorder` in `AIService` (`recordUsage`, streaming completion); `MAIBudget.refreshFromUsage` |
+| [065](adr/065-usage-recording-per-request.md) | Usage Recording per Request | ✅ Implemented — `UsageCountingChatModel` + `UsageRecorder` in `AIService` (`recordUsage`, streaming completion); `MAIBudget.refreshFromUsage`; embedding tokens since CLD-3136 (`UsageCountingEmbeddingModel`) |
+| [066](adr/066-rag-store-on-aig-embedding.md) | RAG Store on AIG_Embedding | ✅ Implemented (CLD-3136) — `AIGEmbeddingStore`, `RagAccess`, `UsageCountingEmbeddingModel`, process `RagIngest` |
 
 ---
 
@@ -135,8 +136,8 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 21 | 002, 003, 004, 006, 007, 008, 013, 031, 035, 037, 038, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065 |
-| 🚧 Partial / present, not called | 24 | 009, 010, 011, 012, 014, 015, 016, 018, 019, 026, 029, 032, 033, 036, 039, 040, 048, 051, 052, 055, 057, 061, 062, 063 |
+| ✅ Implemented | 25 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066 |
+| 🚧 Partial / present, not called | 21 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 033, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |
 | ⚠️ Superseded | 1 | 005 (→ ADR-012) |
@@ -151,24 +152,25 @@
   `execute` failing for lack of chat memory, chat health stubs (ADR-050/051).
 - Fixed in CLD-3135: usage and cost recorded only on the streaming path, with hard-coded prices, and sub-cent
   requests never reaching the budget (ADR-013, ADR-065).
+- Fixed in CLD-3136: RAG never ran — the store could not write `AIG_Embedding`, the column had the wrong dimension,
+  search ignored the role, nothing filled the store in bulk, and the ingestors and the save path used columns and a
+  table that do not exist (ADR-012/026/040, ADR-066).
 
 **Not reachable**
 
 - Domain agents and tools (sales, inventory, purchasing, support, kb; ADR-009/010/011/016/018/019): no
   `IAIToolProvider`, and `OrchestratorAgent` has no caller.
-- `RagService.ingestAll` has no caller (ADR-012/040): AD metadata and knowledge entries are never bulk-ingested.
 - Chart context is never requested (ADR-017).
 
 **Not recorded / not configured**
 
-- pgvector not installed in the database; RAG falls back to the in-memory store (ADR-026).
 - Chat sharing is a stub that always returns OWNER (ADR-036).
 - No security violation table or audit logger; `ExecutionGuard` unused until the first write tool (ADR-048, 014).
 
 **Dead code to wire or delete**
 
-- Unused models `MAIEmbedding`, `MAIIngestionMetadata`, `MAIProviderAccess` (ADR-006); the embedding model belongs to
-  CLD-3136. `MAIModelPricing` is used since CLD-3135; `AIMetricsListener` and its `UsageMetrics` DTO were deleted. `RAGConversationService`, `RAGContextManager`,
+- Unused models `MAIEmbedding`, `MAIIngestionMetadata` (its table does not exist; ingestion time comes from
+  `AIG_Embedding`, ADR-066), `MAIProviderAccess` (ADR-006). `MAIModelPricing` is used since CLD-3135; `AIMetricsListener` and its `UsageMetrics` DTO were deleted. `RAGConversationService`, `RAGContextManager`,
   `ChatRecordLinkRenderer`, `RecordReferenceExtractor` and the legacy `provider/dto` classes were deleted in CLD-3139.
 
 **Stale ADR texts** — status headers or Java 11 / LangChain4j 0.35 notes contradict the code in ADR-001, 002, 004,

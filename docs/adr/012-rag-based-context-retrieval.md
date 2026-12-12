@@ -1,6 +1,6 @@
 # ADR-012: RAG-Based Context Retrieval
 
-**Status:** Accepted — Plumbing Wired; **Inactive Until pgvector Is Installed** (single blocker: ADR-026)
+**Status:** Accepted — Implemented (CLD-3136): pgvector store, tenant and role filter, bulk ingestion process; see [ADR-066](066-rag-store-on-aig-embedding.md)
 **Date:** 2025-12-01
 **Updated:** 2026-03-11
 **Deciders:** Cloudempiere AI Team

@@ -17,6 +17,7 @@ import static dev.langchain4j.store.embedding.filter.MetadataFilterBuilder.metad
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -32,10 +33,9 @@ import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
 
-import com.cloudempiere.ai.model.MAIProvider;
-import com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory;
 import com.cloudempiere.ai.rag.dto.SearchResult;
 import com.cloudempiere.ai.rag.embedding.IEmbeddingStoreProvider;
+import com.cloudempiere.ai.rag.embedding.UsageCountingEmbeddingModel;
 import com.cloudempiere.ai.rag.ingest.IKnowledgeIngestor;
 import com.cloudempiere.ai.rag.ingest.IngestResult;
 
@@ -43,7 +43,6 @@ import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.rag.content.Content;
-import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
@@ -96,12 +95,6 @@ public class RagService implements IRagService {
     /** Registered knowledge ingestors */
     private final List<IKnowledgeIngestor> ingestors = new CopyOnWriteArrayList<>();
 
-    /** Cached embedding model */
-    private EmbeddingModel embeddingModel;
-
-    /** Lock for model initialization */
-    private final Object modelLock = new Object();
-
     @Activate
     public void activate() {
         log.info("RagService activated");
@@ -110,7 +103,6 @@ public class RagService implements IRagService {
     @Deactivate
     public void deactivate() {
         log.info("RagService deactivated");
-        embeddingModel = null;
     }
 
     /**
@@ -143,7 +135,7 @@ public class RagService implements IRagService {
         }
 
         try {
-            EmbeddingModel model = getEmbeddingModel(ctx);
+            UsageCountingEmbeddingModel model = getEmbeddingModel(ctx);
             if (model == null) {
                 log.warning("No embedding model available");
                 return results;
@@ -153,6 +145,7 @@ public class RagService implements IRagService {
 
             // Generate query embedding
             Embedding queryEmbedding = model.embed(query).content();
+            model.record(ctx, "rag-search");
 
             // Build filter
             Filter filter = buildFilter(ctx, sourceFilter);
@@ -297,15 +290,17 @@ public class RagService implements IRagService {
     }
 
     @Override
-    public void ingestAll(Properties ctx, boolean forceRefresh) {
+    public Map<String, IngestResult> ingestAll(Properties ctx, boolean forceRefresh) {
         log.info("Starting full knowledge ingestion, forceRefresh=" + forceRefresh);
         long startTime = System.currentTimeMillis();
         int totalIngested = 0;
+        Map<String, IngestResult> results = new LinkedHashMap<>();
 
         for (IKnowledgeIngestor ingestor : ingestors) {
             try {
                 if (forceRefresh || ingestor.needsRefresh(ctx)) {
                     IngestResult result = ingestor.ingest(ctx, forceRefresh);
+                    results.put(ingestor.getSourceType(), result);
                     totalIngested += result.getDocumentsAdded();
                     log.info("Ingested " + ingestor.getSourceType() + ": " + result);
                 } else {
@@ -317,23 +312,26 @@ public class RagService implements IRagService {
         }
 
         long duration = System.currentTimeMillis() - startTime;
-        log.info("Knowledge ingestion complete: " + totalIngested + " documents in " + duration + "ms");
+        log.warning("Knowledge ingestion complete: " + totalIngested + " documents in " + duration + "ms");
+        return results;
     }
 
     @Override
-    public void ingestSource(Properties ctx, String sourceType, boolean forceRefresh) {
+    public IngestResult ingestSource(Properties ctx, String sourceType, boolean forceRefresh) {
         IKnowledgeIngestor ingestor = findIngestor(sourceType);
         if (ingestor == null) {
             log.warning("No ingestor found for source type: " + sourceType);
-            return;
+            return null;
         }
 
-        try {
-            IngestResult result = ingestor.ingest(ctx, forceRefresh);
-            log.info("Ingested " + sourceType + ": " + result);
-        } catch (Exception e) {
-            log.log(Level.SEVERE, "Ingestion failed for " + sourceType, e);
-        }
+        IngestResult result = ingestor.ingest(ctx, forceRefresh);
+        log.warning("Ingested " + sourceType + ": " + result);
+        return result;
+    }
+
+    @Override
+    public String getUnavailableReason() {
+        return storeProvider == null ? "embedding store not bound" : storeProvider.getUnavailableReason();
     }
 
     /**
@@ -380,26 +378,9 @@ public class RagService implements IRagService {
     /**
      * Get or create embedding model.
      */
-    private EmbeddingModel getEmbeddingModel(Properties ctx) {
-        if (embeddingModel != null) {
-            return embeddingModel;
-        }
-
-        synchronized (modelLock) {
-            if (embeddingModel == null) {
-                try {
-                    MAIProvider provider = MAIProvider.getDefault(ctx, null);
-                    if (provider != null) {
-                        embeddingModel = LangChain4jProviderFactory.createEmbeddingModel(provider);
-                        log.info("Created embedding model from provider: " + provider.getName());
-                    }
-                } catch (Exception e) {
-                    log.log(Level.WARNING, "Failed to create embedding model", e);
-                }
-            }
-        }
-
-        return embeddingModel;
+    /** The RAG embedding model (System provider, ADR-066) with a fresh usage counter; the factory caches the client */
+    private UsageCountingEmbeddingModel getEmbeddingModel(Properties ctx) {
+        return UsageCountingEmbeddingModel.forRag(ctx);
     }
 
     /**

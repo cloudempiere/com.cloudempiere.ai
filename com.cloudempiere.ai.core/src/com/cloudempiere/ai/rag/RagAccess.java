@@ -52,9 +52,10 @@ public final class RagAccess {
         int sourceId = integer(metadata.get("source_id"));
         switch (sourceTable) {
             case "AD_Window":
-                return sourceId > 0 && Boolean.TRUE.equals(role.getWindowAccess(sourceId));
+                // null = no access, TRUE = read-write, FALSE = read-only: reading is enough
+                return sourceId > 0 && role.getWindowAccess(sourceId) != null;
             case "AD_Process":
-                return sourceId > 0 && Boolean.TRUE.equals(role.getProcessAccess(sourceId));
+                return sourceId > 0 && role.getProcessAccess(sourceId) != null;
             case "AD_Table":
                 return sourceId > 0 && role.isTableAccess(sourceId, true);
             default:

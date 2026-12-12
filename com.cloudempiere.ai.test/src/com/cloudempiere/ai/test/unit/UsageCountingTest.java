@@ -148,6 +148,13 @@ class UsageCountingTest {
         }
 
         @Test
+        void embeddingModelsArePricedAsEmbeddingsNotAsChat() {
+            assertThat(ModelPrices.defaultRates("amazon.titan-embed-text-v2:0").inputPerMillion).isEqualByComparingTo("0.02");
+            assertThat(ModelPrices.defaultRates("text-embedding-3-small").inputPerMillion).isEqualByComparingTo("0.02");
+            assertThat(ModelPrices.defaultRates("text-embedding-3-small").outputPerMillion).isZero();
+        }
+
+        @Test
         void centsRoundUpSoSmallRequestsAreNotLost() {
             assertThat(ModelPrices.centsFromMicrodollars(0)).isZero();
             assertThat(ModelPrices.centsFromMicrodollars(1)).isEqualTo(1);

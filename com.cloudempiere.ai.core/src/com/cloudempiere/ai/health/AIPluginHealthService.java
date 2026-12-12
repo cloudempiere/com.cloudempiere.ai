@@ -375,19 +375,7 @@ public class AIPluginHealthService {
 
 		@Override
 		public CheckResult execute() {
-			String sql = "SELECT extversion FROM pg_extension WHERE extname = 'vector'";
-			try (PreparedStatement pstmt = DB.prepareStatement(sql, null);
-				 ResultSet rs = pstmt.executeQuery()) {
-				if (rs.next()) {
-					return CheckResult.passed(getCheckName(), getTier(),
-							"pgvector " + rs.getString(1));
-				}
-				return CheckResult.failed(getCheckName(), getTier(),
-						"pgvector not installed - RAG disabled",
-						"CREATE EXTENSION IF NOT EXISTS vector;");
-			} catch (Exception e) {
-				return CheckResult.skipped(getCheckName(), getTier(), "Not PostgreSQL");
-			}
+			return AIHealthCheckRegistrar.checkPgVector(getCheckName(), getTier());
 		}
 	}
 }

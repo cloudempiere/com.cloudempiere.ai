@@ -157,13 +157,16 @@ public class KEntryEventHandler extends AbstractEventHandler {
             if (textContent == null || textContent.trim().isEmpty()) {
                 log.fine("K_Entry has no embeddable content - skipping");
                 // Delete any existing embedding for empty content
-                service.deleteEmbedding(ctx, SOURCE_TYPE, sourceId);
+                service.deleteEmbedding(ctx, po.getAD_Client_ID(), SOURCE_TYPE, sourceId);
                 return;
             }
 
             // Add or update embedding
+            // the entry's own tenant and organization, not the login's: the search filters on them (CLD-3136)
             EmbeddingResult result = service.addOrUpdateEmbedding(
                 ctx,
+                po.getAD_Client_ID(),
+                po.getAD_Org_ID(),
                 SOURCE_TYPE,
                 sourceId,
                 TABLE_NAME,
@@ -197,7 +200,7 @@ public class KEntryEventHandler extends AbstractEventHandler {
             Properties ctx = po.getCtx();
             String sourceId = String.valueOf(po.get_ID());
 
-            int deleted = service.deleteEmbedding(ctx, SOURCE_TYPE, sourceId);
+            int deleted = service.deleteEmbedding(ctx, po.getAD_Client_ID(), SOURCE_TYPE, sourceId);
 
             if (deleted > 0) {
                 log.info("Deleted " + deleted + " embedding(s) for K_Entry ID " + po.get_ID());

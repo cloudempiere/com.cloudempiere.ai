@@ -26,9 +26,9 @@ import org.compiere.util.Env;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
-import com.cloudempiere.ai.model.MAIProvider;
-import com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory;
+import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
 import com.cloudempiere.ai.rag.embedding.IEmbeddingStoreProvider;
+import com.cloudempiere.ai.rag.embedding.UsageCountingEmbeddingModel;
 import com.cloudempiere.ai.util.EditorJsParser;
 
 import dev.langchain4j.data.document.Metadata;
@@ -76,7 +76,11 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
     private static final CLogger log = CLogger.getCLogger(KnowledgeEntryIngestor.class);
 
     private static final String SOURCE_TYPE = "knowledge_entry";
-    private static final int DEFAULT_PROVIDER_ID = 1000001;
+
+    /** Entry {@code e} has no embedding row, or one older than the entry (CLD-3136) */
+    private static final String STALE = "NOT EXISTS (SELECT 1 FROM AIG_Embedding x WHERE x.SourceType = '" + SOURCE_TYPE
+        + "' AND x.AD_Client_ID = e.AD_Client_ID AND x.SourceID = CAST(e.K_Entry_ID AS VARCHAR)"
+        + " AND x.Updated >= e.Updated) ";
 
     @Reference
     private IEmbeddingStoreProvider storeProvider;
@@ -101,12 +105,13 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
         IngestResult result = new IngestResult();
         long startTime = System.currentTimeMillis();
 
+        UsageCountingEmbeddingModel embeddingModel = null;
         try {
             if (!storeProvider.isAvailable()) {
-                return IngestResult.failed("Embedding store not available");
+                return IngestResult.failed("Embedding store not available: " + storeProvider.getUnavailableReason());
             }
 
-            EmbeddingModel embeddingModel = getEmbeddingModel(ctx);
+            embeddingModel = UsageCountingEmbeddingModel.forRag(ctx);
             if (embeddingModel == null) {
                 return IngestResult.failed("Embedding model not available");
             }
@@ -118,21 +123,19 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
             // This is controlled by ADR-029 multi-tenant access rules
             int targetClientId = getTargetClientId(ctx, clientId);
 
-            // Clear existing if force refresh
-            if (forceRefresh) {
-                int deleted = storeProvider.clearBySourceType(SOURCE_TYPE, targetClientId);
+            // Entries without a row, or whose row is older than the entry (saves while RAG was off, the first fill
+            // after a deploy); Force Refresh embeds every entry. Rows are replaced in place (one row per entry).
+            Timestamp runStart = DB.getSQLValueTSEx(null, "SELECT clock_timestamp()");
+            ingestEntries(ctx, store, embeddingModel, result, targetClientId, !forceRefresh);
+
+            // Force Refresh: rows of entries that are gone or inactive, only after a clean run
+            if (forceRefresh && result.getErrors().isEmpty()) {
+                int deleted = DB.executeUpdateEx("DELETE FROM " + storeProvider.getTableName()
+                    + " WHERE SourceType = ? AND AD_Client_ID = ? AND Updated < ?",
+                    new Object[] { SOURCE_TYPE, targetClientId, runStart }, null);
                 result.setDocumentsDeleted(deleted);
-                log.info("Cleared " + deleted + " existing K_Entry embeddings for client " + targetClientId);
             }
 
-            // Get last ingestion time for incremental updates
-            Timestamp lastIngestion = forceRefresh ? null : getLastIngestion(ctx);
-
-            // Ingest entries
-            ingestEntries(ctx, store, embeddingModel, result, targetClientId, lastIngestion);
-
-            // Update ingestion metadata
-            updateIngestionMetadata(ctx, result, targetClientId);
 
             result.setSuccess(true);
 
@@ -141,6 +144,9 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
             result.setErrorMessage(e.getMessage());
         }
 
+        if (embeddingModel != null) {
+            embeddingModel.record(ctx, "rag-ingest:" + SOURCE_TYPE);
+        }
         result.setDurationMs(System.currentTimeMillis() - startTime);
         return result;
     }
@@ -161,9 +167,9 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
      * Ingest K_Entry records into the embedding store.
      */
     private void ingestEntries(Properties ctx, EmbeddingStore<TextSegment> store,
-            EmbeddingModel embeddingModel, IngestResult result, int clientId, Timestamp since) {
+            EmbeddingModel embeddingModel, IngestResult result, int clientId, boolean onlyStale) {
 
-        String sql = buildEntriesQuery(since);
+        String sql = buildEntriesQuery(onlyStale);
 
         PreparedStatement pstmt = null;
         ResultSet rs = null;
@@ -171,9 +177,6 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
             pstmt = DB.prepareStatement(sql, null);
             int paramIdx = 1;
             pstmt.setInt(paramIdx++, clientId);
-            if (since != null) {
-                pstmt.setTimestamp(paramIdx++, since);
-            }
             rs = pstmt.executeQuery();
             while (rs.next()) {
                 try {
@@ -193,7 +196,9 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
                         .put("source_table", "K_Entry")
                         .put("entity_type", "knowledge")
                         .put("title", name)
-                        .put("ad_client_id", String.valueOf(clientId));
+                        .put("ad_client_id", String.valueOf(clientId))
+                        // the search hides entries of organizations the role cannot access (RagAccess)
+                        .put("ad_org_id", String.valueOf(rs.getInt("AD_Org_ID")));
 
                     if (topicName != null) {
                         metadata.put("topic", topicName);
@@ -204,7 +209,7 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
 
                     TextSegment segment = TextSegment.from(text, metadata);
                     Embedding embedding = embeddingModel.embed(segment).content();
-                    store.add(embedding, segment);
+                    AIGEmbeddingStore.addBySource(store, embedding, segment);
 
                     result.incrementAdded();
 
@@ -231,20 +236,20 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
     /**
      * Build SQL query for K_Entry records.
      */
-    private String buildEntriesQuery(Timestamp since) {
+    private String buildEntriesQuery(boolean onlyStale) {
         StringBuilder sql = new StringBuilder();
-        sql.append("SELECT e.K_Entry_ID, e.Name, e.TextMsg, e.Keywords, e.Description, ");
-        sql.append("       t.Name as TopicName, c.Name as CategoryName, ");
+        sql.append("SELECT e.K_Entry_ID, e.AD_Org_ID, e.Name, e.TextMsg, e.Keywords, e.Description, ");
+        sql.append("       t.Name as TopicName, NULL as CategoryName, ");
         sql.append("       kt.Name as TypeName ");
         sql.append("FROM K_Entry e ");
         sql.append("LEFT JOIN K_Topic t ON e.K_Topic_ID = t.K_Topic_ID ");
-        sql.append("LEFT JOIN K_Category c ON t.K_Category_ID = c.K_Category_ID ");
+        // K_Topic has no category: entries get categories through K_EntryCategory (left out)
         sql.append("LEFT JOIN K_Type kt ON e.K_Type_ID = kt.K_Type_ID ");
         sql.append("WHERE e.IsActive = 'Y' ");
         sql.append("  AND e.AD_Client_ID = ? ");
 
-        if (since != null) {
-            sql.append("  AND e.Updated > ? ");
+        if (onlyStale) {
+            sql.append("  AND ").append(STALE);
         }
 
         sql.append("ORDER BY e.K_Entry_ID");
@@ -327,93 +332,18 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
         return textMsg;
     }
 
-    /**
-     * Update ingestion metadata table.
-     */
-    private void updateIngestionMetadata(Properties ctx, IngestResult result, int clientId) {
-        String upsertSql = "INSERT INTO aig_ingestion_metadata " +
-                    "(ad_client_id, source_type, last_ingestion, last_successful_ingestion, " +
-                    "record_count, status, duration_ms, created, updated) " +
-                    "VALUES (?, ?, NOW(), ?, ?, ?, ?, NOW(), NOW()) " +
-                    "ON CONFLICT (ad_client_id, source_type) " +
-                    "DO UPDATE SET " +
-                    "last_ingestion = NOW(), " +
-                    "last_successful_ingestion = CASE WHEN EXCLUDED.status = 'completed' THEN NOW() ELSE aig_ingestion_metadata.last_successful_ingestion END, " +
-                    "record_count = EXCLUDED.record_count, " +
-                    "status = EXCLUDED.status, " +
-                    "duration_ms = EXCLUDED.duration_ms, " +
-                    "error_message = EXCLUDED.error_message, " +
-                    "updated = NOW()";
-
-        try {
-            DB.executeUpdate(upsertSql, new Object[] {
-                clientId,
-                SOURCE_TYPE,
-                result.isSuccess() ? new Timestamp(System.currentTimeMillis()) : null,
-                result.getTotalProcessed(),
-                result.isSuccess() ? "completed" : "failed",
-                result.getDurationMs()
-            }, false, null);
-        } catch (Exception e) {
-            log.log(Level.WARNING, "Failed to update ingestion metadata", e);
-        }
-    }
-
     @Override
     public boolean needsRefresh(Properties ctx) {
-        Timestamp lastIngestion = getLastIngestion(ctx);
-        if (lastIngestion == null) {
-            return true;
-        }
-
-        int clientId = Env.getAD_Client_ID(ctx);
-
-        // Check if any K_Entry was updated since last ingestion
-        String sql = "SELECT MAX(Updated) FROM K_Entry WHERE IsActive = 'Y' AND AD_Client_ID = ?";
-
-        PreparedStatement pstmt = null;
-        ResultSet rs = null;
-        try {
-            pstmt = DB.prepareStatement(sql, null);
-            pstmt.setInt(1, clientId);
-            rs = pstmt.executeQuery();
-            if (rs.next()) {
-                Timestamp lastUpdate = rs.getTimestamp(1);
-                return lastUpdate != null && lastUpdate.after(lastIngestion);
-            }
-        } catch (SQLException e) {
-            log.log(Level.WARNING, "Failed to check refresh status", e);
-        } finally {
-            DB.close(rs, pstmt);
-        }
-
-        return true;  // Default to refresh if check fails
+        // an entry without a row or with an older one: also entries saved while RAG was off
+        return DB.getSQLValueEx(null, "SELECT COUNT(*) FROM K_Entry e WHERE e.IsActive = 'Y' AND e.AD_Client_ID = ? AND "
+            + STALE, getTargetClientId(ctx, Env.getAD_Client_ID(ctx))) > 0;
     }
 
     @Override
     public Timestamp getLastIngestion(Properties ctx) {
-        int clientId = Env.getAD_Client_ID(ctx);
-
-        String sql = "SELECT last_successful_ingestion FROM aig_ingestion_metadata " +
-                    "WHERE ad_client_id = ? AND source_type = ?";
-
-        PreparedStatement pstmt = null;
-        ResultSet rs = null;
-        try {
-            pstmt = DB.prepareStatement(sql, null);
-            pstmt.setInt(1, clientId);
-            pstmt.setString(2, SOURCE_TYPE);
-            rs = pstmt.executeQuery();
-            if (rs.next()) {
-                return rs.getTimestamp("last_successful_ingestion");
-            }
-        } catch (SQLException e) {
-            log.log(Level.FINE, "Failed to get last ingestion", e);
-        } finally {
-            DB.close(rs, pstmt);
-        }
-
-        return null;
+        // the newest row of this source type and tenant: AIG_Embedding is the record of what was ingested (CLD-3136)
+        return DB.getSQLValueTSEx(null, "SELECT MAX(Updated) FROM AIG_Embedding WHERE SourceType = ? AND AD_Client_ID = ?",
+            SOURCE_TYPE, Env.getAD_Client_ID(ctx));
     }
 
     @Override
@@ -438,20 +368,5 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
         }
 
         return 0;
-    }
-
-    /**
-     * Get embedding model from provider.
-     */
-    private EmbeddingModel getEmbeddingModel(Properties ctx) {
-        try {
-            MAIProvider provider = MAIProvider.get(ctx, DEFAULT_PROVIDER_ID, null);
-            if (provider != null) {
-                return LangChain4jProviderFactory.createEmbeddingModel(provider);
-            }
-        } catch (Exception e) {
-            log.log(Level.WARNING, "Failed to create embedding model", e);
-        }
-        return null;
     }
 }

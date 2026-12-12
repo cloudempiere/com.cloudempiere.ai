@@ -63,7 +63,8 @@ Two facts rule out the listener:
   requests). `CostGuard.checkBudget()` and `getBudgetStatus()` call it, so every node checks the same numbers. The
   per-request `addUsage()` counter is removed.
 - The MCP server (ADR-003) runs tools and calls no chat model, so it records nothing. Embedding tokens (RAG search,
-  on chat and MCP) are not recorded yet; they belong to the RAG work (CLD-3136).
+  on chat and MCP) are not recorded yet; they belong to the RAG work (CLD-3136). *Update 2026-12-12: recorded since
+  CLD-3136, see ADR-066.*
 
 ### Rules for agents
 

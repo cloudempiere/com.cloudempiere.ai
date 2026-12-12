@@ -36,7 +36,7 @@ public interface IKnowledgeIngestor {
      * <p>Used for:
      * <ul>
      *   <li>Metadata filtering (source_type column)</li>
-     *   <li>Ingestion tracking (aig_ingestion_metadata)</li>
+     *   <li>Ingestion tracking (the newest AIG_Embedding row of the source type and tenant)</li>
      *   <li>Selective re-ingestion</li>
      * </ul>
      *

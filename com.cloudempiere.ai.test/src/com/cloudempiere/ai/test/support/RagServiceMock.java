@@ -22,6 +22,7 @@ import java.util.Properties;
 
 import com.cloudempiere.ai.rag.IRagService;
 import com.cloudempiere.ai.rag.dto.SearchResult;
+import com.cloudempiere.ai.rag.ingest.IngestResult;
 
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 
@@ -113,13 +114,13 @@ public class RagServiceMock implements IRagService {
     }
 
     @Override
-    public void ingestAll(Properties ctx, boolean forceRefresh) {
-        // No-op for testing
+    public Map<String, IngestResult> ingestAll(Properties ctx, boolean forceRefresh) {
+        return Map.of();
     }
 
     @Override
-    public void ingestSource(Properties ctx, String sourceType, boolean forceRefresh) {
-        // No-op for testing
+    public IngestResult ingestSource(Properties ctx, String sourceType, boolean forceRefresh) {
+        return null;
     }
 
     @Override

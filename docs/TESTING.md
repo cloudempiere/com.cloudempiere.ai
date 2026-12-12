@@ -51,6 +51,12 @@ installed at once"), because the previous build is still in `com.cloudempiere.ai
 
 Provider tests skip themselves (`assumeTrue`) when `ANTHROPIC_API_KEY` or the AWS credentials are not set.
 
+RAG tests (`AIGEmbeddingStoreTest`, `RagIngestTest`) skip themselves when `AIG_Embedding.Embedding` is not
+`vector(1024)` (pgvector and migration `202612120100_CLD-3136.sql`); `RagIngestTest` also needs the process migration
+`202612120105_CLD-3136.sql`. They use a fake embedding model (`UsageCountingEmbeddingModel.setTestModel`), so no
+embedding service is called. The RAG store writes outside the test transaction, as in production, so `RagIngestTest`
+deletes the rows it made afterwards.
+
 ## Coverage baseline
 
 Unit tier, 2026-12-11, master 0422a74 plus CLD-3134 (830 tests, all green): **14.5 %** of lines

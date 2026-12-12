@@ -72,7 +72,10 @@ public final class ModelPrices {
      */
     public static Rates defaultRates(String modelName) {
         String m = modelName == null ? "" : modelName.toLowerCase(Locale.ROOT);
-        if (m.contains("opus")) {
+        if (m.contains("embed")) {
+            // Bedrock Titan text embeddings v2, OpenAI text-embedding-3-small: input only (CLD-3136)
+            return rates("0.02", "0");
+        } else if (m.contains("opus")) {
             return rates("15", "75");
         } else if (m.contains("haiku")) {
             return rates("0.25", "1.25");

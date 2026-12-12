@@ -14,6 +14,7 @@ import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
 
+import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
 import com.cloudempiere.core.health.CheckResult;
 import com.cloudempiere.core.health.IHealthService;
 import com.cloudempiere.core.health.IPrerequisiteCheck;
@@ -214,6 +215,46 @@ public class AIHealthCheckRegistrar {
 		}
 	}
 
+	/**
+	 * pgvector installed and AIG_Embedding.Embedding of the RAG dimension: what RAG needs (CLD-3136). Shared by this
+	 * registrar and {@link AIPluginHealthService}, so both report the same.
+	 */
+	static CheckResult checkPgVector(String name, PrerequisiteTier tier) {
+		if (!Adempiere.isStarted()) {
+			return CheckResult.unavailable(name, tier, "Database not available");
+		}
+
+		String sql = "SELECT extversion FROM pg_extension WHERE extname = 'vector'";
+		try (PreparedStatement pstmt = DB.prepareStatement(sql, null);
+			 ResultSet rs = pstmt.executeQuery()) {
+			if (rs.next()) {
+				String version = rs.getString(1);
+				// the column the RAG store needs (CLD-3136); without it RAG is off
+				String expected = "vector(" + AIGEmbeddingStore.DEFAULT_DIMENSION + ")";
+				String type = DB.getSQLValueString(null, "SELECT format_type(atttypid, atttypmod) FROM pg_attribute"
+					+ " WHERE attrelid = to_regclass('aig_embedding') AND attname = 'embedding'");
+				if (!expected.equals(type)) {
+					return CheckResult.failed(name, tier,
+							"AIG_Embedding.Embedding is " + (type == null ? "missing" : type) + ", expected "
+							+ expected + " - RAG features disabled",
+							"Run migration 202612120100_CLD-3136.sql, then the RAG ingestion");
+				}
+				return CheckResult.passed(name, tier,
+						"pgvector " + version + " installed, AIG_Embedding.Embedding " + expected);
+			}
+			return CheckResult.failed(name, tier,
+					"pgvector extension not installed - RAG features disabled",
+					"Run: CREATE EXTENSION IF NOT EXISTS vector;");
+		} catch (Exception e) {
+			if (e.getMessage() != null && e.getMessage().contains("pg_extension")) {
+				return CheckResult.skipped(name, tier,
+						"Not a PostgreSQL database - pgvector not applicable");
+			}
+			return CheckResult.failed(name, tier,
+					"Error checking pgvector: " + e.getMessage(), e);
+		}
+	}
+
 	private static class AIPgVectorCheck implements IPrerequisiteCheck {
 		@Override
 		public String getCheckId() {
@@ -232,33 +273,13 @@ public class AIHealthCheckRegistrar {
 
 		@Override
 		public String getDescription() {
-			return "Verify pgvector PostgreSQL extension is installed for vector embeddings";
+			return "Verify pgvector is installed and AIG_Embedding.Embedding is vector("
+				+ AIGEmbeddingStore.DEFAULT_DIMENSION + "), so RAG can store and search embeddings";
 		}
 
 		@Override
 		public CheckResult execute() {
-			if (!Adempiere.isStarted()) {
-				return CheckResult.unavailable(getCheckName(), getTier(), "Database not available");
-			}
-
-			String sql = "SELECT extversion FROM pg_extension WHERE extname = 'vector'";
-			try (PreparedStatement pstmt = DB.prepareStatement(sql, null);
-				 ResultSet rs = pstmt.executeQuery()) {
-				if (rs.next()) {
-					return CheckResult.passed(getCheckName(), getTier(),
-							"pgvector " + rs.getString(1) + " installed");
-				}
-				return CheckResult.failed(getCheckName(), getTier(),
-						"pgvector extension not installed - RAG features disabled",
-						"Run: CREATE EXTENSION IF NOT EXISTS vector;");
-			} catch (Exception e) {
-				if (e.getMessage() != null && e.getMessage().contains("pg_extension")) {
-					return CheckResult.skipped(getCheckName(), getTier(),
-							"Not a PostgreSQL database - pgvector not applicable");
-				}
-				return CheckResult.failed(getCheckName(), getTier(),
-						"Error checking pgvector: " + e.getMessage(), e);
-			}
+			return checkPgVector(getCheckName(), getTier());
 		}
 	}
 }

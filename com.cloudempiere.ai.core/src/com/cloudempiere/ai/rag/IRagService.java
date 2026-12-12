@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Properties;
 
 import com.cloudempiere.ai.rag.dto.SearchResult;
+import com.cloudempiere.ai.rag.ingest.IngestResult;
 
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 
@@ -100,8 +101,9 @@ public interface IRagService {
      *
      * @param ctx iDempiere context
      * @param forceRefresh If true, re-ingest even if already up-to-date
+     * @return result per source type that ran (source types skipped as up to date are left out)
      */
-    void ingestAll(Properties ctx, boolean forceRefresh);
+    Map<String, IngestResult> ingestAll(Properties ctx, boolean forceRefresh);
 
     /**
      * Ingest knowledge from a specific source.
@@ -109,8 +111,18 @@ public interface IRagService {
      * @param ctx iDempiere context
      * @param sourceType Source type identifier
      * @param forceRefresh If true, re-ingest even if already up-to-date
+     * @return the result, or null when no ingestor is registered for {@code sourceType}
      */
-    void ingestSource(Properties ctx, String sourceType, boolean forceRefresh);
+    IngestResult ingestSource(Properties ctx, String sourceType, boolean forceRefresh);
+
+    /**
+     * Why RAG is off (pgvector missing, wrong column type), or null when it is available (CLD-3136).
+     *
+     * @return reason or null
+     */
+    default String getUnavailableReason() {
+        return null;
+    }
 
     /**
      * Get knowledge base statistics.

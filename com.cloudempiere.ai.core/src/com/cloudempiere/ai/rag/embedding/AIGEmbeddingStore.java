@@ -64,7 +64,8 @@ import dev.langchain4j.store.embedding.filter.logical.Or;
  * <tr><td>{@code source_type} / {@code source_id} / {@code source_table}</td><td>SourceType / SourceID / SourceTable</td></tr>
  * <tr><td>{@code ad_language}</td><td>AD_Language</td></tr>
  * </table>
- * All metadata is also kept in {@code Metadata} (JSONB); filters on other keys read it from there.
+ * All metadata is also kept in {@code Metadata} as JSON; filters on other keys read it from there. The SQL works with
+ * {@code AIG_Embedding_UU} and {@code Metadata} as VARCHAR (as the dictionary creates them) or as UUID and JSONB.
  *
  * <p>SQL runs on a raw JDBC connection (pooled, or the transaction's), so iDempiere's SQL conversion does not touch
  * the pgvector operators.
@@ -214,7 +215,7 @@ public class AIGEmbeddingStore implements EmbeddingStore<TextSegment> {
         }
         run(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM " + TABLE + " WHERE AIG_Embedding_UU = ANY (CAST(? AS UUID[]))")) {
+                    "DELETE FROM " + TABLE + " WHERE AIG_Embedding_UU::text = ANY (CAST(? AS TEXT[]))")) {
                 ps.setArray(1, conn.createArrayOf("text", ids.toArray()));
                 ps.executeUpdate();
             }
@@ -275,7 +276,7 @@ public class AIGEmbeddingStore implements EmbeddingStore<TextSegment> {
         if (!key.matches("[A-Za-z0-9_]+")) {
             throw new IllegalArgumentException("Invalid metadata key: " + key);
         }
-        return "(Metadata->>'" + key + "')";
+        return "(Metadata::jsonb->>'" + key + "')";
     }
 
     private static String placeholder(String key) {
@@ -304,8 +305,35 @@ public class AIGEmbeddingStore implements EmbeddingStore<TextSegment> {
         }
     }
 
+    /**
+     * Stable row id of a source record: the same tenant, source table and record always give the same id, so a rerun
+     * of the ingestion or a save of the record replaces its row instead of adding one (CLD-3136). A segment without
+     * {@code source_table} and {@code source_id} gets a random id.
+     */
+    public static String idFor(Metadata metadata) {
+        Map<String, Object> m = metadata == null ? Map.of() : metadata.toMap();
+        Object table = m.get("source_table");
+        Object id = m.get("source_id");
+        if (table == null || id == null) {
+            return UUID.randomUUID().toString();
+        }
+        String key = TABLE + "/" + intValue(m.get("ad_client_id"), 0) + "/" + table + "/" + id;
+        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    /**
+     * Adds or replaces the row of the segment's source record ({@link #idFor(Metadata)}) in any store.
+     *
+     * @return the row id
+     */
+    public static String addBySource(EmbeddingStore<TextSegment> store, Embedding embedding, TextSegment segment) {
+        String id = idFor(segment.metadata());
+        store.addAll(List.of(id), List.of(embedding), List.of(segment));
+        return id;
+    }
+
     /** pgvector text form, e.g. {@code [0.1,0.2]}; refuses a vector of the wrong size. */
-    String toVector(Embedding embedding) {
+    public String toVector(Embedding embedding) {
         float[] v = embedding.vector();
         if (v.length != dimension) {
             throw new IllegalArgumentException("Embedding has " + v.length + " dimensions, " + TABLE + " stores "

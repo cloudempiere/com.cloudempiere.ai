@@ -157,6 +157,12 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
     /** Fallback in-memory store */
     private volatile InMemoryEmbeddingStore<TextSegment> inMemoryStore;
 
+    /** How often a store that is off is checked again */
+    private static final long RECHECK_MILLIS = 60_000;
+
+    /** Time of the last initialization attempt */
+    private volatile long lastInitAttempt;
+
     /** Whether pgvector is available */
     private volatile boolean pgVectorAvailable = false;
 
@@ -226,14 +232,24 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
      * happens exactly once, on first access.
      */
     private void ensureInitialized() {
-        if (!initialized.get()) {
+        if (needsInit()) {
             synchronized (initLock) {
-                if (!initialized.get()) {
+                if (needsInit()) {
+                    lastInitAttempt = System.currentTimeMillis();
                     initializeStore();
                     initialized.set(true);
                 }
             }
         }
+    }
+
+    /**
+     * Not initialized yet, or RAG is off and the last check is older than {@link #RECHECK_MILLIS}: pgvector installed
+     * or the migration run after the server started turns RAG on without a restart (CLD-3136).
+     */
+    private boolean needsInit() {
+        return !initialized.get()
+            || (!pgVectorAvailable && System.currentTimeMillis() - lastInitAttempt > RECHECK_MILLIS);
     }
 
     /**
@@ -328,8 +344,12 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
      */
     private void handlePrerequisiteFailure(String message, PrerequisiteStatus status) {
         pgVectorAvailable = false;
+        // checked again every minute while off: log only when the reason changes
+        boolean changed = !message.equals(unavailableReason);
         unavailableReason = message;
-        log.warning("RAG store not available: " + message);
+        if (changed) {
+            log.warning("RAG store not available: " + message);
+        }
 
         // Create AD_Issue to notify admin (only once per session)
         createAdminIssue(message, status);
@@ -338,8 +358,8 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
             String errorMsg = "STRICT MODE: " + message + ". " + status.toString();
             log.log(Level.SEVERE, errorMsg);
             throw new IllegalStateException(errorMsg);
-        } else {
-            log.warning(message + " - using in-memory fallback. " + status.toString());
+        } else if (changed) {
+            log.warning(message + " - RAG is off, the chat works without it. " + status.toString());
         }
     }
 
@@ -624,10 +644,10 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
         }
 
         // Get counts by source type
-        String sql = "SELECT source_type, COUNT(*) as cnt " +
+        String sql = "SELECT SourceType, COUNT(*) as cnt " +
                     "FROM " + TABLE_NAME + " " +
-                    "WHERE ad_client_id = ? " +
-                    "GROUP BY source_type";
+                    "WHERE AD_Client_ID = ? " +
+                    "GROUP BY SourceType";
 
         Map<String, Long> countsBySource = new HashMap<>();
         long totalCount = 0;
@@ -639,7 +659,7 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
             pstmt.setInt(1, clientId);
             rs = pstmt.executeQuery();
             while (rs.next()) {
-                String sourceType = rs.getString("source_type");
+                String sourceType = rs.getString("SourceType");
                 long count = rs.getLong("cnt");
                 countsBySource.put(sourceType, count);
                 totalCount += count;
