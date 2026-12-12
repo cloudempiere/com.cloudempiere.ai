@@ -69,9 +69,6 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
 
     private static final CLogger log = CLogger.getCLogger(EmbeddingTriggerService.class);
 
-    /** Default provider ID for embedding model */
-    private static final int DEFAULT_PROVIDER_ID = 1000001;
-
     /** Source type for knowledge entries */
     public static final String SOURCE_TYPE_KNOWLEDGE_ENTRY = "knowledge_entry";
 
@@ -321,7 +318,7 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
         synchronized (modelLock) {
             if (embeddingModel == null) {
                 try {
-                    MAIProvider provider = MAIProvider.get(ctx, DEFAULT_PROVIDER_ID, null);
+                    MAIProvider provider = MAIProvider.getDefault(ctx, null);
                     if (provider != null) {
                         embeddingModel = LangChain4jProviderFactory.createEmbeddingModel(provider);
                         log.info("Created embedding model for trigger service from provider: " + provider.getName());

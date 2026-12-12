@@ -14,6 +14,7 @@ import org.osgi.service.component.annotations.Deactivate;
 
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.model.X_AIG_Provider;
+import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
 
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.anthropic.AnthropicStreamingChatModel;
@@ -556,6 +557,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             .baseUrl(normalizeUrl(baseUrl))
             .apiKey(apiKey)
             .modelName(modelName != null ? modelName : DEFAULT_AI_HUB_EMBEDDING_MODEL)
+            .dimensions(AIGEmbeddingStore.DEFAULT_DIMENSION)   // the size of AIG_Embedding.Embedding (CLD-3136)
             .build();
     }
 
@@ -719,6 +721,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             .client(BedrockClients.createSyncClient(region, credentialsProvider))
             .region(region)
             .model(modelName != null ? modelName : DEFAULT_BEDROCK_EMBEDDING_MODEL)
+            .dimensions(AIGEmbeddingStore.DEFAULT_DIMENSION)   // the size of AIG_Embedding.Embedding (CLD-3136)
             .build();
     }
 

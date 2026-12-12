@@ -113,4 +113,10 @@ public interface IEmbeddingStoreProvider {
      * @return Statistics map with counts by source type
      */
     java.util.Map<String, Object> getStatistics(int clientId);
+
+    /**
+     * Why the pgvector store is not available (pgvector missing, wrong column type, no table), or null when it is.
+     * The RAG health check shows it (CLD-3136).
+     */
+    String getUnavailableReason();
 }

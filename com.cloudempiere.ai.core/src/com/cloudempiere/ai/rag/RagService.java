@@ -41,9 +41,10 @@ import com.cloudempiere.ai.rag.ingest.IngestResult;
 
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
+import dev.langchain4j.data.document.Metadata;
+import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
-import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
@@ -79,7 +80,8 @@ public class RagService implements IRagService {
     private static final CLogger log = CLogger.getCLogger(RagService.class);
 
     /** Default provider ID (until provider selection UI) */
-    private static final int DEFAULT_PROVIDER_ID = 1000001;
+    /** Search fetches this many times the results asked for, so dropping chunks the role cannot read leaves enough */
+    private static final int ROLE_FILTER_HEADROOM = 3;
 
     /** Default minimum similarity score */
     private static final double DEFAULT_MIN_SCORE = 0.7;
@@ -156,9 +158,10 @@ public class RagService implements IRagService {
             Filter filter = buildFilter(ctx, sourceFilter);
 
             // Execute search
+            // fetch more than asked: chunks the role cannot read are dropped below (CLD-3136)
             EmbeddingSearchRequest request = EmbeddingSearchRequest.builder()
                 .queryEmbedding(queryEmbedding)
-                .maxResults(maxResults)
+                .maxResults(maxResults * ROLE_FILTER_HEADROOM)
                 .minScore(DEFAULT_MIN_SCORE)
                 .filter(filter)
                 .build();
@@ -166,8 +169,16 @@ public class RagService implements IRagService {
             EmbeddingSearchResult<TextSegment> searchResult = store.search(request);
 
             // Convert to SearchResult
+            int hidden = 0;
             for (EmbeddingMatch<TextSegment> match : searchResult.matches()) {
                 TextSegment segment = match.embedded();
+                if (!RagAccess.canRead(ctx, segment.metadata().toMap())) {
+                    hidden++;
+                    continue;
+                }
+                if (results.size() >= maxResults) {
+                    break;
+                }
                 results.add(SearchResult.builder()
                     .id(match.embeddingId())
                     .title(extractTitle(segment))
@@ -180,7 +191,7 @@ public class RagService implements IRagService {
             }
 
             log.fine("RAG search: query='" + truncate(query, 50) + "', filter=" + sourceFilter +
-                    ", results=" + results.size());
+                    ", results=" + results.size() + ", hidden by role=" + hidden);
 
         } catch (Exception e) {
             log.log(Level.SEVERE, "RAG search failed: " + e.getMessage(), e);
@@ -195,8 +206,8 @@ public class RagService implements IRagService {
     private Filter buildFilter(Properties ctx, String sourceFilter) {
         int clientId = Env.getAD_Client_ID(ctx);
 
-        // Client filter for multi-tenancy
-        Filter clientFilter = metadataKey("ad_client_id").isEqualTo(String.valueOf(clientId));
+        // Tenant: the user's own chunks and System's shared ones (AD metadata ingested by System)
+        Filter clientFilter = metadataKey("ad_client_id").isIn(String.valueOf(clientId), "0");
 
         // Source type filter (optional)
         if (sourceFilter != null && !sourceFilter.isEmpty()) {
@@ -279,18 +290,10 @@ public class RagService implements IRagService {
             return query -> List.of();
         }
 
-        EmbeddingModel model = getEmbeddingModel(ctx);
-        EmbeddingStore<TextSegment> store = storeProvider.getStore();
-
-        int clientId = Env.getAD_Client_ID(ctx);
-
-        return EmbeddingStoreContentRetriever.builder()
-            .embeddingStore(store)
-            .embeddingModel(model)
-            .maxResults(DEFAULT_MAX_RESULTS)
-            .minScore(DEFAULT_MIN_SCORE)
-            .filter(metadataKey("ad_client_id").isEqualTo(String.valueOf(clientId)))
-            .build();
+        // through search(), so the tenant filter and the role check apply (CLD-3136)
+        return query -> search(ctx, query.text(), null, DEFAULT_MAX_RESULTS).stream()
+            .map(r -> Content.from(TextSegment.from(r.getContent(), r.getMetadata() == null ? new Metadata() : Metadata.from(r.getMetadata()))))
+            .toList();
     }
 
     @Override
@@ -385,7 +388,7 @@ public class RagService implements IRagService {
         synchronized (modelLock) {
             if (embeddingModel == null) {
                 try {
-                    MAIProvider provider = MAIProvider.get(ctx, DEFAULT_PROVIDER_ID, null);
+                    MAIProvider provider = MAIProvider.getDefault(ctx, null);
                     if (provider != null) {
                         embeddingModel = LangChain4jProviderFactory.createEmbeddingModel(provider);
                         log.info("Created embedding model from provider: " + provider.getName());
