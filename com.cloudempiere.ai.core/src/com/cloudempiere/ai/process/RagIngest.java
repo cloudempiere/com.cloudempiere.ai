@@ -31,7 +31,8 @@ import com.cloudempiere.ai.rag.ingest.IngestResult;
  *
  * <p>Saved knowledge entries are embedded by events; this bulk run covers what events never see: the first fill
  * after a deploy, AD changes made by SQL migrations or 2Pack, and a full rebuild after a change of embedding model.
- * Run it from the menu or from an {@code AD_Scheduler} entry (for example nightly).
+ * Run it from the menu or from an {@code AD_Scheduler} entry (for example nightly): as System for the shared
+ * dictionary, which every tenant searches, and in each tenant for its knowledge entries and own dictionary objects.
  *
  * <p>Parameters: {@code SourceType} (free text; blank = every registered source type) and {@code IsForceRefresh}
  * (embed again even when the source looks up to date).

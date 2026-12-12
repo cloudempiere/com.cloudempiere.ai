@@ -43,8 +43,11 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
  * <p>Key features:
  * <ul>
  *   <li>Synchronous embedding on entity change (not async queue)</li>
- *   <li>Content hash-based deduplication (avoids re-embedding unchanged content)</li>
- *   <li>Multi-tenant aware (AD_Client_ID in metadata)</li>
+ *   <li>Same text and organization as the stored row: not embedded again</li>
+ *   <li>Tenant and organization of the record, not of the login (CLD-3136)</li>
+ *   <li>One row per record, replaced in place ({@link AIGEmbeddingStore#addBySource}); the old row is removed only
+ *       after the new one is stored</li>
+ *   <li>Writes on its own connection, outside the save transaction</li>
  *   <li>Source tracking (source_type, source_id, source_table)</li>
  * </ul>
  *
@@ -232,9 +235,7 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
         }
     }
 
-    /**
-     * Find existing embedding by source and content hash.
-     */
+    /** The row of the record with this text and organization, or null: then the save must embed. */
     private String findBySourceAndHash(String sourceType, String sourceId, int clientId, int orgId, String contentHash) {
         if (contentHash == null) return null;
 
@@ -262,10 +263,7 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
         return null;
     }
 
-    /**
-     * Delete embeddings by source type and ID.
-     */
-    /** Rows of the record; with {@code keepId}, all but that row */
+    /** Deletes the rows of a record; with {@code keepId}, all but that row. */
     private int deleteBySource(String sourceType, String sourceId, int clientId, String keepId) {
         String sql = "DELETE FROM " + storeProvider.getTableName() +
                     " WHERE SourceType = ? AND SourceID = ? AND AD_Client_ID = ?"

@@ -218,8 +218,8 @@ public class AIHealthCheckRegistrar {
 	}
 
 	/**
-	 * pgvector installed and AIG_Embedding.Embedding of the RAG dimension: what RAG needs (CLD-3136). Shared by this
-	 * registrar and {@link AIPluginHealthService}, so both report the same.
+	 * pgvector installed, AIG_Embedding.Embedding of the RAG dimension and an embedding model of the same size: what
+	 * RAG needs (CLD-3136). Shared by this registrar and {@link AIPluginHealthService}, so both report the same.
 	 */
 	static CheckResult checkPgVector(String name, PrerequisiteTier tier) {
 		if (!Adempiere.isStarted()) {

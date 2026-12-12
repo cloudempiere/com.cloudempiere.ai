@@ -56,7 +56,7 @@ public interface IEmbeddingStoreProvider {
      * <ul>
      *   <li>pgvector extension not installed</li>
      *   <li>Database connection failed</li>
-     *   <li>aig_embedding table not found</li>
+     *   <li>aig_embedding table not found, or its column is not {@code vector(1024)}</li>
      * </ul>
      *
      * @return true if pgvector is available and configured
@@ -76,13 +76,8 @@ public interface IEmbeddingStoreProvider {
     /**
      * Get the configured embedding dimension.
      *
-     * <p>Common dimensions:
-     * <ul>
-     *   <li>768 - nomic-embed-text, all-MiniLM-L6-v2</li>
-     *   <li>1024 - Amazon Titan Embed v2</li>
-     *   <li>1536 - OpenAI text-embedding-3-small</li>
-     *   <li>3072 - OpenAI text-embedding-3-large</li>
-     * </ul>
+     * <p>1024 ({@link AIGEmbeddingStore#DEFAULT_DIMENSION}): Bedrock Titan v2 and AI Hub text-embedding-3-small are
+     * asked for this size; models with a fixed other size (Ollama nomic, 768) cannot be used for RAG (ADR-066).
      *
      * @return Embedding dimension configured for the store
      */

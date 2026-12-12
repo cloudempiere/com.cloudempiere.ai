@@ -24,7 +24,6 @@ import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
-import org.compiere.db.CConnection;
 import org.compiere.model.MIssue;
 import org.compiere.model.Query;
 import org.compiere.util.CLogger;
@@ -42,33 +41,30 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
 
 /**
- * OSGi service providing pgvector-backed embedding store.
- *
- * <p>This service provides persistent vector storage for RAG context retrieval,
- * replacing volatile InMemoryEmbeddingStore with PostgreSQL pgvector.
+ * OSGi service providing the RAG embedding store: {@link AIGEmbeddingStore} on {@code AIG_Embedding} (ADR-066).
  *
  * <p>Features:
  * <ul>
  *   <li>Lazy initialization - waits for database to be available</li>
- *   <li>Configurable initialization mode (strict vs graceful)</li>
- *   <li>Automatic fallback to in-memory if pgvector unavailable (graceful mode)</li>
- *   <li>Connection parameters from iDempiere's CConnection</li>
- *   <li>Multi-tenant aware (filtering by AD_Client_ID)</li>
+ *   <li>Checks pgvector, the table and the column type {@code vector(1024)}; while any is missing RAG is off
+ *       ({@link #isAvailable()} false, {@link #getUnavailableReason()} says why) and is checked again every minute</li>
+ *   <li>Uses iDempiere's database connections; tenant and organization are columns of the table</li>
  *   <li>HNSW index for fast similarity search</li>
  * </ul>
  *
  * <p>Configuration:
  * <ul>
- *   <li>Table: aig_embedding (created by migration 202512101600_CLD-1601.sql)</li>
- *   <li>Dimension: 768 (nomic-embed-text default)</li>
+ *   <li>Table: AIG_Embedding; column and index from migration 202612120100_CLD-3136.sql</li>
+ *   <li>Dimension: 1024 for every embedding model (ADR-066)</li>
  *   <li>Index: HNSW with cosine distance</li>
  *   <li>System property: {@code ai.embedding.mode} - "strict" or "graceful" (default)</li>
  * </ul>
  *
  * <p>Initialization Modes:
  * <ul>
- *   <li><b>graceful</b> (default): Falls back to in-memory store if prerequisites missing</li>
- *   <li><b>strict</b>: Throws exception if prerequisites missing (for production)</li>
+ *   <li><b>graceful</b> (default): RAG is off and the chat works without it; {@link #getStore()} returns an
+ *       in-memory store</li>
+ *   <li><b>strict</b>: Throws exception if prerequisites missing</li>
  * </ul>
  *
  * @author Cloudempiere AI Team

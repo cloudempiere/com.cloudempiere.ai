@@ -45,7 +45,7 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
  * <ul>
  *   <li>Initial population of the embedding store</li>
  *   <li>Full re-indexing when forced</li>
- *   <li>Catch-up indexing for entries added before trigger was active</li>
+ *   <li>Catch-up for entries without a current row (saved while RAG was off, or before the deploy)</li>
  * </ul>
  *
  * <p>For real-time updates, the {@link com.cloudempiere.ai.event.KEntryEventHandler}
@@ -154,8 +154,8 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
     /**
      * Determine target client ID for knowledge ingestion.
      *
-     * <p>Per ADR-029, knowledge is stored in a dedicated tenant (1000014)
-     * but should be accessible to all users.
+     * <p>The logged-in tenant: its entries are embedded and only its users find them. ADR-029's dedicated
+     * knowledge tenant is not implemented.
      */
     private int getTargetClientId(Properties ctx, int userClientId) {
         // For now, use the current user's client

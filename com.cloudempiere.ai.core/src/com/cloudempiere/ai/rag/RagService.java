@@ -56,8 +56,8 @@ import dev.langchain4j.store.embedding.filter.Filter;
  * <p>Combines:
  * <ul>
  *   <li>EmbeddingStoreProvider for persistent vector storage</li>
- *   <li>EmbeddingModel for semantic search</li>
- *   <li>Metadata filtering for source types and multi-tenancy</li>
+ *   <li>The System provider's embedding model, the same for every tenant (ADR-066)</li>
+ *   <li>Tenant filter in SQL (own tenant and System), then the role check per chunk ({@link RagAccess})</li>
  *   <li>KnowledgeIngestors for populating the store</li>
  * </ul>
  *

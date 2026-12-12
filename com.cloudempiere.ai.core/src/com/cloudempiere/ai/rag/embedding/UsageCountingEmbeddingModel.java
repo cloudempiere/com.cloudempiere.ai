@@ -34,9 +34,9 @@ import dev.langchain4j.model.output.Response;
 import dev.langchain4j.model.output.TokenUsage;
 
 /**
- * The one RAG embedding model (of the System default AI provider, ADR-066) that counts the tokens it embeds, so RAG search and ingestion write one
- * AI usage row each (ADR-065, CLD-3136). Providers that report no token usage are estimated at 4 characters per token,
- * as streaming chat does.
+ * The RAG embedding model (of the System default AI provider, ADR-066) that counts the tokens it embeds, so a search,
+ * an ingestion run and a save write one AI usage row each (ADR-065, CLD-3136). Providers that report no token usage
+ * are estimated at 4 characters per token, as streaming chat does.
  */
 public class UsageCountingEmbeddingModel implements EmbeddingModel {
 
@@ -136,7 +136,7 @@ public class UsageCountingEmbeddingModel implements EmbeddingModel {
     /**
      * Writes one usage row for what this counter embedded; nothing when it embedded nothing. Never throws.
      *
-     * @param agentName {@code rag-search} or {@code rag-ingest:<source type>}
+     * @param agentName {@code rag-search}, {@code rag-ingest:<source type>} or {@code rag-embed:<source type>}
      */
     public void record(Properties ctx, String agentName) {
         if (calls.get() == 0) {

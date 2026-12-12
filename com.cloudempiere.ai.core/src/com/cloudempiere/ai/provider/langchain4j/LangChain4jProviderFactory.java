@@ -386,8 +386,12 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
      *   <li>AI Hub → Routes through Quarkus service (OpenAI-compatible)</li>
      *   <li>Anthropic → Falls back to AWS Bedrock Titan (no native embeddings)</li>
      *   <li>AWS Bedrock → Amazon Titan Embed Text v2</li>
-     *   <li>Ollama → nomic-embed-text (local)</li>
+     *   <li>Ollama → nomic-embed-text (local, 768 dimensions: not usable for RAG)</li>
      * </ul>
+     *
+     * <p>AI Hub and Bedrock are asked for {@link AIGEmbeddingStore#DEFAULT_DIMENSION} dimensions, the size of
+     * {@code AIG_Embedding.Embedding}. RAG uses the System provider's model ({@code UsageCountingEmbeddingModel.forRag}).
+     * Not cached; {@link #getOrCreateEmbeddingModel(MAIProvider)} is.
      *
      * @param config MAIProvider database configuration
      * @return EmbeddingModel instance

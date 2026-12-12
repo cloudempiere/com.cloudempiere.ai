@@ -41,8 +41,7 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
  *
  * <p>Sources:
  * <ul>
- *   <li>AD_Window (name, description, help)</li>
- *   <li>AD_Tab (name, description, help)</li>
+ *   <li>AD_Window (name, description, help, with its first tab)</li>
  *   <li>AD_Process (name, description, help)</li>
  *   <li>AD_Table (name, description)</li>
  * </ul>
@@ -53,6 +52,9 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
  *   <li>"How do I run the invoice generation process?"</li>
  *   <li>"What table stores customer information?"</li>
  * </ul>
+ *
+ * <p>Run as System it embeds the shared dictionary, which every tenant finds; run in a tenant it embeds that
+ * tenant's own windows, processes and tables. A clean run deletes the rows of objects that are gone (CLD-3136).
  *
  * <p>Reference: idempiere-cli ADMetadataIngestor
  *

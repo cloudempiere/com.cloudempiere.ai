@@ -26,8 +26,8 @@ import org.compiere.util.Env;
  * <p>Features:
  * <ul>
  *   <li>Synchronous embedding on entity change</li>
- *   <li>Content hash-based deduplication</li>
- *   <li>Multi-tenant aware</li>
+ *   <li>Same text and organization as the stored row: not embedded again</li>
+ *   <li>Tenant and organization of the record (CLD-3136)</li>
  * </ul>
  *
  * @author Cloudempiere AI Team
@@ -39,8 +39,8 @@ public interface IEmbeddingTriggerService {
     /**
      * Add or update an embedding for an entity.
      *
-     * <p>If an embedding already exists for this source, it will be replaced.
-     * If the content hash matches the existing embedding, the operation is skipped.
+     * <p>The record's row is replaced. When the stored row has the same text and organization, nothing is embedded
+     * (skipped). When embedding fails, the stored row stays.
      *
      * @param ctx iDempiere context (user for the audit columns and usage)
      * @param clientId AD_Client_ID of the record: the tenant whose searches may find it
@@ -70,9 +70,9 @@ public interface IEmbeddingTriggerService {
      * Delete embedding(s) for an entity.
      *
      * @param ctx iDempiere context
+     * @param clientId AD_Client_ID of the record
      * @param sourceType Type identifier
      * @param sourceId Entity ID
-     * @param clientId AD_Client_ID of the record
      * @return Number of embeddings deleted
      */
     int deleteEmbedding(Properties ctx, int clientId, String sourceType, String sourceId);

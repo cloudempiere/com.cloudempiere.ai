@@ -44,9 +44,10 @@ import dev.langchain4j.rag.content.retriever.ContentRetriever;
 public interface IRagService {
 
     /**
-     * Search the knowledge base using semantic similarity.
+     * Search the knowledge base using semantic similarity. Returns only chunks of the context's tenant or System
+     * whose source the context's role may read ({@link RagAccess}).
      *
-     * @param ctx iDempiere context (for AD_Client_ID)
+     * @param ctx iDempiere context (tenant, role)
      * @param query Natural language search query
      * @param sourceFilter Filter by source type (null for all)
      * @param maxResults Maximum results to return
@@ -101,7 +102,8 @@ public interface IRagService {
      *
      * @param ctx iDempiere context
      * @param forceRefresh If true, re-ingest even if already up-to-date
-     * @return result per source type that ran (source types skipped as up to date are left out)
+     * @return result per source type that ran (source types skipped as up to date are left out); a source that
+     *         throws is a failed result
      */
     Map<String, IngestResult> ingestAll(Properties ctx, boolean forceRefresh);
 
@@ -133,7 +135,7 @@ public interface IRagService {
     Map<String, Object> getStats(Properties ctx);
 
     /**
-     * Check if RAG service is available (embeddings configured).
+     * Check if RAG is available: the pgvector store is ready ({@link #getUnavailableReason()} says why not).
      *
      * @return true if semantic search is available
      */
