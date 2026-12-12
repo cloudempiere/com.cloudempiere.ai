@@ -77,8 +77,18 @@ public class McpServlet extends HttpServlet {
         } else {
             log.warning("AI MCP server: no bundle context, every request will be rejected");
         }
-        handler = new McpRequestHandler(new McpProtocol(bundleVersion(), INSTRUCTIONS), new ServerEnvironment());
+        handler = new McpRequestHandler(new McpProtocol(bundleVersion(), INSTRUCTIONS), createEnvironment());
         log.warning("AI MCP server endpoint " + (SERVER_ENABLED ? "ready" : "disabled") + " at /ai-mcp");
+    }
+
+    /**
+     * The running server behind the endpoint: the token service, the caller's tools and System Configurator values.
+     * A test overrides it to drive the servlet without OSGi.
+     *
+     * @return the environment the request handler asks
+     */
+    protected McpRequestHandler.Environment createEnvironment() {
+        return new ServerEnvironment();
     }
 
     @Override
