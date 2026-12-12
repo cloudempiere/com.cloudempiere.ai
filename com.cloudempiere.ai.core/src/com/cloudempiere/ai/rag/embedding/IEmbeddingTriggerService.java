@@ -15,6 +15,8 @@ package com.cloudempiere.ai.rag.embedding;
 
 import java.util.Properties;
 
+import org.compiere.util.Env;
+
 /**
  * Interface for trigger-based embedding operations.
  *
@@ -24,8 +26,8 @@ import java.util.Properties;
  * <p>Features:
  * <ul>
  *   <li>Synchronous embedding on entity change</li>
- *   <li>Content hash-based deduplication</li>
- *   <li>Multi-tenant aware</li>
+ *   <li>Same text and organization as the stored row: not embedded again</li>
+ *   <li>Tenant and organization of the record (CLD-3136)</li>
  * </ul>
  *
  * @author Cloudempiere AI Team
@@ -37,10 +39,12 @@ public interface IEmbeddingTriggerService {
     /**
      * Add or update an embedding for an entity.
      *
-     * <p>If an embedding already exists for this source, it will be replaced.
-     * If the content hash matches the existing embedding, the operation is skipped.
+     * <p>The record's row is replaced. When the stored row has the same text and organization, nothing is embedded
+     * (skipped). When embedding fails, the stored row stays.
      *
-     * @param ctx iDempiere context (for AD_Client_ID, AD_Org_ID)
+     * @param ctx iDempiere context (user for the audit columns and usage)
+     * @param clientId AD_Client_ID of the record: the tenant whose searches may find it
+     * @param orgId AD_Org_ID of the record: searches hide it from roles without access to this organization
      * @param sourceType Type identifier (e.g., "knowledge_entry", "ad_metadata")
      * @param sourceId Entity ID (e.g., K_Entry_ID as string)
      * @param sourceTable Table name (e.g., "K_Entry")
@@ -49,18 +53,34 @@ public interface IEmbeddingTriggerService {
      * @param language Optional AD_Language
      * @return Result with status and embedding ID
      */
-    EmbeddingResult addOrUpdateEmbedding(Properties ctx, String sourceType, String sourceId,
+    EmbeddingResult addOrUpdateEmbedding(Properties ctx, int clientId, int orgId, String sourceType, String sourceId,
             String sourceTable, String textContent, String title, String language);
+
+    /**
+     * As {@link #addOrUpdateEmbedding(Properties, int, int, String, String, String, String, String, String)} with the
+     * login tenant and organization. Use the record's own values when the record is at hand (CLD-3136).
+     */
+    default EmbeddingResult addOrUpdateEmbedding(Properties ctx, String sourceType, String sourceId,
+            String sourceTable, String textContent, String title, String language) {
+        return addOrUpdateEmbedding(ctx, Env.getAD_Client_ID(ctx), Env.getAD_Org_ID(ctx), sourceType, sourceId,
+            sourceTable, textContent, title, language);
+    }
 
     /**
      * Delete embedding(s) for an entity.
      *
      * @param ctx iDempiere context
+     * @param clientId AD_Client_ID of the record
      * @param sourceType Type identifier
      * @param sourceId Entity ID
      * @return Number of embeddings deleted
      */
-    int deleteEmbedding(Properties ctx, String sourceType, String sourceId);
+    int deleteEmbedding(Properties ctx, int clientId, String sourceType, String sourceId);
+
+    /** As {@link #deleteEmbedding(Properties, int, String, String)} with the login tenant. */
+    default int deleteEmbedding(Properties ctx, String sourceType, String sourceId) {
+        return deleteEmbedding(ctx, Env.getAD_Client_ID(ctx), sourceType, sourceId);
+    }
 
     /**
      * Check if an embedding exists for an entity.

@@ -26,9 +26,9 @@ import org.compiere.util.Env;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
-import com.cloudempiere.ai.model.MAIProvider;
-import com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory;
+import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
 import com.cloudempiere.ai.rag.embedding.IEmbeddingStoreProvider;
+import com.cloudempiere.ai.rag.embedding.UsageCountingEmbeddingModel;
 
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
@@ -41,8 +41,7 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
  *
  * <p>Sources:
  * <ul>
- *   <li>AD_Window (name, description, help)</li>
- *   <li>AD_Tab (name, description, help)</li>
+ *   <li>AD_Window (name, description, help, with its first tab)</li>
  *   <li>AD_Process (name, description, help)</li>
  *   <li>AD_Table (name, description)</li>
  * </ul>
@@ -53,6 +52,9 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
  *   <li>"How do I run the invoice generation process?"</li>
  *   <li>"What table stores customer information?"</li>
  * </ul>
+ *
+ * <p>Run as System it embeds the shared dictionary, which every tenant finds; run in a tenant it embeds that
+ * tenant's own windows, processes and tables. A clean run deletes the rows of objects that are gone (CLD-3136).
  *
  * <p>Reference: idempiere-cli ADMetadataIngestor
  *
@@ -72,7 +74,6 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
     private static final CLogger log = CLogger.getCLogger(ADMetadataIngestor.class);
 
     private static final String SOURCE_TYPE = "ad_metadata";
-    private static final int DEFAULT_PROVIDER_ID = 1000001;
 
     @Reference
     private IEmbeddingStoreProvider storeProvider;
@@ -97,12 +98,13 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
         IngestResult result = new IngestResult();
         long startTime = System.currentTimeMillis();
 
+        UsageCountingEmbeddingModel embeddingModel = null;
         try {
             if (!storeProvider.isAvailable()) {
-                return IngestResult.failed("Embedding store not available");
+                return IngestResult.failed("Embedding store not available: " + storeProvider.getUnavailableReason());
             }
 
-            EmbeddingModel embeddingModel = getEmbeddingModel(ctx);
+            embeddingModel = UsageCountingEmbeddingModel.forRag(ctx);
             if (embeddingModel == null) {
                 return IngestResult.failed("Embedding model not available");
             }
@@ -110,20 +112,25 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             EmbeddingStore<TextSegment> store = storeProvider.getStore();
             int clientId = Env.getAD_Client_ID(ctx);
 
-            // Clear existing if force refresh
-            if (forceRefresh) {
-                int deleted = storeProvider.clearBySourceType(SOURCE_TYPE, clientId);
-                result.setDocumentsDeleted(deleted);
-                log.info("Cleared " + deleted + " existing AD metadata embeddings");
-            }
-
-            // Ingest each type
+            // Every run embeds the AD objects of the running tenant again: System (0) for the shared dictionary,
+            // which every tenant searches, a tenant for its own objects; no copy per tenant. Rows are replaced in
+            // place (one row per object), so searches during the run keep finding them.
+            Timestamp runStart = DB.getSQLValueTSEx(null, "SELECT clock_timestamp()");
             ingestWindows(ctx, store, embeddingModel, result);
             ingestProcesses(ctx, store, embeddingModel, result);
             ingestTables(ctx, store, embeddingModel, result);
 
-            // Update ingestion metadata
-            updateIngestionMetadata(ctx, result);
+            // Objects removed since the last run: rows this run did not write. Only after a clean run, so a failed
+            // run (provider down, rate limit) keeps the previous index.
+            if (result.getErrors().isEmpty()) {
+                int deleted = DB.executeUpdateEx("DELETE FROM " + storeProvider.getTableName()
+                    + " WHERE SourceType = ? AND AD_Client_ID = ? AND Updated < ?",
+                    new Object[] { SOURCE_TYPE, clientId, runStart }, null);
+                result.setDocumentsDeleted(deleted);
+                log.info("Removed " + deleted + " AD metadata embeddings of objects that no longer exist, client "
+                    + clientId);
+            }
+
 
             result.setSuccess(true);
 
@@ -132,6 +139,9 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             result.setErrorMessage(e.getMessage());
         }
 
+        if (embeddingModel != null) {
+            embeddingModel.record(ctx, "rag-ingest:" + SOURCE_TYPE);
+        }
         result.setDurationMs(System.currentTimeMillis() - startTime);
         return result;
     }
@@ -153,7 +163,7 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                     "LEFT JOIN AD_Tab t ON w.AD_Window_ID = t.AD_Window_ID AND t.SeqNo = 10 AND t.IsActive = 'Y' " +
                     "LEFT JOIN AD_Table tbl ON t.AD_Table_ID = tbl.AD_Table_ID " +
                     "WHERE w.IsActive = 'Y' " +
-                    "AND (w.AD_Client_ID = 0 OR w.AD_Client_ID = ?) " +
+                    "AND w.AD_Client_ID = ? " +
                     "ORDER BY w.Name";
 
         int clientId = Env.getAD_Client_ID(ctx);
@@ -186,7 +196,7 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
 
                     TextSegment segment = TextSegment.from(text, metadata);
                     Embedding embedding = embeddingModel.embed(segment).content();
-                    store.add(embedding, segment);
+                    AIGEmbeddingStore.addBySource(store, embedding, segment);
 
                     result.incrementAdded();
 
@@ -252,7 +262,7 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                     "FROM AD_Process p " +
                     "LEFT JOIN AD_Process_Trl pt ON p.AD_Process_ID = pt.AD_Process_ID AND pt.AD_Language = ? " +
                     "WHERE p.IsActive = 'Y' AND p.IsReport = 'N' " +
-                    "AND (p.AD_Client_ID = 0 OR p.AD_Client_ID = ?) " +
+                    "AND p.AD_Client_ID = ? " +
                     "ORDER BY p.Name";
 
         int clientId = Env.getAD_Client_ID(ctx);
@@ -286,7 +296,7 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
 
                     TextSegment segment = TextSegment.from(text, metadata);
                     Embedding embedding = embeddingModel.embed(segment).content();
-                    store.add(embedding, segment);
+                    AIGEmbeddingStore.addBySource(store, embedding, segment);
 
                     result.incrementAdded();
 
@@ -340,7 +350,7 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                     "(SELECT COUNT(*) FROM AD_Column c WHERE c.AD_Table_ID = t.AD_Table_ID AND c.IsActive = 'Y') as ColumnCount " +
                     "FROM AD_Table t " +
                     "WHERE t.IsActive = 'Y' AND t.IsView = 'N' " +
-                    "AND (t.AD_Client_ID = 0 OR t.AD_Client_ID = ?) " +
+                    "AND t.AD_Client_ID = ? " +
                     "ORDER BY t.TableName";
 
         int clientId = Env.getAD_Client_ID(ctx);
@@ -372,7 +382,7 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
 
                     TextSegment segment = TextSegment.from(text, metadata);
                     Embedding embedding = embeddingModel.embed(segment).content();
-                    store.add(embedding, segment);
+                    AIGEmbeddingStore.addBySource(store, embedding, segment);
 
                     result.incrementAdded();
 
@@ -417,40 +427,6 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
         return sb.toString();
     }
 
-    /**
-     * Update ingestion metadata table.
-     */
-    private void updateIngestionMetadata(Properties ctx, IngestResult result) {
-        int clientId = Env.getAD_Client_ID(ctx);
-
-        String upsertSql = "INSERT INTO aig_ingestion_metadata " +
-                    "(ad_client_id, source_type, last_ingestion, last_successful_ingestion, " +
-                    "record_count, status, duration_ms, created, updated) " +
-                    "VALUES (?, ?, NOW(), ?, ?, ?, ?, NOW(), NOW()) " +
-                    "ON CONFLICT (ad_client_id, source_type) " +
-                    "DO UPDATE SET " +
-                    "last_ingestion = NOW(), " +
-                    "last_successful_ingestion = CASE WHEN EXCLUDED.status = 'completed' THEN NOW() ELSE aig_ingestion_metadata.last_successful_ingestion END, " +
-                    "record_count = EXCLUDED.record_count, " +
-                    "status = EXCLUDED.status, " +
-                    "duration_ms = EXCLUDED.duration_ms, " +
-                    "error_message = EXCLUDED.error_message, " +
-                    "updated = NOW()";
-
-        try {
-            DB.executeUpdate(upsertSql, new Object[] {
-                clientId,
-                SOURCE_TYPE,
-                result.isSuccess() ? new Timestamp(System.currentTimeMillis()) : null,
-                result.getTotalProcessed(),
-                result.isSuccess() ? "completed" : "failed",
-                result.getDurationMs()
-            }, false, null);
-        } catch (Exception e) {
-            log.log(Level.WARNING, "Failed to update ingestion metadata", e);
-        }
-    }
-
     @Override
     public boolean needsRefresh(Properties ctx) {
         Timestamp lastIngestion = getLastIngestion(ctx);
@@ -487,28 +463,9 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
 
     @Override
     public Timestamp getLastIngestion(Properties ctx) {
-        int clientId = Env.getAD_Client_ID(ctx);
-
-        String sql = "SELECT last_successful_ingestion FROM aig_ingestion_metadata " +
-                    "WHERE ad_client_id = ? AND source_type = ?";
-
-        PreparedStatement pstmt = null;
-        ResultSet rs = null;
-        try {
-            pstmt = DB.prepareStatement(sql, null);
-            pstmt.setInt(1, clientId);
-            pstmt.setString(2, SOURCE_TYPE);
-            rs = pstmt.executeQuery();
-            if (rs.next()) {
-                return rs.getTimestamp("last_successful_ingestion");
-            }
-        } catch (SQLException e) {
-            log.log(Level.FINE, "Failed to get last ingestion", e);
-        } finally {
-            DB.close(rs, pstmt);
-        }
-
-        return null;
+        // the newest row of this source type and tenant: AIG_Embedding is the record of what was ingested (CLD-3136)
+        return DB.getSQLValueTSEx(null, "SELECT MAX(Updated) FROM AIG_Embedding WHERE SourceType = ? AND AD_Client_ID = ?",
+            SOURCE_TYPE, Env.getAD_Client_ID(ctx));
     }
 
     @Override
@@ -516,9 +473,9 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
         int clientId = Env.getAD_Client_ID(ctx);
 
         String sql = "SELECT " +
-                    "(SELECT COUNT(*) FROM AD_Window WHERE IsActive = 'Y' AND (AD_Client_ID = 0 OR AD_Client_ID = ?)) + " +
-                    "(SELECT COUNT(*) FROM AD_Process WHERE IsActive = 'Y' AND IsReport = 'N' AND (AD_Client_ID = 0 OR AD_Client_ID = ?)) + " +
-                    "(SELECT COUNT(*) FROM AD_Table WHERE IsActive = 'Y' AND IsView = 'N' AND (AD_Client_ID = 0 OR AD_Client_ID = ?)) " +
+                    "(SELECT COUNT(*) FROM AD_Window WHERE IsActive = 'Y' AND AD_Client_ID = ?) + " +
+                    "(SELECT COUNT(*) FROM AD_Process WHERE IsActive = 'Y' AND IsReport = 'N' AND AD_Client_ID = ?) + " +
+                    "(SELECT COUNT(*) FROM AD_Table WHERE IsActive = 'Y' AND IsView = 'N' AND AD_Client_ID = ?) " +
                     "as total";
 
         PreparedStatement pstmt = null;
@@ -539,20 +496,5 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
         }
 
         return 0;
-    }
-
-    /**
-     * Get embedding model from provider.
-     */
-    private EmbeddingModel getEmbeddingModel(Properties ctx) {
-        try {
-            MAIProvider provider = MAIProvider.get(ctx, DEFAULT_PROVIDER_ID, null);
-            if (provider != null) {
-                return LangChain4jProviderFactory.createEmbeddingModel(provider);
-            }
-        } catch (Exception e) {
-            log.log(Level.WARNING, "Failed to create embedding model", e);
-        }
-        return null;
     }
 }

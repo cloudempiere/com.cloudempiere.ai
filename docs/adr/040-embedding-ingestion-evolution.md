@@ -1,7 +1,7 @@
 # ADR-040: Embedding Ingestion Evolution Strategy
 
 ## Status
-Accepted
+Accepted. Amended by [ADR-066](066-rag-store-on-aig-embedding.md) (2026-12-12): bulk filling by the process RAG Ingestion (maintenance), one row per source record, last ingestion taken from `AIG_Embedding`.
 
 ## Date
 2025-12-10

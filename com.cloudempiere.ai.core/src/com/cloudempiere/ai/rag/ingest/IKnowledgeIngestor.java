@@ -36,7 +36,7 @@ public interface IKnowledgeIngestor {
      * <p>Used for:
      * <ul>
      *   <li>Metadata filtering (source_type column)</li>
-     *   <li>Ingestion tracking (aig_ingestion_metadata)</li>
+     *   <li>Ingestion tracking (the newest AIG_Embedding row of the source type and tenant)</li>
      *   <li>Selective re-ingestion</li>
      * </ul>
      *
@@ -59,12 +59,12 @@ public interface IKnowledgeIngestor {
      *   <li>Query source data</li>
      *   <li>Transform to text segments</li>
      *   <li>Generate embeddings</li>
-     *   <li>Store with metadata</li>
-     *   <li>Update ingestion tracking</li>
+     *   <li>Store with metadata, one row per record ({@code AIGEmbeddingStore.addBySource})</li>
+     *   <li>Record the embedding tokens</li>
      * </ol>
      *
      * @param ctx iDempiere context (for AD_Client_ID, AD_Org_ID)
-     * @param forceRefresh If true, clear existing and re-ingest all
+     * @param forceRefresh If true, embed every record again, then delete the rows of records that are gone
      * @return Result with counts and timing
      */
     IngestResult ingest(Properties ctx, boolean forceRefresh);
@@ -72,10 +72,10 @@ public interface IKnowledgeIngestor {
     /**
      * Check if ingestion is needed.
      *
-     * <p>Compares last ingestion timestamp with source data timestamps.
+     * <p>Compares the source records with their embedding rows.
      *
      * @param ctx iDempiere context
-     * @return true if source has changed since last ingestion
+     * @return true if a record has changed since its row was written, or has no row
      */
     boolean needsRefresh(Properties ctx);
 

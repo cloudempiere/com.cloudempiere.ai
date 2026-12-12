@@ -98,6 +98,20 @@ public class MAIProvider extends X_AIG_Provider implements IAIProviderConfig {
 	}
 
 	/**
+	 * The System default provider: its embedding model embeds every RAG text and question of every tenant, because
+	 * vectors of different models cannot be compared (ADR-066, CLD-3136).
+	 *
+	 * @param ctx     Context
+	 * @param trxName Transaction name
+	 * @return the active System provider, IsDefault first, or null
+	 */
+	public static MAIProvider getSystemDefault(Properties ctx, String trxName) {
+		return new Query(ctx, Table_Name, "AD_Client_ID=0 AND IsActive='Y'", trxName)
+			.setOrderBy("IsDefault DESC, AIG_Provider_ID")
+			.first();
+	}
+
+	/**
 	 * Resolve the best active provider for the current user, respecting the role's
 	 * AIAccessLevel setting.
 	 *

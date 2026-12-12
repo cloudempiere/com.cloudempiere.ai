@@ -175,7 +175,8 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 | **ContentRetriever (RAG)** | - | 🔴 v0.10.0 | LangChain4j | Semantic search & context injection |
 | **Structured Outputs** | - | 🔴 v0.10.0 | LangChain4j | Java records as response schemas |
 | **Input/Output Guards** | 0.12.0 | ✅ Done | LangChain4j | InputGuard, OutputGuard, ExecutionGuard |
-| **Usage recording (Observability)** | vNext | ✅ Done | LangChain4j | UsageCountingChatModel, UsageRecorder, ModelPrices, CostGuard (CLD-3135, ADR-065) |
+| **Usage recording (Observability)** | vNext | ✅ Done | LangChain4j | UsageCountingChatModel, UsageRecorder, ModelPrices, CostGuard (CLD-3135, ADR-065); embedding tokens (CLD-3136) |
+| **RAG store (pgvector)** | vNext | ✅ Done | pgvector, LangChain4j EmbeddingStore | AIGEmbeddingStore on AIG_Embedding, vector(1024), tenant and role filter, process RAG Ingestion (maintenance) (CLD-3136, ADR-066) |
 | **Agentic Patterns** | - | 🔴 v0.11.0 | LangChain4j | Sequential, parallel, conditional workflows |
 | **Agents as Tools** | - | 🟡 v0.11.0 | LangChain4j | Agent-to-Agent delegation |
 
@@ -279,7 +280,7 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 
 | Feature | Priority | Technology | Description |
 |---------|----------|------------|-------------|
-| **RAG in Chat Flow** | 🔴 Critical | RagTools (RAGContextManager removed, CLD-3139) | Semantic context retrieval |
+| **RAG in Chat Flow** | ✅ Done (CLD-3136) | RagTools on chat and MCP, AIGEmbeddingStore (ADR-066) | Semantic context retrieval, role-filtered |
 | **Streaming Responses** | 🔴 Critical | StreamingChatModel | Token-by-token rendering |
 | **Legacy Code Removal** | 🟡 Medium | Refactoring | Remove AIConversationService (~1,500 lines) |
 
@@ -292,7 +293,7 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 | **ADR-017: Chart Executive Overview** | 🟡 Medium | LangChain4j AiServices | Chart data analysis |
 | **ADR-018: Sales Opportunity Summary** | 🟡 Medium | Structured Outputs | Typed response objects |
 | **ADR-011: Domain Agents** | 🟡 Medium | Agentic Patterns | Inventory, Sales, Purchasing |
-| **ADR-026: pgvector** | 🟡 Medium | PostgreSQL Extension | Production embedding persistence |
+| **ADR-026: pgvector** | ✅ Done (CLD-3136) | PostgreSQL Extension | Production embedding persistence (ADR-066) |
 | **MCP REST API** | 🟡 Medium | JAX-RS | HTTP API for external clients |
 
 ### v1.0.0 - Production Release (Q2 2026)

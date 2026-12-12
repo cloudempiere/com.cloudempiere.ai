@@ -17,6 +17,7 @@ import static dev.langchain4j.store.embedding.filter.MetadataFilterBuilder.metad
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -32,18 +33,17 @@ import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
 
-import com.cloudempiere.ai.model.MAIProvider;
-import com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory;
 import com.cloudempiere.ai.rag.dto.SearchResult;
 import com.cloudempiere.ai.rag.embedding.IEmbeddingStoreProvider;
+import com.cloudempiere.ai.rag.embedding.UsageCountingEmbeddingModel;
 import com.cloudempiere.ai.rag.ingest.IKnowledgeIngestor;
 import com.cloudempiere.ai.rag.ingest.IngestResult;
 
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
-import dev.langchain4j.model.embedding.EmbeddingModel;
+import dev.langchain4j.data.document.Metadata;
+import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
-import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
@@ -56,8 +56,8 @@ import dev.langchain4j.store.embedding.filter.Filter;
  * <p>Combines:
  * <ul>
  *   <li>EmbeddingStoreProvider for persistent vector storage</li>
- *   <li>EmbeddingModel for semantic search</li>
- *   <li>Metadata filtering for source types and multi-tenancy</li>
+ *   <li>The System provider's embedding model, the same for every tenant (ADR-066)</li>
+ *   <li>Tenant filter in SQL (own tenant and System), then the role check per chunk ({@link RagAccess})</li>
  *   <li>KnowledgeIngestors for populating the store</li>
  * </ul>
  *
@@ -78,8 +78,8 @@ public class RagService implements IRagService {
 
     private static final CLogger log = CLogger.getCLogger(RagService.class);
 
-    /** Default provider ID (until provider selection UI) */
-    private static final int DEFAULT_PROVIDER_ID = 1000001;
+    /** Search fetches this many times the results asked for, so dropping chunks the role cannot read leaves enough */
+    private static final int ROLE_FILTER_HEADROOM = 3;
 
     /** Default minimum similarity score */
     private static final double DEFAULT_MIN_SCORE = 0.7;
@@ -94,12 +94,6 @@ public class RagService implements IRagService {
     /** Registered knowledge ingestors */
     private final List<IKnowledgeIngestor> ingestors = new CopyOnWriteArrayList<>();
 
-    /** Cached embedding model */
-    private EmbeddingModel embeddingModel;
-
-    /** Lock for model initialization */
-    private final Object modelLock = new Object();
-
     @Activate
     public void activate() {
         log.info("RagService activated");
@@ -108,7 +102,6 @@ public class RagService implements IRagService {
     @Deactivate
     public void deactivate() {
         log.info("RagService deactivated");
-        embeddingModel = null;
     }
 
     /**
@@ -141,7 +134,7 @@ public class RagService implements IRagService {
         }
 
         try {
-            EmbeddingModel model = getEmbeddingModel(ctx);
+            UsageCountingEmbeddingModel model = getEmbeddingModel(ctx);
             if (model == null) {
                 log.warning("No embedding model available");
                 return results;
@@ -151,14 +144,16 @@ public class RagService implements IRagService {
 
             // Generate query embedding
             Embedding queryEmbedding = model.embed(query).content();
+            model.record(ctx, "rag-search");
 
             // Build filter
             Filter filter = buildFilter(ctx, sourceFilter);
 
             // Execute search
+            // fetch more than asked: chunks the role cannot read are dropped below (CLD-3136)
             EmbeddingSearchRequest request = EmbeddingSearchRequest.builder()
                 .queryEmbedding(queryEmbedding)
-                .maxResults(maxResults)
+                .maxResults(maxResults * ROLE_FILTER_HEADROOM)
                 .minScore(DEFAULT_MIN_SCORE)
                 .filter(filter)
                 .build();
@@ -166,8 +161,16 @@ public class RagService implements IRagService {
             EmbeddingSearchResult<TextSegment> searchResult = store.search(request);
 
             // Convert to SearchResult
+            int hidden = 0;
             for (EmbeddingMatch<TextSegment> match : searchResult.matches()) {
                 TextSegment segment = match.embedded();
+                if (!RagAccess.canRead(ctx, segment.metadata().toMap())) {
+                    hidden++;
+                    continue;
+                }
+                if (results.size() >= maxResults) {
+                    break;
+                }
                 results.add(SearchResult.builder()
                     .id(match.embeddingId())
                     .title(extractTitle(segment))
@@ -180,7 +183,7 @@ public class RagService implements IRagService {
             }
 
             log.fine("RAG search: query='" + truncate(query, 50) + "', filter=" + sourceFilter +
-                    ", results=" + results.size());
+                    ", results=" + results.size() + ", hidden by role=" + hidden);
 
         } catch (Exception e) {
             log.log(Level.SEVERE, "RAG search failed: " + e.getMessage(), e);
@@ -195,8 +198,8 @@ public class RagService implements IRagService {
     private Filter buildFilter(Properties ctx, String sourceFilter) {
         int clientId = Env.getAD_Client_ID(ctx);
 
-        // Client filter for multi-tenancy
-        Filter clientFilter = metadataKey("ad_client_id").isEqualTo(String.valueOf(clientId));
+        // Tenant: the user's own chunks and System's shared ones (AD metadata ingested by System)
+        Filter clientFilter = metadataKey("ad_client_id").isIn(String.valueOf(clientId), "0");
 
         // Source type filter (optional)
         if (sourceFilter != null && !sourceFilter.isEmpty()) {
@@ -279,58 +282,57 @@ public class RagService implements IRagService {
             return query -> List.of();
         }
 
-        EmbeddingModel model = getEmbeddingModel(ctx);
-        EmbeddingStore<TextSegment> store = storeProvider.getStore();
-
-        int clientId = Env.getAD_Client_ID(ctx);
-
-        return EmbeddingStoreContentRetriever.builder()
-            .embeddingStore(store)
-            .embeddingModel(model)
-            .maxResults(DEFAULT_MAX_RESULTS)
-            .minScore(DEFAULT_MIN_SCORE)
-            .filter(metadataKey("ad_client_id").isEqualTo(String.valueOf(clientId)))
-            .build();
+        // through search(), so the tenant filter and the role check apply (CLD-3136)
+        return query -> search(ctx, query.text(), null, DEFAULT_MAX_RESULTS).stream()
+            .map(r -> Content.from(TextSegment.from(r.getContent(), r.getMetadata() == null ? new Metadata() : Metadata.from(r.getMetadata()))))
+            .toList();
     }
 
     @Override
-    public void ingestAll(Properties ctx, boolean forceRefresh) {
+    public Map<String, IngestResult> ingestAll(Properties ctx, boolean forceRefresh) {
         log.info("Starting full knowledge ingestion, forceRefresh=" + forceRefresh);
         long startTime = System.currentTimeMillis();
         int totalIngested = 0;
+        Map<String, IngestResult> results = new LinkedHashMap<>();
 
         for (IKnowledgeIngestor ingestor : ingestors) {
             try {
                 if (forceRefresh || ingestor.needsRefresh(ctx)) {
                     IngestResult result = ingestor.ingest(ctx, forceRefresh);
+                    results.put(ingestor.getSourceType(), result);
                     totalIngested += result.getDocumentsAdded();
                     log.info("Ingested " + ingestor.getSourceType() + ": " + result);
                 } else {
                     log.fine("Skipping " + ingestor.getSourceType() + " (up to date)");
                 }
             } catch (Exception e) {
+                // reported, so the process fails the run instead of leaving the source out
                 log.log(Level.SEVERE, "Ingestion failed for " + ingestor.getSourceType(), e);
+                results.put(ingestor.getSourceType(), IngestResult.failed(String.valueOf(e.getMessage())));
             }
         }
 
         long duration = System.currentTimeMillis() - startTime;
-        log.info("Knowledge ingestion complete: " + totalIngested + " documents in " + duration + "ms");
+        log.warning("Knowledge ingestion complete: " + totalIngested + " documents in " + duration + "ms");
+        return results;
     }
 
     @Override
-    public void ingestSource(Properties ctx, String sourceType, boolean forceRefresh) {
+    public IngestResult ingestSource(Properties ctx, String sourceType, boolean forceRefresh) {
         IKnowledgeIngestor ingestor = findIngestor(sourceType);
         if (ingestor == null) {
             log.warning("No ingestor found for source type: " + sourceType);
-            return;
+            return null;
         }
 
-        try {
-            IngestResult result = ingestor.ingest(ctx, forceRefresh);
-            log.info("Ingested " + sourceType + ": " + result);
-        } catch (Exception e) {
-            log.log(Level.SEVERE, "Ingestion failed for " + sourceType, e);
-        }
+        IngestResult result = ingestor.ingest(ctx, forceRefresh);
+        log.warning("Ingested " + sourceType + ": " + result);
+        return result;
+    }
+
+    @Override
+    public String getUnavailableReason() {
+        return storeProvider == null ? "embedding store not bound" : storeProvider.getUnavailableReason();
     }
 
     /**
@@ -374,29 +376,9 @@ public class RagService implements IRagService {
         return types;
     }
 
-    /**
-     * Get or create embedding model.
-     */
-    private EmbeddingModel getEmbeddingModel(Properties ctx) {
-        if (embeddingModel != null) {
-            return embeddingModel;
-        }
-
-        synchronized (modelLock) {
-            if (embeddingModel == null) {
-                try {
-                    MAIProvider provider = MAIProvider.get(ctx, DEFAULT_PROVIDER_ID, null);
-                    if (provider != null) {
-                        embeddingModel = LangChain4jProviderFactory.createEmbeddingModel(provider);
-                        log.info("Created embedding model from provider: " + provider.getName());
-                    }
-                } catch (Exception e) {
-                    log.log(Level.WARNING, "Failed to create embedding model", e);
-                }
-            }
-        }
-
-        return embeddingModel;
+    /** The RAG embedding model (System provider, ADR-066) with a fresh usage counter; the factory caches the client */
+    private UsageCountingEmbeddingModel getEmbeddingModel(Properties ctx) {
+        return UsageCountingEmbeddingModel.forRag(ctx);
     }
 
     /**

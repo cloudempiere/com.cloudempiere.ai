@@ -24,7 +24,6 @@ import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
-import org.compiere.db.CConnection;
 import org.compiere.model.MIssue;
 import org.compiere.model.Query;
 import org.compiere.util.CLogger;
@@ -40,36 +39,32 @@ import com.cloudempiere.ai.model.MAIProvider;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
-import dev.langchain4j.store.embedding.pgvector.PgVectorEmbeddingStore;
 
 /**
- * OSGi service providing pgvector-backed embedding store.
- *
- * <p>This service provides persistent vector storage for RAG context retrieval,
- * replacing volatile InMemoryEmbeddingStore with PostgreSQL pgvector.
+ * OSGi service providing the RAG embedding store: {@link AIGEmbeddingStore} on {@code AIG_Embedding} (ADR-066).
  *
  * <p>Features:
  * <ul>
  *   <li>Lazy initialization - waits for database to be available</li>
- *   <li>Configurable initialization mode (strict vs graceful)</li>
- *   <li>Automatic fallback to in-memory if pgvector unavailable (graceful mode)</li>
- *   <li>Connection parameters from iDempiere's CConnection</li>
- *   <li>Multi-tenant aware (filtering by AD_Client_ID)</li>
+ *   <li>Checks pgvector, the table and the column type {@code vector(1024)}; while any is missing RAG is off
+ *       ({@link #isAvailable()} false, {@link #getUnavailableReason()} says why) and is checked again every minute</li>
+ *   <li>Uses iDempiere's database connections; tenant and organization are columns of the table</li>
  *   <li>HNSW index for fast similarity search</li>
  * </ul>
  *
  * <p>Configuration:
  * <ul>
- *   <li>Table: aig_embedding (created by migration 202512101600_CLD-1601.sql)</li>
- *   <li>Dimension: 768 (nomic-embed-text default)</li>
+ *   <li>Table: AIG_Embedding; column and index from migration 202612120100_CLD-3136.sql</li>
+ *   <li>Dimension: 1024 for every embedding model (ADR-066)</li>
  *   <li>Index: HNSW with cosine distance</li>
  *   <li>System property: {@code ai.embedding.mode} - "strict" or "graceful" (default)</li>
  * </ul>
  *
  * <p>Initialization Modes:
  * <ul>
- *   <li><b>graceful</b> (default): Falls back to in-memory store if prerequisites missing</li>
- *   <li><b>strict</b>: Throws exception if prerequisites missing (for production)</li>
+ *   <li><b>graceful</b> (default): RAG is off and the chat works without it; {@link #getStore()} returns an
+ *       in-memory store</li>
+ *   <li><b>strict</b>: Throws exception if prerequisites missing</li>
  * </ul>
  *
  * @author Cloudempiere AI Team
@@ -87,8 +82,8 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
 
     private static final CLogger log = CLogger.getCLogger(EmbeddingStoreProvider.class);
 
-    /** Default embedding dimension (nomic-embed-text) */
-    private static final int DEFAULT_DIMENSION = 768;
+    /** Embedding dimension of AIG_Embedding; every embedding model is asked for this size (CLD-3136) */
+    private static final int DEFAULT_DIMENSION = AIGEmbeddingStore.DEFAULT_DIMENSION;
 
     /** Table name for embeddings */
     private static final String TABLE_NAME = "aig_embedding";
@@ -149,11 +144,20 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
         }
     }
 
-    /** pgvector embedding store (null if unavailable) */
-    private volatile PgVectorEmbeddingStore pgVectorStore;
+    /** pgvector embedding store on AIG_Embedding (null if unavailable) */
+    private volatile AIGEmbeddingStore pgVectorStore;
+
+    /** Why the pgvector store is not available, or null when it is */
+    private volatile String unavailableReason;
 
     /** Fallback in-memory store */
     private volatile InMemoryEmbeddingStore<TextSegment> inMemoryStore;
+
+    /** How often a store that is off is checked again */
+    private static final long RECHECK_MILLIS = 60_000;
+
+    /** Time of the last initialization attempt */
+    private volatile long lastInitAttempt;
 
     /** Whether pgvector is available */
     private volatile boolean pgVectorAvailable = false;
@@ -224,14 +228,24 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
      * happens exactly once, on first access.
      */
     private void ensureInitialized() {
-        if (!initialized.get()) {
+        if (needsInit()) {
             synchronized (initLock) {
-                if (!initialized.get()) {
+                if (needsInit()) {
+                    lastInitAttempt = System.currentTimeMillis();
                     initializeStore();
                     initialized.set(true);
                 }
             }
         }
+    }
+
+    /**
+     * Not initialized yet, or RAG is off and the last check is older than {@link #RECHECK_MILLIS}: pgvector installed
+     * or the migration run after the server started turns RAG on without a restart (CLD-3136).
+     */
+    private boolean needsInit() {
+        return !initialized.get()
+            || (!pgVectorAvailable && System.currentTimeMillis() - lastInitAttempt > RECHECK_MILLIS);
     }
 
     /**
@@ -309,6 +323,7 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
         try {
             createPgVectorStore();
             pgVectorAvailable = true;
+            unavailableReason = null;
             log.info("EmbeddingStoreProvider initialized with pgvector, dimension=" + dimension);
         } catch (Throwable e) {
             // Catch Throwable (not just Exception) to handle NoClassDefFoundError
@@ -325,6 +340,12 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
      */
     private void handlePrerequisiteFailure(String message, PrerequisiteStatus status) {
         pgVectorAvailable = false;
+        // checked again every minute while off: log only when the reason changes
+        boolean changed = !message.equals(unavailableReason);
+        unavailableReason = message;
+        if (changed) {
+            log.warning("RAG store not available: " + message);
+        }
 
         // Create AD_Issue to notify admin (only once per session)
         createAdminIssue(message, status);
@@ -333,8 +354,8 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
             String errorMsg = "STRICT MODE: " + message + ". " + status.toString();
             log.log(Level.SEVERE, errorMsg);
             throw new IllegalStateException(errorMsg);
-        } else {
-            log.warning(message + " - using in-memory fallback. " + status.toString());
+        } else if (changed) {
+            log.warning(message + " - RAG is off, the chat works without it. " + status.toString());
         }
     }
 
@@ -493,41 +514,18 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
      * Create the pgvector embedding store.
      */
     private void createPgVectorStore() {
-        // Get connection parameters from iDempiere's CConnection
-        CConnection cc = Ini.isClient() ? CConnection.get() : CConnection.get();
-        if (cc == null) {
-            throw new IllegalStateException("No CConnection available");
-        }
-
-        String host = cc.getDbHost();
-        int port = cc.getDbPort();
-        String database = cc.getDbName();
-        String user = cc.getDbUid();
-        String password = cc.getDbPwd();
-
-        if (host == null || database == null || user == null) {
-            throw new IllegalStateException("Database connection parameters not available from CConnection");
-        }
-
-        // Check if table exists
         if (!checkTableExists()) {
-            log.warning("Table " + TABLE_NAME + " does not exist - run migration first");
-            throw new IllegalStateException("Table " + TABLE_NAME + " not found. Run migration 202512101600_P1_Vector_Embedding.sql");
+            throw new IllegalStateException("Table " + TABLE_NAME + " not found - run the AI plugin migrations");
         }
-
-        // Create pgvector store using connection parameters
-        pgVectorStore = PgVectorEmbeddingStore.builder()
-            .host(host)
-            .port(port)
-            .database(database)
-            .user(user)
-            .password(password)
-            .table(TABLE_NAME)
-            .dimension(dimension)
-            .createTable(false)  // Table created by migration
-            .build();
-
-        log.info("PgVectorEmbeddingStore created for table: " + TABLE_NAME + " on " + host + ":" + port);
+        String type = DB.getSQLValueStringEx(null, "SELECT format_type(atttypid, atttypmod) FROM pg_attribute"
+            + " WHERE attrelid = to_regclass(?) AND attname = 'embedding'", TABLE_NAME);
+        String expected = "vector(" + dimension + ")";
+        if (!expected.equals(type)) {
+            throw new IllegalStateException(TABLE_NAME + ".Embedding is " + type + ", expected " + expected
+                + " - install pgvector and run migration 202612120100_CLD-3136.sql");
+        }
+        pgVectorStore = new AIGEmbeddingStore(dimension, null);
+        log.info("AIGEmbeddingStore ready on " + TABLE_NAME + ", " + expected);
     }
 
     /**
@@ -571,6 +569,12 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
     }
 
     @Override
+    public String getUnavailableReason() {
+        ensureInitialized();
+        return pgVectorAvailable ? null : (unavailableReason != null ? unavailableReason : "not initialized");
+    }
+
+    @Override
     public boolean isFallbackMode() {
         ensureInitialized();
         return !pgVectorAvailable;
@@ -595,7 +599,7 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
         }
 
         String sql = "DELETE FROM " + TABLE_NAME +
-                    " WHERE source_type = ? AND ad_client_id = ?";
+                    " WHERE SourceType = ? AND AD_Client_ID = ?";
 
         try {
             int deleted = DB.executeUpdate(sql, new Object[] { sourceType, clientId }, false, null);
@@ -636,10 +640,10 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
         }
 
         // Get counts by source type
-        String sql = "SELECT source_type, COUNT(*) as cnt " +
+        String sql = "SELECT SourceType, COUNT(*) as cnt " +
                     "FROM " + TABLE_NAME + " " +
-                    "WHERE ad_client_id = ? " +
-                    "GROUP BY source_type";
+                    "WHERE AD_Client_ID = ? " +
+                    "GROUP BY SourceType";
 
         Map<String, Long> countsBySource = new HashMap<>();
         long totalCount = 0;
@@ -651,7 +655,7 @@ public class EmbeddingStoreProvider implements IEmbeddingStoreProvider {
             pstmt.setInt(1, clientId);
             rs = pstmt.executeQuery();
             while (rs.next()) {
-                String sourceType = rs.getString("source_type");
+                String sourceType = rs.getString("SourceType");
                 long count = rs.getLong("cnt");
                 countsBySource.put(sourceType, count);
                 totalCount += count;

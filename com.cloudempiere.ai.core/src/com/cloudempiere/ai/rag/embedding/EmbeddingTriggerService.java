@@ -28,13 +28,9 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 
-import com.cloudempiere.ai.model.MAIProvider;
-import com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory;
-
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
-import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 
 /**
@@ -47,8 +43,11 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
  * <p>Key features:
  * <ul>
  *   <li>Synchronous embedding on entity change (not async queue)</li>
- *   <li>Content hash-based deduplication (avoids re-embedding unchanged content)</li>
- *   <li>Multi-tenant aware (AD_Client_ID in metadata)</li>
+ *   <li>Same text and organization as the stored row: not embedded again</li>
+ *   <li>Tenant and organization of the record, not of the login (CLD-3136)</li>
+ *   <li>One row per record, replaced in place ({@link AIGEmbeddingStore#addBySource}); the old row is removed only
+ *       after the new one is stored</li>
+ *   <li>Writes on its own connection, outside the save transaction</li>
  *   <li>Source tracking (source_type, source_id, source_table)</li>
  * </ul>
  *
@@ -69,20 +68,11 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
 
     private static final CLogger log = CLogger.getCLogger(EmbeddingTriggerService.class);
 
-    /** Default provider ID for embedding model */
-    private static final int DEFAULT_PROVIDER_ID = 1000001;
-
     /** Source type for knowledge entries */
     public static final String SOURCE_TYPE_KNOWLEDGE_ENTRY = "knowledge_entry";
 
     @Reference
     private IEmbeddingStoreProvider storeProvider;
-
-    /** Cached embedding model */
-    private EmbeddingModel embeddingModel;
-
-    /** Lock for model initialization */
-    private final Object modelLock = new Object();
 
     @Activate
     public void activate() {
@@ -98,12 +88,11 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
     @Deactivate
     public void deactivate() {
         log.info("EmbeddingTriggerService deactivated");
-        embeddingModel = null;
     }
 
     @Override
-    public EmbeddingResult addOrUpdateEmbedding(Properties ctx, String sourceType, String sourceId,
-            String sourceTable, String textContent, String title, String language) {
+    public EmbeddingResult addOrUpdateEmbedding(Properties ctx, int clientId, int orgId, String sourceType,
+            String sourceId, String sourceTable, String textContent, String title, String language) {
 
         long startTime = System.currentTimeMillis();
 
@@ -116,28 +105,21 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
         }
 
         try {
-            int clientId = Env.getAD_Client_ID(ctx);
-            int orgId = Env.getAD_Org_ID(ctx);
             int userId = Env.getAD_User_ID(ctx);
 
             // Calculate content hash for deduplication
             String contentHash = calculateHash(textContent);
 
-            // Check if embedding with same hash already exists
-            String existingId = findBySourceAndHash(sourceType, sourceId, clientId, contentHash);
+            // Same text and same organization: nothing to do (a move to another organization must reach the row,
+            // the search filters on it)
+            String existingId = findBySourceAndHash(sourceType, sourceId, clientId, orgId, contentHash);
             if (existingId != null) {
                 log.fine("Embedding unchanged (hash match) for " + sourceType + "/" + sourceId);
                 return EmbeddingResult.skipped("Content unchanged");
             }
 
-            // Delete existing embedding for this source (if any)
-            int deleted = deleteBySource(sourceType, sourceId, clientId);
-            if (deleted > 0) {
-                log.fine("Deleted " + deleted + " existing embedding(s) for " + sourceType + "/" + sourceId);
-            }
-
             // Get embedding model
-            EmbeddingModel model = getEmbeddingModel(ctx);
+            UsageCountingEmbeddingModel model = getEmbeddingModel(ctx);
             if (model == null) {
                 return EmbeddingResult.failed("Embedding model not available");
             }
@@ -160,19 +142,24 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
             // Create segment and generate embedding
             TextSegment segment = TextSegment.from(textContent, metadata);
             Embedding embedding = model.embed(segment).content();
+            model.record(ctx, "rag-embed:" + sourceType);
 
             // Store embedding
             EmbeddingStore<TextSegment> store = storeProvider.getStore();
-            String embeddingId = store.add(embedding, segment);
+            String embeddingId = AIGEmbeddingStore.addBySource(store, embedding, segment);
 
-            // Update hash in database for future deduplication
-            updateContentHash(embeddingId, contentHash, clientId);
+            // Rows of this record under another id (written before CLD-3136 with random ids): only after the new row
+            // is stored, so a provider failure never leaves the record without a row
+            int deleted = deleteBySource(sourceType, sourceId, clientId, embeddingId);
+            if (deleted > 0) {
+                log.fine("Deleted " + deleted + " older embedding(s) for " + sourceType + "/" + sourceId);
+            }
 
             long duration = System.currentTimeMillis() - startTime;
             log.info("Added embedding for " + sourceType + "/" + sourceId +
                     " [" + duration + "ms, " + textContent.length() + " chars]");
 
-            return EmbeddingResult.success(embeddingId, deleted > 0 ? "updated" : "added", duration);
+            return EmbeddingResult.success(embeddingId, "stored", duration);
 
         } catch (Exception e) {
             log.log(Level.SEVERE, "Failed to add embedding for " + sourceType + "/" + sourceId, e);
@@ -181,14 +168,13 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
     }
 
     @Override
-    public int deleteEmbedding(Properties ctx, String sourceType, String sourceId) {
+    public int deleteEmbedding(Properties ctx, int clientId, String sourceType, String sourceId) {
         if (!isAvailable()) {
             log.warning("Cannot delete embedding - service not available");
             return 0;
         }
 
-        int clientId = Env.getAD_Client_ID(ctx);
-        int deleted = deleteBySource(sourceType, sourceId, clientId);
+        int deleted = deleteBySource(sourceType, sourceId, clientId, null);
 
         if (deleted > 0) {
             log.info("Deleted " + deleted + " embedding(s) for " + sourceType + "/" + sourceId);
@@ -205,7 +191,7 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
 
         int clientId = Env.getAD_Client_ID(ctx);
         String sql = "SELECT 1 FROM " + storeProvider.getTableName() +
-                    " WHERE source_type = ? AND source_id = ? AND ad_client_id = ? LIMIT 1";
+                    " WHERE SourceType = ? AND SourceID = ? AND AD_Client_ID = ? LIMIT 1";
 
         PreparedStatement pstmt = null;
         ResultSet rs = null;
@@ -249,14 +235,12 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
         }
     }
 
-    /**
-     * Find existing embedding by source and content hash.
-     */
-    private String findBySourceAndHash(String sourceType, String sourceId, int clientId, String contentHash) {
+    /** The row of the record with this text and organization, or null: then the save must embed. */
+    private String findBySourceAndHash(String sourceType, String sourceId, int clientId, int orgId, String contentHash) {
         if (contentHash == null) return null;
 
-        String sql = "SELECT aig_embedding_uu FROM " + storeProvider.getTableName() +
-                    " WHERE source_type = ? AND source_id = ? AND ad_client_id = ? AND text_segment_hash = ?";
+        String sql = "SELECT AIG_Embedding_UU FROM " + storeProvider.getTableName() +
+                    " WHERE SourceType = ? AND SourceID = ? AND AD_Client_ID = ? AND AD_Org_ID = ? AND TextSegmentHash = ?";
 
         PreparedStatement pstmt = null;
         ResultSet rs = null;
@@ -265,7 +249,8 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
             pstmt.setString(1, sourceType);
             pstmt.setString(2, sourceId);
             pstmt.setInt(3, clientId);
-            pstmt.setString(4, contentHash);
+            pstmt.setInt(4, orgId);
+            pstmt.setString(5, contentHash);
             rs = pstmt.executeQuery();
             if (rs.next()) {
                 return rs.getString(1);
@@ -278,60 +263,24 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
         return null;
     }
 
-    /**
-     * Delete embeddings by source type and ID.
-     */
-    private int deleteBySource(String sourceType, String sourceId, int clientId) {
+    /** Deletes the rows of a record; with {@code keepId}, all but that row. */
+    private int deleteBySource(String sourceType, String sourceId, int clientId, String keepId) {
         String sql = "DELETE FROM " + storeProvider.getTableName() +
-                    " WHERE source_type = ? AND source_id = ? AND ad_client_id = ?";
+                    " WHERE SourceType = ? AND SourceID = ? AND AD_Client_ID = ?"
+                    + (keepId == null ? "" : " AND AIG_Embedding_UU::text <> ?");
 
         try {
-            return DB.executeUpdate(sql, new Object[] { sourceType, sourceId, clientId }, false, null);
+            Object[] params = keepId == null ? new Object[] { sourceType, sourceId, clientId }
+                : new Object[] { sourceType, sourceId, clientId, keepId };
+            return DB.executeUpdate(sql, params, false, null);
         } catch (Exception e) {
             log.log(Level.WARNING, "Failed to delete embeddings", e);
             return 0;
         }
     }
 
-    /**
-     * Update content hash for an embedding (for future deduplication).
-     */
-    private void updateContentHash(String embeddingId, String contentHash, int clientId) {
-        if (embeddingId == null || contentHash == null) return;
-
-        String sql = "UPDATE " + storeProvider.getTableName() +
-                    " SET text_segment_hash = ? WHERE aig_embedding_uu = ?::uuid";
-
-        try {
-            DB.executeUpdate(sql, new Object[] { contentHash, embeddingId }, false, null);
-        } catch (Exception e) {
-            // Non-critical - log and continue
-            log.log(Level.FINE, "Failed to update content hash", e);
-        }
-    }
-
-    /**
-     * Get or create embedding model.
-     */
-    private EmbeddingModel getEmbeddingModel(Properties ctx) {
-        if (embeddingModel != null) {
-            return embeddingModel;
-        }
-
-        synchronized (modelLock) {
-            if (embeddingModel == null) {
-                try {
-                    MAIProvider provider = MAIProvider.get(ctx, DEFAULT_PROVIDER_ID, null);
-                    if (provider != null) {
-                        embeddingModel = LangChain4jProviderFactory.createEmbeddingModel(provider);
-                        log.info("Created embedding model for trigger service from provider: " + provider.getName());
-                    }
-                } catch (Exception e) {
-                    log.log(Level.WARNING, "Failed to create embedding model", e);
-                }
-            }
-        }
-
-        return embeddingModel;
+    /** The RAG embedding model (System provider, ADR-066) with a fresh usage counter; the factory caches the client */
+    private UsageCountingEmbeddingModel getEmbeddingModel(Properties ctx) {
+        return UsageCountingEmbeddingModel.forRag(ctx);
     }
 }

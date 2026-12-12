@@ -1,6 +1,6 @@
 # ADR-026: Vector Database Strategy for AI Infrastructure
 
-**Status:** Partially Implemented — Schema exists, pgvector persistence pending
+**Status:** Implemented as amended — pgvector persistence on `AIG_Embedding` since CLD-3136. **Amended by [ADR-066](066-rag-store-on-aig-embedding.md) (2026-12-12):** our own store on `AIG_Embedding` instead of `PgVectorEmbeddingStore`, `vector(1024)` for all providers.
 **Date:** 2025-12-03
 **Updated:** 2026-03-11
 **Deciders:** Cloudempiere AI Team
