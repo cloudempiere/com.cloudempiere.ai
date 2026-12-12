@@ -61,7 +61,20 @@ class GuardedStreamCallbackTest {
         public void onToolStart(String toolName, String arguments) {
             events.add("tool:" + toolName);
         }
+
+        @Override
+        public void onThinking(String thinkingChunk) {
+            thought.append(thinkingChunk);
+            events.add("think:" + thinkingChunk);
+        }
+
+        @Override
+        public void onThinkingComplete() {
+            events.add("thought");
+        }
     };
+
+    private final StringBuilder thought = new StringBuilder();
 
     private final GuardedStreamCallback stream = new GuardedStreamCallback(chat, new OutputGuard());
 
@@ -115,6 +128,62 @@ class GuardedStreamCallbackTest {
         assertThat(shown.toString()).doesNotContain("hunter22");
         assertThat(events).hasSize(2);
         assertThat(events.get(1)).startsWith("error:Output blocked by the output guard");
+    }
+
+    @Test
+    @DisplayName("thinking is masked line by line like the answer (CLD-3137)")
+    void masksThinking() {
+        stream.onThinking("The user asks about AD_Client_ID=10");
+        assertThat(events).as("the unfinished line waits").isEmpty();
+        stream.onThinking("00036, I check\nthe orders");
+        stream.onThinkingComplete();
+        stream.onChunk("Two orders.");
+        stream.onComplete();
+
+        assertThat(thought.toString()).isEqualTo("The user asks about [INTERNAL_REF], I check\nthe orders");
+        assertThat(events).containsSubsequence("think:the orders", "thought", "chunk:Two orders.", "complete");
+    }
+
+    @Test
+    @DisplayName("a refused thinking line hides the rest of the thinking, the answer still comes")
+    void refusedThinkingHidesTheRest() {
+        List<GuardResult> reported = new ArrayList<>();
+        GuardedStreamCallback audited = new GuardedStreamCallback(chat, new OutputGuard(), reported::add);
+        audited.onThinking("Looking at the config\n");
+        audited.onThinking("password: hunter22\nand more\n");
+        audited.onThinkingComplete();
+        audited.onChunk("I cannot share credentials.");
+        audited.onComplete();
+
+        assertThat(thought.toString()).isEqualTo("Looking at the config\n").doesNotContain("hunter22");
+        assertThat(shown.toString()).isEqualTo("I cannot share credentials.");
+        assertThat(events).last().isEqualTo("complete");
+        assertThat(reported).hasSize(1);
+        assertThat(audited.isBlocked()).as("the answer itself was not blocked").isFalse();
+    }
+
+    @Test
+    @DisplayName("an unfinished thinking line is shown before a tool step")
+    void thinkingFlushedBeforeTool() {
+        stream.onThinking("I need the orders");
+        stream.onToolStart("queryDatabase", "{}");
+
+        assertThat(events).containsExactly("think:I need the orders", "tool:queryDatabase");
+    }
+
+    @Test
+    @DisplayName("a block is reported to the listener once, e.g. for the audit (CLD-2546)")
+    void blockIsReportedToListener() {
+        List<GuardResult> reported = new ArrayList<>();
+        GuardedStreamCallback audited = new GuardedStreamCallback(chat, new OutputGuard(), reported::add);
+        audited.onChunk("fine line\n");
+        audited.onChunk("password: hunter22\n");
+        audited.onChunk("password: again\n");
+        audited.onComplete();
+
+        assertThat(reported).hasSize(1);
+        assertThat(reported.get(0).isBlocked()).isTrue();
+        assertThat(audited.isBlocked()).as("so the completion does not record it again").isTrue();
     }
 
     @Test

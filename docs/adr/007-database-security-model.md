@@ -1,9 +1,18 @@
 # ADR-007: Database Security Model
 
-**Status:** Accepted
+**Status:** Accepted (follow-up superseded by ADR-067)
 **Date:** 2025-12-01
 **Deciders:** Cloudempiere AI Team
 **Implemented:** v0.10.0
+
+---
+
+## Update 2026-12-12: superseded in part by ADR-067 (CLD-2546)
+
+The Follow-up below is superseded by [ADR-067](067-ai-data-access-columns-and-violations.md): free SQL stays on by
+default (switchable per tenant), columns are checked against the role's column access, schema tools are filtered by
+role. The PO-layer data tool moved to CLD-3143. The identity model stands: the provider's AI user executes and
+inherits the login user's rights (`SecureDatabaseQueryExecutor.callerRights`).
 
 ---
 

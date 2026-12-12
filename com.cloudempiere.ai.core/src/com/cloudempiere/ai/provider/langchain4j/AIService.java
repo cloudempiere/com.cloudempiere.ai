@@ -30,6 +30,7 @@ import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
 
 import com.cloudempiere.ai.guardrails.GuardedStreamCallback;
+import com.cloudempiere.ai.guardrails.SecurityViolationLog;
 import com.cloudempiere.ai.guardrails.InputGuard;
 import com.cloudempiere.ai.guardrails.OutputGuard;
 import com.cloudempiere.ai.guardrails.dto.GuardResult;
@@ -155,6 +156,9 @@ public class AIService implements IAIService {
             }
         }
     );
+
+    /** AIG_Provider.Updated each cached streaming model was built from: a changed provider gets a new model */
+    private final Map<Integer, java.sql.Timestamp> streamingModelBuiltFrom = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Streaming model cache by provider ID (bounded LRU cache) */
     private final Map<Integer, StreamingChatModel> streamingModelCache = java.util.Collections.synchronizedMap(
@@ -470,6 +474,7 @@ public class AIService implements IAIService {
                 try {
                     GuardResult inputResult = inputGuard.validate(message);
                     if (inputResult.isBlocked()) {
+                        SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.INPUT, inputResult); // ADR-048, CLD-2546
                         log.warning("Input blocked: " + inputResult.getBlockReason());
                         return "I cannot process this request: " + inputResult.getBlockReason();
                     }
@@ -500,6 +505,7 @@ public class AIService implements IAIService {
                 // 3. Output Guard: Filter response
                 GuardResult outputResult = outputGuard.validate(response);
                 if (outputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, outputResult); // ADR-048, CLD-2546
                     log.warning("Output blocked: " + outputResult.getBlockReason());
                     return "I apologize, but I cannot provide that response. " +
                            "Please try rephrasing your question.";
@@ -556,7 +562,7 @@ public class AIService implements IAIService {
 
         Properties ctx = chat.getCtx();
         if (!hasAccess(provider, ctx, "chatWithContext")) {
-            return ChatResult.error(AIAccessDeniedException.MESSAGE, threadRootId);
+            return ChatResult.error(AIAccessDeniedException.MESSAGE, threadRootId, new AIAccessDeniedException());
         }
         log.info("AIService.chatWithContext: chat=" + chat.getCM_Chat_ID() +
                 ", thread=" + threadRootId +
@@ -581,15 +587,16 @@ public class AIService implements IAIService {
                     costGuard.checkRateLimit(userId);
                 } catch (CostGuard.BudgetExceededException e) {
                     log.warning("Budget exceeded for client " + clientId + ": " + e.getMessage());
-                    return ChatResult.error("I cannot process this request: " + e.getMessage(), threadRootId);
+                    return ChatResult.error("I cannot process this request: " + e.getMessage(), threadRootId, e);
                 } catch (CostGuard.RateLimitExceededException e) {
                     log.warning("Rate limit exceeded for user " + userId + ": " + e.getMessage());
-                    return ChatResult.error("Please wait a moment before sending another message.", threadRootId);
+                    return ChatResult.error("Please wait a moment before sending another message.", threadRootId, e);
                 }
 
                 // 2. Input Guard: Sanitize input
                 GuardResult inputResult = inputGuard.validate(message);
                 if (inputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.INPUT, inputResult); // ADR-048, CLD-2546
                     log.warning("Input blocked: " + inputResult.getBlockReason());
                     return ChatResult.blocked("I cannot process this request: " + inputResult.getBlockReason(),
                                               threadRootId, inputResult.getViolationType());
@@ -722,6 +729,7 @@ public class AIService implements IAIService {
             if (guardrailsEnabled) {
                 GuardResult outputResult = outputGuard.validate(response);
                 if (outputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, outputResult); // ADR-048, CLD-2546
                     log.warning("Output blocked: " + outputResult.getBlockReason());
                     return ChatResult.blocked(
                         "I apologize, but I cannot provide that response. Please try rephrasing your question.",
@@ -740,7 +748,7 @@ public class AIService implements IAIService {
             String errorMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             // Log full stack trace to identify NPE location
             log.log(Level.SEVERE, "ChatWithContext failed: " + errorMsg, e);
-            return ChatResult.error("AI chat failed: " + errorMsg, threadRootId);
+            return ChatResult.error("AI chat failed: " + errorMsg, threadRootId, e);
         } finally {
             recordUsage(ctx, provider, model, startMillis, usageSessionId, "chat-tools", "SYNC", "CHAT");
         }
@@ -835,7 +843,8 @@ public class AIService implements IAIService {
             // PRE-REQUEST GUARDRAILS
             // ================================================================
 
-            String processedMessage = applyStreamingPreRequestGuardrails(message, clientId, userId, callback);
+            String processedMessage = applyStreamingPreRequestGuardrails(ctx, provider.getAIG_Provider_ID(), message,
+                clientId, userId, callback);
             if (processedMessage == null) {
                 return; // blocked; callback.onError already invoked
             }
@@ -899,16 +908,40 @@ public class AIService implements IAIService {
 
             // Output guard per line, not LangChain4j's @OutputGuardrails: that holds back every token until the answer
             // is complete and then shows the unmasked tokens (CLD-2436)
-            final AIStreamCallback streamCallback = new GuardedStreamCallback(callback, new OutputGuard());
+            final AIStreamCallback streamCallback = new GuardedStreamCallback(callback, new OutputGuard(),
+                blocked -> SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, blocked));
 
             // Check if provider supports streaming tools
             dev.langchain4j.service.TokenStream tokenStream = createStreamingTokenStream(
                 streamingModel, provider, ctx, chat, memory, processedMessage, sessionId, clientId, streamCallback);
 
+            // Thinking (ADR-033, CLD-3137): only when the provider has a thinking budget. It ends when the answer
+            // starts; a tool round can think again, so the flag resets on every thinking chunk
+            final java.util.concurrent.atomic.AtomicBoolean thinkingOpen = new java.util.concurrent.atomic.AtomicBoolean();
+
             // Wire up TokenStream callbacks
             tokenStream
+                .onPartialThinking(thinking -> {
+                    String text = thinking != null ? thinking.text() : null;
+                    if (text == null || text.isEmpty()) {
+                        return;
+                    }
+                    thinkingOpen.set(true);
+                    try {
+                        streamCallback.onThinking(text);
+                    } catch (Exception e) {
+                        log.severe("[STREAM] Error in onThinking callback: " + e.getMessage());
+                    }
+                })
                 .onPartialResponse(token -> {
                     log.log(Level.FINE, "[STREAM] onPartialResponse: " + (token != null ? token.length() : 0) + " chars");
+                    if (thinkingOpen.compareAndSet(true, false)) {
+                        try {
+                            streamCallback.onThinkingComplete();
+                        } catch (Exception e) {
+                            log.severe("[STREAM] Error in onThinkingComplete callback: " + e.getMessage());
+                        }
+                    }
                     responseAccumulator.get().append(token);
                     try {
                         streamCallback.onChunk(token);
@@ -946,7 +979,8 @@ public class AIService implements IAIService {
      * @return the (possibly PII-masked) message to send to the model, or {@code null} if
      *         blocked - callers must stop processing when {@code null} comes back
      */
-    private String applyStreamingPreRequestGuardrails(String message, int clientId, int userId, AIStreamCallback callback) {
+    private String applyStreamingPreRequestGuardrails(Properties ctx, int providerId, String message, int clientId,
+            int userId, AIStreamCallback callback) {
         if (!guardrailsEnabled) {
             return message;
         }
@@ -956,16 +990,17 @@ public class AIService implements IAIService {
             costGuard.checkRateLimit(userId);
         } catch (CostGuard.BudgetExceededException e) {
             log.warning("Budget exceeded for client " + clientId + ": " + e.getMessage());
-            callback.onError(new RuntimeException("Budget exceeded: " + e.getMessage()));
+            callback.onError(new RuntimeException("Budget exceeded: " + e.getMessage(), e));
             return null;
         } catch (CostGuard.RateLimitExceededException e) {
             log.warning("Rate limit exceeded for user " + userId + ": " + e.getMessage());
-            callback.onError(new RuntimeException("Rate limit exceeded: " + e.getMessage()));
+            callback.onError(new RuntimeException("Rate limit exceeded: " + e.getMessage(), e));
             return null;
         }
 
         GuardResult inputResult = inputGuard.validate(message);
         if (inputResult.isBlocked()) {
+            SecurityViolationLog.guardrail(ctx, providerId, SecurityViolationLog.INPUT, inputResult); // ADR-048, CLD-2546
             log.warning("Input blocked: " + inputResult.getBlockReason());
             callback.onError(new RuntimeException("Input blocked: " + inputResult.getBlockReason()));
             return null;
@@ -1377,6 +1412,11 @@ public class AIService implements IAIService {
             if (guardrailsEnabled && finalAiResponseText != null && !finalAiResponseText.isEmpty()) {
                 GuardResult outputResult = outputGuard.validate(finalAiResponseText);
                 if (outputResult.isBlocked()) {
+                    // recorded once: the line-by-line guard of the stream already recorded its own block
+                    if (!(callback instanceof GuardedStreamCallback guarded && guarded.isBlocked())) {
+                        SecurityViolationLog.guardrail(metrics.ctx, metrics.providerId, SecurityViolationLog.OUTPUT,
+                            outputResult); // ADR-048, CLD-2546
+                    }
                     blockedViolationType = outputResult.getViolationType();
                     textToPersist = null;
                     log.warning("Output blocked (already streamed to user): " + outputResult.getBlockReason());
@@ -1449,7 +1489,8 @@ public class AIService implements IAIService {
             }
 
             if (!result.isSuccess()) {
-                callback.onError(new RuntimeException(result.getResponse()));
+                // keep the refusal behind it, so the stream shows its own friendly message (CLD-3137)
+                callback.onError(new RuntimeException(result.getResponse(), result.getCause()));
                 return;
             }
 
@@ -1513,6 +1554,7 @@ public class AIService implements IAIService {
                 if (guardrailsEnabled && response != null && !response.isEmpty()) {
                     GuardResult outputResult = outputGuard.validate(response);
                     if (outputResult.isBlocked()) {
+                        SecurityViolationLog.guardrail(chat.getCtx(), provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, outputResult); // ADR-048, CLD-2546
                         future.complete(ChatResult.blocked(
                             "I apologize, but I cannot provide that response.",
                             threadRootId, outputResult.getViolationType()));
@@ -1545,7 +1587,7 @@ public class AIService implements IAIService {
         } catch (Exception e) {
             String errorMsg = e.getCause() != null ? e.getCause().getMessage() : e.getMessage();
             log.severe("chatBlocking failed: " + errorMsg);
-            return ChatResult.error("AI chat failed: " + errorMsg, threadRootId);
+            return ChatResult.error("AI chat failed: " + errorMsg, threadRootId, e.getCause() != null ? e.getCause() : e);
         }
     }
 
@@ -1556,8 +1598,20 @@ public class AIService implements IAIService {
      * @return StreamingChatModel instance
      */
     private StreamingChatModel getOrCreateStreamingModel(MAIProvider provider) {
-        return streamingModelCache.computeIfAbsent(provider.getAIG_Provider_ID(),
-            id -> LangChain4jProviderFactory.createStreaming(provider, null, null));
+        int providerId = provider.getAIG_Provider_ID();
+        java.sql.Timestamp updated = provider.getUpdated();
+        synchronized (streamingModelCache) {
+            // A changed provider (model, key, thinking budget) takes effect without a restart (CLD-3137)
+            if (!java.util.Objects.equals(streamingModelBuiltFrom.get(providerId), updated)) {
+                streamingModelCache.remove(providerId);
+            }
+            StreamingChatModel model = streamingModelCache.computeIfAbsent(providerId,
+                id -> LangChain4jProviderFactory.createStreaming(provider, null, null));
+            if (updated != null) {
+                streamingModelBuiltFrom.put(providerId, updated);
+            }
+            return model;
+        }
     }
 
     /**
@@ -1793,6 +1847,7 @@ public class AIService implements IAIService {
                 // 2. Input Guard: Sanitize input
                 GuardResult inputResult = inputGuard.validate(goal);
                 if (inputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.INPUT, inputResult); // ADR-048, CLD-2546
                     log.warning("Input blocked: " + inputResult.getBlockReason());
                     return "I cannot process this request: " + inputResult.getBlockReason();
                 }
@@ -1859,6 +1914,7 @@ public class AIService implements IAIService {
             if (guardrailsEnabled) {
                 GuardResult outputResult = outputGuard.validate(response);
                 if (outputResult.isBlocked()) {
+                    SecurityViolationLog.guardrail(ctx, provider.getAIG_Provider_ID(), SecurityViolationLog.OUTPUT, outputResult); // ADR-048, CLD-2546
                     log.warning("Output blocked: " + outputResult.getBlockReason());
                     return "I apologize, but I cannot provide that response.";
                 }
@@ -1980,6 +2036,7 @@ public class AIService implements IAIService {
     public void clearAllCaches() {
         memoryCache.clear();
         streamingModelCache.clear();
+        streamingModelBuiltFrom.clear();
         LangChain4jProviderFactory.clearCache();
         // Close the external MCP clients (stdio subprocesses, HTTP sessions); they reconnect on next use
         MCPToolProviderFactory.shutdown();
@@ -2229,35 +2286,50 @@ public class AIService implements IAIService {
         private final int threadRootId;
         private final String warningMessage;
         private final String violationType;
+        private final Throwable cause;
 
         private ChatResult(Status status, String response, int threadRootId,
-                          String warningMessage, String violationType) {
+                          String warningMessage, String violationType, Throwable cause) {
             this.status = status;
             this.response = response;
             this.threadRootId = threadRootId;
             this.warningMessage = warningMessage;
             this.violationType = violationType;
+            this.cause = cause;
         }
 
         /**
          * Create a successful result.
          */
         public static ChatResult success(String response, int threadRootId, String warningMessage) {
-            return new ChatResult(Status.SUCCESS, response, threadRootId, warningMessage, null);
+            return new ChatResult(Status.SUCCESS, response, threadRootId, warningMessage, null, null);
         }
 
         /**
          * Create an error result.
          */
         public static ChatResult error(String errorMessage, int threadRootId) {
-            return new ChatResult(Status.ERROR, errorMessage, threadRootId, null, null);
+            return error(errorMessage, threadRootId, null);
+        }
+
+        /**
+         * An error with the exception behind it, so the caller can show the matching friendly message
+         * ({@code AIErrorHandler} sorts by exception type first).
+         *
+         * @param errorMessage text for logs and callers that show it as is
+         * @param threadRootId the thread root
+         * @param cause the refusal or failure; may be null
+         * @return the error result
+         */
+        public static ChatResult error(String errorMessage, int threadRootId, Throwable cause) {
+            return new ChatResult(Status.ERROR, errorMessage, threadRootId, null, null, cause);
         }
 
         /**
          * Create a blocked result (guardrails).
          */
         public static ChatResult blocked(String message, int threadRootId, String violationType) {
-            return new ChatResult(Status.BLOCKED, message, threadRootId, null, violationType);
+            return new ChatResult(Status.BLOCKED, message, threadRootId, null, violationType, null);
         }
 
         // Getters
@@ -2267,6 +2339,8 @@ public class AIService implements IAIService {
         public int getThreadRootId() { return threadRootId; }
         public String getWarningMessage() { return warningMessage; }
         public String getViolationType() { return violationType; }
+        /** @return the exception behind an error result, or null */
+        public Throwable getCause() { return cause; }
 
         public boolean isSuccess() { return status == Status.SUCCESS; }
         public boolean isError() { return status == Status.ERROR; }

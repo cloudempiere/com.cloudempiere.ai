@@ -89,10 +89,12 @@ This document tracks features, implementation status, and version compatibility 
 | **Role-Based Security** | 0.3.0 | ✅ Done | Queries filtered by AD_Client_ID, AD_Org_ID, AD_Role_ID |
 | **Chat Ownership & Sharing** | 0.16.0 | ✅ Done | Multi-user chat access control (ADR-036) |
 | **Natural Language Queries** | 0.9.0 | ✅ Done | "Show me pending orders over $10k" |
-| **9 ERP Tools** | 0.9.0 | ✅ Done | Database query, lookup, search, metadata |
+| **Structured Data Tool** | vNext | ✅ Done | `readTable`: one table, typed filters as bind values, role access filter through iDempiere's `Query`, names of referenced records; free SQL only for aggregates (ADR-068, CLD-3143) |
+| **10 ERP Tools** | 0.9.0 | ✅ Done | Structured read (`readTable`), database query, lookup, search, metadata |
 | **Business Object Shortcuts** | 0.9.0 | ✅ Done | getBusinessPartner, getProduct, getOrder |
 | **Conversation Memory** | 0.6.0 | ✅ Done | Session-based chat history (20 messages) |
 | **Streaming Responses** | 0.9.0 | ✅ Done | Real-time token streaming for better UX |
+| **Thinking in the Timeline** | vNext | ✅ Done | Anthropic and AWS Bedrock (Claude) stream the model's thinking into the chat when the provider's Thinking Budget Tokens is set; off by default (ADR-033, CLD-3137) |
 | **Zoom Link Support** | 0.22.0 | ✅ Done | Clickable record links in chat (ADR-039 Phase 1) |
 | **Table Cell Zoom Links** | 0.22.0 | ✅ Done | Zoom links work in markdown table cells |
 | **RAG (Context Retrieval)** | 0.10.0 | 🚧 In Progress | ADR-012: LangChain4j ContentRetriever with semantic search |
@@ -200,8 +202,12 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 **Tool Execution Security:**
 - ✅ All tools execute with user's role permissions
 - ✅ Automatic AD_Client_ID, AD_Org_ID filtering
+- ✅ Role column access on the AI's SQL; sensitive columns redacted and not usable in filters (CLD-2546)
+- ✅ Schema tools show only tables and columns the role may read (CLD-2546)
+- ✅ Free SQL can be switched off per tenant: `AIG_QUERY_DATABASE_ENABLED`=N (CLD-2546)
 - ✅ SQL injection prevention
 - ✅ Audit logging (AIG_QueryAudit table)
+- ✅ Security violations (AIG_SecurityViolation, tab in AI Provider window): every guardrail refusal and refused query (CLD-2546, ADR-048)
 
 ---
 

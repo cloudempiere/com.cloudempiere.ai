@@ -921,6 +921,33 @@ public class StreamingMarkdownRenderer {
     }
 
     /**
+     * The row shown under a table that is still arriving: one cell across all columns.
+     *
+     * @return the loading row HTML
+     */
+    private String tableLoadingRow() {
+        int columns = Math.max(1, tableCompletedRows.isEmpty() ? tableCurrentRow.size()
+            : tableCompletedRows.get(0).length);
+        return "<tr class='ai-table-loading'><td colspan='" + columns + "' style='" + TD_STYLE
+            + " color: #999;' aria-label='Loading'>&hellip;</td></tr>";
+    }
+
+    /**
+     * End a table now: emit its pending row, close it and leave the table state. No effect outside a table.
+     */
+    private void endTable() {
+        State state = getCurrentState();
+        if (state != State.IN_TABLE && state != State.IN_TABLE_CELL) {
+            return;
+        }
+        if (tableCurrentCell.length() > 0 || !tableCurrentRow.isEmpty()) {
+            completeTableRow();
+        }
+        closeTable();
+        popState();
+    }
+
+    /**
      * Close table tag and reset table state.
      */
     private void closeTable() {
@@ -1213,6 +1240,12 @@ public class StreamingMarkdownRenderer {
     public String renderCurrentState() {
         StringBuilder result = new StringBuilder(htmlOutput);
 
+        // A table still arriving (CLD-3137, ADR-047): close it, with a loading row for the rows still to come,
+        // so the partial HTML is valid and what follows (cursor, text) is not drawn inside the table
+        if (tableOpened) {
+            result.append(tableLoadingRow()).append("</table>");
+        }
+
         // Append any buffered content (incomplete markdown)
         if (markerBuffer.length() > 0) {
             // Show marker as literal text during streaming
@@ -1293,6 +1326,8 @@ public class StreamingMarkdownRenderer {
      */
     public void appendRawHtml(String html) {
         if (html != null && !html.isEmpty()) {
+            // A table ends only at the next non-table line; HTML inserted now (a tool step) belongs after it
+            endTable();
             htmlOutput.append(html);
 
             // If HTML ends with <br/>, we're at a new line - update state for markdown parsing

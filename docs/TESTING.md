@@ -57,6 +57,14 @@ RAG tests (`AIGEmbeddingStoreTest`, `RagIngestTest`) skip themselves when `AIG_E
 embedding service is called. The RAG store writes outside the test transaction, as in production, so `RagIngestTest`
 deletes the rows it made afterwards.
 
+## MCP end-to-end checks
+
+`mcp-tests/run-all.sh` checks the AI MCP server (`McpServlet`, `POST <server>/ai-mcp`) on a running server with
+curl and jq: the token check, the protocol (initialize, ping, notifications, errors), `tools/list`, calls of
+`listTables`, `getTableMetadata`, `queryDatabase` and `readTable`, and refused queries. Setup and variables:
+[mcp-tests/README.md](../mcp-tests/README.md). The servlet itself also has a unit test, `McpServletTest`, that runs
+in CI.
+
 ## Coverage baseline
 
 Unit tier, 2026-12-11, master 0422a74 plus CLD-3134 (830 tests, all green): **14.5 %** of lines

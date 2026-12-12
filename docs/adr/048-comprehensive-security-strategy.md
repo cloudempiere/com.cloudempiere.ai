@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted (the `AIG_SecurityViolation` schema below is superseded by
+[ADR-067](067-ai-data-access-columns-and-violations.md): built without severity, refused text, IP address or user
+agent, linked to `AIG_QueryAudit` for refused queries; CLD-2546)
 
 ## Date
 

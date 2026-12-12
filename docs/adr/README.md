@@ -26,7 +26,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 |-----|-------|--------|------|
 | [005](005-intelligent-data-source-routing.md) | Intelligent Data Source Routing | Superseded | 2025-12-01 |
 | [006](006-data-model-architecture.md) | Data Model Architecture | Accepted | 2025-12-01 |
-| [007](007-database-security-model.md) | Database Security Model | Accepted | 2025-12-01 |
+| [007](007-database-security-model.md) | Database Security Model | Accepted (follow-up superseded by 067) | 2025-12-01 |
 | [008](008-llm-instruction-following.md) | LLM Instruction Following Strategy | Accepted | 2025-12-01 |
 | [012](012-rag-based-context-retrieval.md) | RAG-Based Context Retrieval | Accepted | 2025-12-01 |
 | [026](026-vector-database-strategy.md) | Vector Database Strategy | Implemented (store and dimension amended by 066) | 2025-12-03 |
@@ -52,9 +52,11 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 |-----|-------|--------|------|
 | [013](013-observability-cost-tracking.md) | Observability and Cost Tracking | Accepted (recording superseded by 065) | 2025-12-01 |
 | [065](065-usage-recording-per-request.md) | Usage Recording per Request | Accepted | 2026-12-12 |
+| [067](067-ai-data-access-columns-and-violations.md) | AI Data Access by Column and Security Violation Log | Accepted | 2026-12-12 |
+| [068](068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | Accepted | 2026-12-12 |
 | [014](014-guardrails-and-safety.md) | Guardrails and Safety | Accepted | 2025-12-01 |
 | [015](015-conversational-ux-patterns.md) | Conversational UX Patterns | Accepted | 2025-12-01 |
-| [048](048-comprehensive-security-strategy.md) | Comprehensive Security Strategy | Accepted | 2025-12-19 |
+| [048](048-comprehensive-security-strategy.md) | Comprehensive Security Strategy | Accepted (violation schema superseded by 067) | 2025-12-19 |
 | [027](027-implementation-roadmap-priority.md) | Implementation Roadmap and Priority Matrix | Accepted | 2025-12-03 |
 | [031](031-chat-panel-langchain4j-chatmodel-integration.md) | Chat Panel LangChain4j ChatModel Integration | Proposed | 2025-12-03 |
 | [032](032-testing-strategy.md) | Testing Strategy | Proposed | 2025-12-03 |

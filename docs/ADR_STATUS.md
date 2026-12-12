@@ -24,7 +24,7 @@
 | [004](adr/004-java-agent-framework.md) | Java Agent Framework (LangChain4j) | ✅ Implemented — `ERPAgent`, `ERPStreamingAgent`, `SimpleAgent`, `SimpleStreamingAgent`; providers registered in `LangChain4jProviderFactory.java:135-167` |
 | [005](adr/005-intelligent-data-source-routing.md) | Intelligent Data Source Routing | ⚠️ Superseded (→ ADR-012) — the `routing/*` code was deleted (commit 2b2fd29) |
 | [006](adr/006-data-model-architecture.md) | Data Model | ✅ Implemented — `AIG_*` tables in `migration/postgresql`, chat on core `CM_Chat` (`MAIChat extends MChat`), models via `Activator.java:28`; `MAIModelPricing`, `MAIEmbedding`, `MAIIngestionMetadata`, `MAIProviderAccess` have no callers |
-| [007](adr/007-database-security-model.md) | DB Security — Dual Identity | ✅ Implemented — `SecureDatabaseQueryExecutor.java:145` (AI user), `:226` (`role.addAccessSQL`), `:277` (`AIG_QueryAudit`); live through `ERPTools.java:117` in chat and MCP |
+| [007](adr/007-database-security-model.md) | DB Security — Dual Identity | ✅ Implemented — `SecureDatabaseQueryExecutor.java:139` (AI user), `:223` (`role.addAccessSQL`), `:821` (`AIG_QueryAudit`); live through `ERPTools.java:117` in chat and MCP; caller's own user (CLD-2546); column access and sensitive columns checked on the SQL (`ColumnAccessGuard`), schema tools show only what the role may read, free SQL switchable per tenant (`AIG_QUERY_DATABASE_ENABLED`) |
 | [008](adr/008-llm-instruction-following.md) | LLM Instruction Following | ✅ Implemented — every agent gets the system prompt and operator addendum: streaming through `systemMessageProvider`, batch, `execute` and cached agents through `AIService.agentBuilder` (CLD-3139, `AgentSystemPromptTest`); temperature 0.7 (`LangChain4jProviderFactory.java:487`) |
 
 ---
@@ -77,8 +77,8 @@
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
 | [031](adr/031-chat-panel-langchain4j-chatmodel-integration.md) | Chat Panel LangChain4j Integration | ✅ Implemented — `AIChatWidget.java:1519` → `AIService.chatStreamingWithContext` (`AIService.java:747`), `ThreadAwareChatMemory` (`AIService.java:588`), stop button (`AIChatWidget.java:186-201`), tests (`ThreadAwareChatMemoryTrimTest`, `AIServiceToolsTest`) |
-| [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Partial — unit tier (830 tests) runs in CI on every PR and fails on a red test (`.github/workflows/ci.yml`, `run-unit-tests.sh --coverage`, CLD-3134); line coverage 14.5 % (2026-12-11, [TESTING.md](TESTING.md#coverage-baseline)); integration tests local only (Garden World DB + OSGi runtime); MCP tests against `McpServlet` open |
-| [033](adr/033-streaming-thinking-timeline-ux.md) | Streaming + Thinking Timeline UX | 🚧 Partial — streaming and tool timeline wired (`AIService.java:1202` `ERPStreamingAgent`; `AIChatWidget.java:1247` → `AIChatStreamingMessage` with `StreamingMarkdownRenderer`, `:196,571`; tool events `ERPTools.java:1045,1059`); thinking UI exists (`AIChatStreamingMessage.java:756`) but nothing produces thinking — extended thinking is off (`LangChain4jProviderFactory.java:596-599`). Not blocked by Java any more |
+| [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Partial — unit tier (825 tests on 2026-12-12) runs in CI on every PR and fails on a red test (`.github/workflows/ci.yml`, `run-unit-tests.sh --coverage`, CLD-3134); line coverage 14.5 % (2026-12-11, [TESTING.md](TESTING.md#coverage-baseline)); integration tests local only (Garden World DB + OSGi runtime); MCP: `McpServletTest` in the unit tier, `mcp-tests/run-all.sh` checks `/ai-mcp` on a running server (local only) |
+| [033](adr/033-streaming-thinking-timeline-ux.md) | Streaming + Thinking Timeline UX | ✅ Implemented — streaming and tool timeline (`AIService` `ERPStreamingAgent`; `AIChatWidget` → `AIChatStreamingMessage` with `StreamingMarkdownRenderer`); thinking per provider: `AIG_Provider.ThinkingBudgetTokens` (empty = off) turns on extended thinking of the Anthropic and Bedrock streaming models (`LangChain4jProviderFactory.createAnthropicStreamingModel`, `createBedrockStreamingModel`), `AIService` passes `onPartialThinking` to the timeline, masked line by line by the output guard (`GuardedStreamCallback.onThinking`) (CLD-3137) |
 | [034](adr/034-google-gemini-provider-integration.md) | Google Gemini Provider | 📋 Not started — no Gemini provider type, class or jar; the Java 11 / LangChain4j 0.35 blocker is gone |
 | [035](adr/035-java-version-strategy.md) | Java Version Strategy (11 → 17) | ✅ Implemented — every bundle is JavaSE-17 (e.g. `com.cloudempiere.ai.core/META-INF/MANIFEST.MF:7`), LangChain4j 1.20.0 embedded (`com.cloudempiere.ai.deps/META-INF/MANIFEST.MF:9`) |
 | [036](adr/036-chat-ownership-and-sharing-model.md) | Chat Ownership & Sharing | 🚧 Partial — private and global chats wired (`MAIChat.java:384`); sharing is a stub: `ChatAccessService` does not exist, `MAIChat` access methods are commented out (`MAIChat.java:25-27,266`), `AIChatWidget.java:96` always returns OWNER; `AIG_ChatOwnership` / `MAIChatOwnership` exist but are not called |
@@ -102,8 +102,8 @@
 
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
-| [047](adr/047-streaming-chat-rendering-best-practices.md) | Streaming Chat Rendering | ✅ Implemented (phase 3 partly) — `ChunkCleaner` (`AIChatStreamingMessage.java:499`), 50 ms batched rendering (`:149,448`), one `StreamingMarkdownRenderer` with table states (`StreamingMarkdownRenderer.java:88`); incomplete-block detection only for code blocks (`:284`), no loading indicator |
-| [048](adr/048-comprehensive-security-strategy.md) | Comprehensive Security (OWASP LLM) | 🚧 Partial — InputGuard, OutputGuard, CostGuard wired (`AIService.java:438-483,557-699`; `ERPAgent.java:38-39`), seven detectors in `guardrails/detect/`, `ReadOnlySqlValidator` (`SecureDatabaseQueryExecutor.java:374`); missing: base64 / zero-width checks, per-tenant rate limiter, response cache, `AIG_SecurityViolation`, audit logger; `ExecutionGuard` used only by tests |
+| [047](adr/047-streaming-chat-rendering-best-practices.md) | Streaming Chat Rendering | ✅ Implemented — `ChunkCleaner`, 50 ms batched rendering, one `StreamingMarkdownRenderer` with table states; incomplete code blocks are held back, a table still arriving is closed in the partial HTML with a loading row, and a tool step after a table is placed after it (`StreamingMarkdownRenderer.renderCurrentState`, `appendRawHtml`; `StreamingTableRenderingTest`, CLD-3137); incomplete lists not handled. Errors: one friendly message per category, the same in chat and streaming (`AIErrorHandler`, `AIErrorCategoryTest`) |
+| [048](adr/048-comprehensive-security-strategy.md) | Comprehensive Security (OWASP LLM) | 🚧 Partial — InputGuard, OutputGuard, CostGuard wired (`AIService.java:438-483,557-699`; `ERPAgent.java:38-39`), seven detectors in `guardrails/detect/`, `ReadOnlySqlValidator` (`SecureDatabaseQueryExecutor.java:374`); every refusal (input and output guardrail, refused query) recorded in `AIG_SecurityViolation` (`SecurityViolationLog`, AI Provider window tab, CLD-2546); missing: base64 / zero-width checks, per-tenant rate limiter, response cache; `ExecutionGuard` used only by tests |
 | [049](adr/049-mcp-client-external-tools-integration.md) | MCP Client for External Tools | ✅ Implemented without the AD tables — `MCPToolProviderFactory.forCaller()` on all chat paths (`AIService.java:671,1208,1827`); servers from SysConfig `AIG_MCP_SERVERS` |
 | [050](adr/050-plugin-health-prerequisite-verification.md) | Plugin Health & Prerequisite Checks | ✅ Implemented — checks registered in core `IHealthService` by `AIHealthCheckRegistrar`; the chat's availability comes from the AI's own checks only (AIG_Provider table, an active provider; `AIPluginHealthService.getChatUnavailableReason`), so another plugin's failing check does not hide it; Retry re-runs the checks (CLD-3139) |
 | [051](adr/051-zk-ui-defensive-programming.md) | ZK UI Defensive Programming | 🚧 Partial — `AIErrorHandler` wired (`AIChatWidget.java`); the chat uses the real `health/AIUIService` and `Result` (CLD-3139); `AIErrorDesktopListener` does not exist |
@@ -118,7 +118,7 @@
 
 ---
 
-## Schema, Prompts, Commands, Usage and RAG Store (060–066)
+## Schema, Prompts, Commands, Usage, RAG Store and Data Access (060–068)
 
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
@@ -129,6 +129,8 @@
 | [064](adr/064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands (workspace ADR-136) | 📋 Proposed — the SPI it builds on is wired: `AIToolProviders.collect()` from chat (`AIService.java:656,1191,1816,1890`) and MCP (`McpServlet.java:173`); no provider implements it yet |
 | [065](adr/065-usage-recording-per-request.md) | Usage Recording per Request | ✅ Implemented — `UsageCountingChatModel` + `UsageRecorder` in `AIService` (`recordUsage`, streaming completion); `MAIBudget.refreshFromUsage`; embedding tokens since CLD-3136 (`UsageCountingEmbeddingModel`) |
 | [066](adr/066-rag-store-on-aig-embedding.md) | RAG Store on AIG_Embedding | ✅ Implemented (CLD-3136) — `AIGEmbeddingStore`, `RagAccess`, `UsageCountingEmbeddingModel`, process `RagIngest` |
+| [067](adr/067-ai-data-access-columns-and-violations.md) | AI Data Access by Column, Security Violation Log | ✅ Implemented — `ColumnAccessGuard` in `SecureDatabaseQueryExecutor`; role-filtered schema tools in `ERPTools`; `AIG_QUERY_DATABASE_ENABLED`; `SecurityViolationLog` → `AIG_SecurityViolation` (CLD-2546) |
+| [068](adr/068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | ✅ Implemented — `readTable` in `ERPTools` → `SecureDatabaseQueryExecutor.readTable` (core `Query` with the role's access filter, `StructuredRead` builds the WHERE clause with bind values, names of referenced records); `queryDatabase` only for sums, counts and grouping |
 
 ---
 
@@ -136,8 +138,8 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 25 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066 |
-| 🚧 Partial / present, not called | 21 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 033, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063 |
+| ✅ Implemented | 28 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068 |
+| 🚧 Partial / present, not called | 20 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |
 | ⚠️ Superseded | 1 | 005 (→ ADR-012) |
@@ -165,7 +167,7 @@
 **Not recorded / not configured**
 
 - Chat sharing is a stub that always returns OWNER (ADR-036).
-- No security violation table or audit logger; `ExecutionGuard` unused until the first write tool (ADR-048, 014).
+- Every refusal is recorded in `AIG_SecurityViolation` since CLD-2546; `ExecutionGuard` unused until the first write tool (ADR-048, 014).
 
 **Dead code to wire or delete**
 

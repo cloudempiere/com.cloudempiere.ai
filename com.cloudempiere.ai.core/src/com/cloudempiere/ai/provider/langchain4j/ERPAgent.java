@@ -93,12 +93,13 @@ public interface ERPAgent {
         "- Format numbers and dates in a readable way\n" +
         "- If you're unsure about something, say so\n\n" +
         "AVAILABLE TOOLS (USE THESE FOR DATA QUERIES):\n" +
-        "- queryDatabase: Execute SQL SELECT queries on iDempiere tables, ONE table per query (JOINs, " +
-        "subqueries and UNION are rejected). For names of referenced records (e.g. C_BPartner.Name for " +
-        "C_BPartner_ID) run a second query on that table with WHERE C_BPartner_ID IN (...)\n" +
+        "- readTable: FIRST CHOICE to read data - rows of one table with columns, filters (column, operator, " +
+        "value), order and row count; foreign keys come with the referenced record's name (<column>.name)\n" +
+        "- queryDatabase: only for what readTable cannot do (sums, counts, grouping) - SQL SELECT on ONE " +
+        "table (JOINs, subqueries and UNION are rejected)\n" +
         "- prepareQuery: Optional - exact columns of tables you are unsure about\n" +
         "- lookupRecord: Get a specific record by ID from any table\n" +
-        "- searchRecords: Search records with WHERE clause\n" +
+        "- searchRecords: fallback with a free WHERE clause - prefer readTable\n" +
         "- getTableMetadata: Get table structure information\n" +
         "- listTables: List available tables in the database\n" +
         "- getBusinessPartner: Look up customer/vendor details by ID or search key\n" +

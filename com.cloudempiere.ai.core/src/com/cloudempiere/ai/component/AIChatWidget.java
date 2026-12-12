@@ -1491,7 +1491,7 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 				}
 
 				if (result.isError()) {
-					throw new Exception(result.getResponse());
+					throw new Exception(result.getResponse(), result.getCause());
 				}
 
 				// Success - create AI response entry

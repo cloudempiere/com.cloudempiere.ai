@@ -1,195 +1,63 @@
-# MCP E2E Tests
+# MCP end-to-end checks
 
-End-to-end tests for iDempiere MCP Server integration using [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
-
-## Overview
-
-These tests validate the full stack integration:
+Checks of the AI MCP server that the `com.cloudempiere.ai.mcp` bundle serves at `POST https://<server>/ai-mcp`
+(`McpServlet`), run against a running iDempiere with plain curl and jq.
 
 ```
-Claude/External Agent → MCP Server → cloudempiere-cli → iDempiere Database
+run-all.sh ──HTTP──▶ /ai-mcp (McpServlet) ──▶ McpRequestHandler ──▶ McpProtocol ──▶ ERPTools ──▶ database
 ```
+
+The unit tests `McpServletTest`, `McpRequestHandlerTest` and `McpProtocolTest` cover the same layers without a
+server and run in CI. This script is the check on a real server: the token service, the caller's role and the
+database.
 
 ## Prerequisites
 
-1. **Node.js 20+** - Required for MCP Inspector
-2. **idempiere-mcp-server** - Built and available at `~/github/idempiere-mcp-server`
-3. **cloudempiere-cli** - Built and available at `~/github/cloudempiere-cli`
-4. **iDempiere Database** - Running PostgreSQL with iDempiere schema
+1. A running server with the AI bundles, `com.cloudempiere.ai.mcp` included. The log shows
+   `AI MCP server endpoint ready at /ai-mcp`.
+2. A caller whose role has AI access and an AI provider, as in
+   [docs/guides/mcp-server-setup.md](../docs/guides/mcp-server-setup.md) (steps 1 to 3).
+3. `curl` and `jq`.
 
-## Installation
-
-```bash
-# Install MCP Inspector globally
-npm install -g @anthropic-ai/mcp-inspector
-
-# Or use npx (no installation required)
-npx @anthropic-ai/mcp-inspector --help
-```
-
-## Directory Structure
-
-```
-mcp-tests/
-├── README.md              # This file
-├── run-all.sh             # Main test runner script
-├── test-mcp-tools.sh      # Tool-specific tests
-├── config/
-│   └── inspector-config.json  # MCP Inspector configuration
-├── fixtures/
-│   ├── test-queries.json      # Test query inputs
-│   └── expected-responses.json # Expected tool outputs
-└── results/               # Test results (generated)
-```
-
-## Running Tests
-
-### Run All Tests
+## Run
 
 ```bash
+# with a token you already have
+MCP_URL=https://<server>/ai-mcp MCP_TOKEN=<access token> ./mcp-tests/run-all.sh
+
+# or let scripts/idempiere-mcp-token.sh get one with the caller's PIN
+export IDEMPIERE_URL=https://<server> IDEMPIERE_CLIENT_ID=<app client> IDEMPIERE_USER=<e-mail> IDEMPIERE_PIN=<PIN>
 ./mcp-tests/run-all.sh
 ```
 
-### Run Specific Tool Tests
+| Variable | Meaning |
+|---|---|
+| `MCP_URL` | the endpoint; default `$IDEMPIERE_URL/ai-mcp` |
+| `MCP_TOKEN` | the caller's access token, without `Bearer `; without it `scripts/idempiere-mcp-token.sh` gets one |
+| `MCP_TABLE` | a table the caller's role may read; default `C_BPartner` |
+| `MCP_INSECURE` | `1` accepts a self-signed certificate (a local server on `https://localhost:8443`); only for the checks themselves, so set `MCP_TOKEN` there: `scripts/idempiere-mcp-token.sh` does not accept such a certificate |
 
-```bash
-./mcp-tests/test-mcp-tools.sh listTables
-./mcp-tests/test-mcp-tools.sh describeTable
-./mcp-tests/test-mcp-tools.sh chat
-```
+Take the token from 1Password or the environment; do not paste it into a chat or commit it. The script never writes
+it to its log.
 
-### Using MCP Inspector CLI Directly
+Exit code 0 means every check passed. Each request and reply is logged in `mcp-tests/results/` (ignored by git).
 
-```bash
-# List available tools
-npx @anthropic-ai/mcp-inspector \
-  --cli \
-  --server "java -jar ~/github/idempiere-mcp-server/target/idempiere-mcp-server-1.0.0-SNAPSHOT.jar" \
-  --command "tools/list"
+## What it checks
 
-# Call a specific tool
-npx @anthropic-ai/mcp-inspector \
-  --cli \
-  --server "java -jar ~/github/idempiere-mcp-server/target/idempiere-mcp-server-1.0.0-SNAPSHOT.jar" \
-  --command "tools/call" \
-  --params '{"name": "listTables", "arguments": {"pattern": "C_%"}}'
-```
+| Group | Check |
+|---|---|
+| Transport | no token: 401 with `WWW-Authenticate: Bearer`; a wrong token: 401; GET: 405 |
+| Protocol | `initialize` (version, server name `cloudempiere-ai`, tools capability); a notification: 202 without body; `ping`; an unknown method: -32601; malformed JSON: 400 with -32700 |
+| Tools | `tools/list` has `listTables`, `getTableMetadata`, `queryDatabase`, each with an object input schema; `listTables` and `getTableMetadata` find `MCP_TABLE`; `queryDatabase` runs a count |
+| Refusals | `queryDatabase` refuses a whole row (`row_to_json`) and a `DELETE … WHERE 1=0`; an unknown tool: -32602 |
 
-## Test Categories
+Each refused query also writes an `AIG_SecurityViolation` row, which the AI Provider window shows in its
+"AI Security Violation" tab.
 
-### 1. Tool Discovery Tests
+The tool parameters are called `arg0`, `arg1`, ...: the bundles are compiled without `-parameters`, so LangChain4j
+cannot see the Java names. The descriptions in `tools/list` say what each one is.
 
-Verify all expected MCP tools are available:
+## Other MCP clients
 
-- `listTables` - List Application Dictionary tables
-- `describeTable` - Get table schema/columns
-- `addTable` - Add new table definition
-- `addColumn` - Add column to table
-- `syncTable` - Synchronize table with database
-
-### 2. Tool Execution Tests
-
-Verify tools return expected results:
-
-```json
-// fixtures/test-queries.json
-{
-  "listTables": {
-    "input": {"pattern": "C_Order%"},
-    "expectedTables": ["C_Order", "C_OrderLine", "C_OrderTax"]
-  }
-}
-```
-
-### 3. Error Handling Tests
-
-Verify proper error responses:
-
-- Invalid table names
-- Permission denied scenarios
-- Malformed inputs
-
-### 4. Integration Tests (Future)
-
-Once AI tools are added to MCP server:
-
-- `chat` - AI conversation with iDempiere context
-- `query` - Secure database queries via AI
-- `analyze` - Data analysis tasks
-
-## Configuration
-
-### inspector-config.json
-
-```json
-{
-  "server": {
-    "command": "java",
-    "args": [
-      "-jar",
-      "../idempiere-mcp-server/target/idempiere-mcp-server-1.0.0-SNAPSHOT.jar"
-    ],
-    "env": {
-      "IDEMPIERE_BACKEND": "cli",
-      "IDEMPIERE_CLI_PATH": "../cloudempiere-cli/target/idempiere-cli-1.26.0-SNAPSHOT-runner.jar"
-    }
-  },
-  "tests": {
-    "timeout": 30000,
-    "retries": 2
-  }
-}
-```
-
-## CI/CD Integration
-
-MCP E2E tests run:
-
-1. **On Release** - Full validation before deployment
-2. **Manual Trigger** - Via GitHub Actions workflow dispatch
-3. **Nightly** - Scheduled run for regression detection
-
-### Environment Variables
-
-Set in GitHub Secrets:
-
-- `ANTHROPIC_API_KEY` - For AI tool tests
-- `IDEMPIERE_DB_URL` - Database connection
-- `IDEMPIERE_DB_USER` - Database user
-- `IDEMPIERE_DB_PASSWORD` - Database password
-
-## Troubleshooting
-
-### MCP Server Not Starting
-
-```bash
-# Check Java version (requires 21+)
-java -version
-
-# Test server directly
-java -jar ~/github/idempiere-mcp-server/target/idempiere-mcp-server-1.0.0-SNAPSHOT.jar
-```
-
-### CLI Backend Errors
-
-```bash
-# Test CLI directly
-java -jar ~/github/cloudempiere-cli/target/idempiere-cli-1.26.0-SNAPSHOT-runner.jar tables --help
-```
-
-### Database Connection Issues
-
-```bash
-# Check PostgreSQL is running
-pg_isready -h localhost -p 5432
-
-# Verify iDempiere schema
-psql -h localhost -U adempiere -d idempiere -c "SELECT COUNT(*) FROM AD_Table"
-```
-
-## References
-
-- [MCP Inspector GitHub](https://github.com/modelcontextprotocol/inspector)
-- [Model Context Protocol](https://modelcontextprotocol.io/)
-- [ADR-003: MCP Server Integration](../docs/adr/003-mcp-server-integration.md)
-- [ADR-032: Testing Strategy](../docs/adr/032-testing-strategy.md)
+MCP Inspector works against the same endpoint: `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*,
+URL `https://<server>/ai-mcp`, header `Authorization: Bearer <token>`.
