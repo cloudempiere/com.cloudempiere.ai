@@ -24,6 +24,7 @@ import org.json.JSONObject;
 import com.cloudempiere.ai.database.ADSchemaCache;
 import com.cloudempiere.ai.database.ColumnAccessGuard;
 import com.cloudempiere.ai.database.SecureDatabaseQueryExecutor;
+import com.cloudempiere.ai.database.StructuredRead;
 import com.cloudempiere.ai.database.dto.ADColumnMeta;
 import com.cloudempiere.ai.database.dto.ADTableMeta;
 import com.cloudempiere.ai.database.dto.SecureQueryRequest;
@@ -134,8 +135,70 @@ public class ERPTools {
     // Database Query Tools
     // ========================================================================
 
+    /**
+     * The structured data tool (CLD-3143, ADR-068): one table through iDempiere's Query with the role's access
+     * filter, filters as column, operator and value, values only as bind parameters. The first choice for reading
+     * data; {@link #queryDatabase} only for what it cannot do.
+     */
     @ToolHints(readOnly = true)
-    @Tool("Execute a read-only SQL SELECT query against the iDempiere ERP database. " +
+    @Tool("FIRST CHOICE for reading ERP data: rows of ONE iDempiere table, filtered by the user's role. " +
+          "Give the table, the columns you need, filters (column, operator, value; all must hold), the order " +
+          "(e.g. 'DateOrdered DESC') and the number of rows. Each foreign key column also returns the referenced " +
+          "record's name as '<column>.name' (e.g. C_BPartner_ID.name), so no second query is needed for names. " +
+          "Dates as yyyy-MM-dd, Yes/No columns as Y or N. Example: table C_Order, columns [DocumentNo, " +
+          "DateOrdered, C_BPartner_ID, GrandTotal, DocStatus], filters [{column: IsSOTrx, operator: '=', value: " +
+          "'Y'}, {column: DocStatus, operator: in, value: 'CO,CL'}], orderBy ['DateOrdered DESC'], maxRows 10. " +
+          "The document type of an order or invoice is C_DocTypeTarget_ID (C_DocType_ID is 0 until it is processed). " +
+          "Use queryDatabase only for what this " +
+          "tool cannot do: sums, counts, grouping.")
+    public String readTable(
+        @P(name = "tableName", value = "Table name, e.g. C_Order") String tableName,
+        @P(name = "columns", value = "Columns to return; empty for all columns the role may read", required = false) List<String> columns,
+        @P(name = "filters", value = "Filters; all must hold", required = false) List<StructuredRead.Filter> filters,
+        @P(name = "orderBy", value = "Order, e.g. ['DateOrdered DESC', 'DocumentNo']", required = false) List<String> orderBy,
+        @P(name = "maxRows", value = "Rows to return (default 50, max 500)", required = false) Integer maxRows,
+        @P(name = "purpose", value = "Purpose of the read, for the audit log", required = false) String purpose
+    ) {
+        String toolName = "readTable";
+        String args = "{\"tableName\": \"" + tableName + "\", \"filters\": \"" + truncate(String.valueOf(filters), 100)
+            + "\"}";
+        fireToolStart(toolName, args);
+        long startTime = System.currentTimeMillis();
+
+        SecureQueryRequest request = new SecureQueryRequest();
+        request.setCtx(ctx);
+        request.setProviderId(provider.getAIG_Provider_ID());
+        request.setQueryPurpose(purpose != null && !purpose.isBlank() ? purpose : "AI Agent Read: " + tableName);
+
+        ADTableMeta meta = tableName != null ? ADSchemaCache.get().getTableMetadata(tableName.trim()) : null;
+        if (meta == null) {
+            String tableError = validateTableName(tableName);
+            request.setSql("readTable " + tableName);
+            executor.auditRejectedQuery(request, tableError, System.currentTimeMillis() - startTime);
+            return handleQueryFailure(toolName, tableError, null);
+        }
+
+        SecureQueryResult result = executor.readTable(request, meta, columns, filters, orderBy, maxRows,
+            this::visibleTable); // a refusal throws SecurityException, audited, and stops the agent
+        if (!result.isSuccess()) {
+            return handleQueryFailure(toolName, result.getErrorMessage(), null);
+        }
+        queryFailureCount = 0;
+        JSONObject response = new JSONObject();
+        response.put("table", meta.getTableName());
+        response.put("rows", result.getRows());
+        if (result.getRowCount() >= (maxRows == null || maxRows < 1 ? StructuredRead.DEFAULT_ROWS
+                : Math.min(maxRows, StructuredRead.MAX_ROWS))) {
+            response.put("more", "There may be more rows: add filters or raise maxRows.");
+        }
+        String resultStr = response.toString();
+        fireToolComplete(toolName, result.getRowCount() + " rows (" + (System.currentTimeMillis() - startTime) + "ms)");
+        return resultStr;
+    }
+
+    @ToolHints(readOnly = true)
+    @Tool("Fallback for what readTable cannot do (sums, counts, grouping): a read-only SQL SELECT on the iDempiere " +
+          "database. Prefer readTable to read rows. " +
           "Results are filtered by user's role permissions. Returns JSON array of rows with schemaHints. " +
           "Query standard iDempiere tables directly; tables and columns are checked against the dictionary and an " +
           "error lists the exact columns. Call prepareQuery() only when unsure about a table. " +
@@ -862,6 +925,9 @@ public class ERPTools {
      * Mirrors QueryToolLogic.generateSchemaHints() from idempiere-hub.
      */
     private JSONObject generateSchemaHints(String sql) {
+        if (sql == null) {
+            return null; // readTable: the error already lists the table's columns
+        }
         ADSchemaCache schemaCache = ADSchemaCache.get();
         Set<String> tableNames = new LinkedHashSet<String>();
         Matcher matcher = TABLE_NAME_PATTERN.matcher(sql);
@@ -1185,7 +1251,8 @@ public class ERPTools {
             return null;
         }
         String msg = "Free SQL queries are switched off for this tenant (" + SYSCONFIG_QUERY_DATABASE_ENABLED
-            + "=N). Answer without database data, or tell the user an administrator can switch them on.";
+            + "=N). Read the rows with readTable instead; for sums, counts or grouping tell the user an administrator can"
+            + " switch free SQL on.";
         fireToolError(toolName, msg);
         return createErrorResponse(msg);
     }

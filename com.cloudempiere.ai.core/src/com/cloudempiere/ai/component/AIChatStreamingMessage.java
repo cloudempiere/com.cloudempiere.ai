@@ -1124,6 +1124,7 @@ public class AIChatStreamingMessage extends Div {
                 messageKey = "AIG_LookupRecord";
                 break;
             case "searchRecords":
+            case "readTable": // CLD-3143: "Searching records..."
                 messageKey = "AIG_SearchRecords";
                 break;
             case "getTableMetadata":
