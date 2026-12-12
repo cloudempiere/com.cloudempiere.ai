@@ -89,7 +89,8 @@ This document tracks features, implementation status, and version compatibility 
 | **Role-Based Security** | 0.3.0 | ✅ Done | Queries filtered by AD_Client_ID, AD_Org_ID, AD_Role_ID |
 | **Chat Ownership & Sharing** | 0.16.0 | ✅ Done | Multi-user chat access control (ADR-036) |
 | **Natural Language Queries** | 0.9.0 | ✅ Done | "Show me pending orders over $10k" |
-| **9 ERP Tools** | 0.9.0 | ✅ Done | Database query, lookup, search, metadata |
+| **Structured Data Tool** | vNext | ✅ Done | `readTable`: one table, typed filters as bind values, role access filter through iDempiere's `Query`, names of referenced records; free SQL only for aggregates (ADR-068, CLD-3143) |
+| **10 ERP Tools** | 0.9.0 | ✅ Done | Structured read (`readTable`), database query, lookup, search, metadata |
 | **Business Object Shortcuts** | 0.9.0 | ✅ Done | getBusinessPartner, getProduct, getOrder |
 | **Conversation Memory** | 0.6.0 | ✅ Done | Session-based chat history (20 messages) |
 | **Streaming Responses** | 0.9.0 | ✅ Done | Real-time token streaming for better UX |

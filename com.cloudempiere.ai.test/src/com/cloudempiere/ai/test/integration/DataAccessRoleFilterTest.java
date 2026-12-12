@@ -38,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.cloudempiere.ai.database.StructuredRead.Filter;
 import com.cloudempiere.ai.guardrails.SecurityViolationLog;
 import com.cloudempiere.ai.guardrails.dto.GuardResult;
 import com.cloudempiere.ai.model.MAIProvider;
@@ -199,6 +200,81 @@ class DataAccessRoleFilterTest extends AbstractTestCase {
         // free WHERE text is free SQL too
         String search = tools().searchRecords(TABLE, "IsActive='Y'", 5);
         assertThat(new JSONObject(search).getString("message")).contains("switched off");
+        // the structured tool is not free SQL: it still answers
+        String read = tools().readTable(TABLE, List.of("Name"), null, null, 1, "test");
+        assertThat(new JSONObject(read).optBoolean("error")).as(read).isFalse();
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // CLD-3143 (ADR-068): the structured data tool
+
+    @Test
+    @DisplayName("readTable returns only the columns the role may read, and names of referenced records")
+    void readTableReturnsReadableColumnsWithNames() {
+        int id = DictionaryIDs.C_BPartner.JOE_BLOCK.id;
+        String answer = tools().readTable(TABLE, null,
+            List.of(new Filter("C_BPartner_ID", "=", String.valueOf(id))), null, 5, "test");
+        JSONArray rows = new JSONObject(answer).getJSONArray("rows");
+        assertThat(rows.length()).as(answer).isEqualTo(1);
+        assertThat(rows.getJSONObject(0).getString("Value")).isEqualTo("JoeBlock");
+        assertThat(answer).doesNotContainIgnoringCase(HIDDEN_COLUMN);
+        // a foreign key comes with the referenced record's name
+        assertThat(rows.getJSONObject(0).optString("C_BP_Group_ID.name")).as(answer).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("readTable refuses a hidden column in select, filter and order, and a denied table; each is audited")
+    void readTableRefusesWhatTheRoleMayNotRead() {
+        assertThatThrownBy(() -> tools().readTable(TABLE, List.of("Name", HIDDEN_COLUMN), null, null, 5, "test"))
+            .isInstanceOf(SecurityException.class).hasMessageContaining(HIDDEN_COLUMN);
+        assertThatThrownBy(() -> tools().readTable(TABLE, List.of("Name"),
+            List.of(new Filter(HIDDEN_COLUMN, ">", "1000")), null, 5, "test")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> tools().readTable(TABLE, List.of("Name"), null, List.of(HIDDEN_COLUMN + " DESC"),
+            5, "test")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> tools().readTable(DENIED_TABLE, null, null, null, 5, "test"))
+            .isInstanceOf(SecurityException.class);
+        // a sensitive column can be selected (redacted), but a filter on it would probe the value
+        assertThatThrownBy(() -> tools().readTable(TABLE, List.of("Name"), List.of(new Filter("TaxID", "like", "1%")),
+            null, 5, "test")).isInstanceOf(SecurityException.class).hasMessageContaining("sensitive");
+
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_QueryAudit WHERE Created>=? AND AD_Role_ID=?"
+            + " AND AIGQueryStatus='P'", start, ROLE)).isEqualTo(5);
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_SecurityViolation WHERE Created>=?"
+            + " AND AD_Role_ID=? AND AIGViolationSource=?", start, ROLE, SecurityViolationLog.QUERY)).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("readTable applies the role's row filter: only the login tenant and shared records")
+    void readTableAppliesTheRowFilter() {
+        int client = Env.getAD_Client_ID(Env.getCtx());
+        String answer = tools().readTable(TABLE, List.of("AD_Client_ID"), null, null, 500, "test");
+        JSONArray rows = new JSONObject(answer).getJSONArray("rows");
+        assertThat(rows.length()).as(answer).isPositive();
+        for (int i = 0; i < rows.length(); i++) {
+            assertThat(rows.getJSONObject(i).getInt("AD_Client_ID")).isIn(0, client);
+        }
+        assertThat(DB.getSQLValueStringEx(null, "SELECT AIGSecuredSQL FROM AIG_QueryAudit WHERE Created>=?"
+            + " AND AD_Role_ID=? AND AIGQueryStatus='S' ORDER BY Created DESC FETCH FIRST 1 ROWS ONLY", start, ROLE))
+            .as("the audit keeps the SQL with the access filter").contains("AD_Client_ID IN");
+    }
+
+    @Test
+    @DisplayName("readTable passes SQL text in a value as data, not as SQL")
+    void readTableValuesAreData() {
+        String answer = tools().readTable(TABLE, List.of("Name"),
+            List.of(new Filter("Name", "=", "x' OR '1'='1")), null, 5, "test");
+        assertThat(new JSONObject(answer).getJSONArray("rows").length()).as(answer).isZero();
+
+        // contains escapes % and _ and states the escape character: runs on the database as written
+        String joe = tools().readTable(TABLE, List.of("Value"), List.of(new Filter("Value", "contains", "oeblo")),
+            null, 5, "test");
+        assertThat(new JSONObject(joe).getJSONArray("rows").toString()).as(joe).contains("JoeBlock");
+        String literal = tools().readTable(TABLE, List.of("Value"), List.of(new Filter("Value", "contains", "%")),
+            null, 5, "test");
+        assertThat(new JSONObject(literal).optBoolean("error")).as(literal).isFalse();
+
+        String mistake = tools().readTable(TABLE, List.of("Nmae"), null, null, 5, "test");
+        assertThat(new JSONObject(mistake).getString("message")).contains("Name");
     }
 
     @Test

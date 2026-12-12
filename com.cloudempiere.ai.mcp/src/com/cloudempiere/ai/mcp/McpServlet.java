@@ -60,7 +60,9 @@ public class McpServlet extends HttpServlet {
 
     static final String INSTRUCTIONS = "Tools of the CloudEmpiere iDempiere ERP AI assistant. "
         + "Every call runs with your iDempiere role: you see only the tables, columns and records it may read. "
-        + "Use listTables and getTableMetadata to find tables and columns before writing a query.";
+        + "Read data with readTable first: one table, columns, filters as column, operator and value, an order; "
+        + "foreign keys come with the referenced record's name. Use listTables and getTableMetadata to find tables "
+        + "and columns. queryDatabase (SQL) is only for sums, counts and grouping.";
 
     private transient McpRequestHandler handler;
     private transient ServiceTracker<RequestContextService, RequestContextService> requestContextTracker;

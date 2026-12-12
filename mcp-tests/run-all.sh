@@ -126,8 +126,11 @@ check "malformed JSON: 400 with -32700" $?
 
 echo "Tools"
 post '{"jsonrpc":"2.0","id":5,"method":"tools/list"}'
-[ "$STATUS" = 200 ] && has '[.result.tools[].name] as $n | ($n | index("listTables")) and ($n | index("getTableMetadata")) and ($n | index("queryDatabase"))'
-check "tools/list has listTables, getTableMetadata, queryDatabase" $?
+[ "$STATUS" = 200 ] && has '[.result.tools[].name] as $n | ($n | index("listTables")) and ($n | index("getTableMetadata")) and ($n | index("queryDatabase")) and ($n | index("readTable"))'
+check "tools/list has listTables, getTableMetadata, queryDatabase, readTable" $?
+# readTable names its parameters (CLD-3143); the older tools are still arg0, arg1, ...
+has '.result.tools[] | select(.name == "readTable") | .inputSchema.properties | has("tableName") and has("filters")'
+check "readTable takes tableName, columns, filters, orderBy, maxRows" $?
 has 'all(.result.tools[]; .inputSchema.type == "object")'
 check "every tool has an object input schema" $?
 
@@ -148,6 +151,14 @@ echo "Refusals (each refused query writes an AIG_SecurityViolation row)"
 call_tool 9 queryDatabase "{\"arg0\":\"SELECT row_to_json(t) FROM $MCP_TABLE t\",\"arg1\":1,\"arg2\":\"mcp-tests refusal\"}"
 [ "$STATUS" = 200 ] && tool_text | grep -qi 'whole row'
 check "queryDatabase refuses a whole row" $?
+
+call_tool 20 readTable "{\"tableName\":\"$MCP_TABLE\",\"columns\":[\"${MCP_TABLE}_ID\"],\"filters\":[{\"column\":\"${MCP_TABLE}_ID\",\"operator\":\"gt\",\"value\":\"0\"}],\"maxRows\":2,\"purpose\":\"mcp-tests\"}"
+[ "$STATUS" = 200 ] && has '.result.isError == false' && tool_text | grep -q '"rows"'
+check "readTable reads $MCP_TABLE with a filter" $?
+
+call_tool 21 readTable "{\"tableName\":\"$MCP_TABLE\",\"orderBy\":[\"${MCP_TABLE}_ID; DROP TABLE x\"]}"
+[ "$STATUS" = 200 ] && tool_text | grep -q 'Order item'
+check "readTable refuses an order item that is not a column" $?
 
 # WHERE 1=0: even if both guards (validator, read-only connection) broke, nothing would be deleted
 call_tool 10 queryDatabase '{"arg0":"DELETE FROM AD_User WHERE 1=0","arg1":1,"arg2":"mcp-tests refusal"}'

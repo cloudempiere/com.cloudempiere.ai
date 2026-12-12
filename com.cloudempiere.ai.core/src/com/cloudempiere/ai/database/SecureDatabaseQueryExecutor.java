@@ -16,9 +16,15 @@ package com.cloudempiere.ai.database;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,6 +32,9 @@ import java.util.regex.Pattern;
 import org.osgi.service.component.annotations.Component;
 import org.compiere.model.AccessSqlParser;
 import org.compiere.model.MRole;
+import org.compiere.model.MTable;
+import org.compiere.model.PO;
+import org.compiere.model.Query;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
@@ -33,6 +42,8 @@ import org.compiere.util.Trx;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.cloudempiere.ai.database.dto.ADColumnMeta;
+import com.cloudempiere.ai.database.dto.ADTableMeta;
 import com.cloudempiere.ai.database.dto.SecureQueryRequest;
 import com.cloudempiere.ai.database.dto.SecureQueryResult;
 import com.cloudempiere.ai.guardrails.SecurityViolationLog;
@@ -307,6 +318,229 @@ public class SecureDatabaseQueryExecutor {
         }
 
         return result;
+    }
+
+    /** Suffix of the field that carries a referenced record's name, e.g. {@code C_BPartner_ID.name} */
+    public static final String NAME_SUFFIX = ".name";
+
+    /**
+     * The structured data tool (CLD-3143, ADR-068): reads one table through iDempiere's {@link Query} with the
+     * caller's role access filter. The WHERE clause comes from {@link StructuredRead}, built from the dictionary with
+     * every value as a bind parameter; no SQL text of the model is used.
+     *
+     * <p>Rights and audit as in {@link #executeQuery}: the login user's role (ADR-007); table and column access of
+     * the role; sensitive values redacted; every read in AIG_QueryAudit; a refusal also in AIG_SecurityViolation.
+     * Each selected foreign key also gets the referenced record's name ({@code <column>.name}), read with the same
+     * access filter, so the model needs no second query for names (CLD-2435).
+     *
+     * @param request      context, provider and purpose; its SQL is set to the query read, for the audit
+     * @param table        the table's metadata (all columns)
+     * @param columns      columns to return; empty = all the role may read
+     * @param filters      filters, all must hold
+     * @param order        {@code Column [ASC|DESC]} items
+     * @param maxRows      rows to return
+     * @param visibleTable a table's metadata as the caller's role sees it, null when it may not read it
+     * @return the rows; a failed result with the message when the request was wrong (the model can correct it)
+     * @throws SecurityException when the role may not read the table or a named column (audited)
+     */
+    public SecureQueryResult readTable(SecureQueryRequest request, ADTableMeta table, List<String> columns,
+            List<StructuredRead.Filter> filters, List<String> order, Integer maxRows,
+            Function<String, ADTableMeta> visibleTable) {
+        long startTime = System.currentTimeMillis();
+        SecureQueryResult result = new SecureQueryResult();
+        Properties ctx = request.getCtx();
+        int loggedInUserId = Env.getAD_User_ID(ctx);
+        if (request.getSql() == null) {
+            request.setSql("readTable " + table.getTableName());
+        }
+        List<String> tables = new ArrayList<>();
+        tables.add(table.getTableName());
+        result.setTablesAccessed(tables);
+        try {
+            if (!AuthorisedUserContext.hasLogin(ctx)) {
+                throw new SecurityException("AI query without an authorised user: the context has no tenant, role or user");
+            }
+            MAIProvider provider = new MAIProvider(ctx, request.getProviderId(), null);
+            if (provider.get_ID() == 0) {
+                throw new SecurityException("AI Provider not found: " + request.getProviderId());
+            }
+            if (provider.getAD_User_ID() <= 0) {
+                throw new SecurityException("AI Provider does not have a designated AI User (AD_User_ID). " +
+                    "Please configure an AI user account for this provider.");
+            }
+            MRole role = callerRights(ctx);
+            result.setUserId(provider.getAD_User_ID());
+            result.setRoleId(role.getAD_Role_ID());
+            result.setRoleName(role.getName());
+
+            int tableId = table.getAdTableId();
+            if (!role.isTableAccess(tableId, true)) {
+                throw new SecurityException("Logged-in user's role does not have access to table: " + table.getTableName());
+            }
+            StructuredRead read = StructuredRead.plan(table, ColumnAccessGuard.hiddenColumns(role, tableId),
+                ColumnAccessGuard.sensitiveColumns(tableId), columns, filters, order, maxRows);
+            request.setSql(read.describe());
+
+            Query query = new Query(ctx, MTable.get(ctx, tableId),
+                    read.getWhereClause().isEmpty() ? null : read.getWhereClause(), null)
+                .setParameters(read.getParameters())
+                .setApplyAccessFilter(true, false)
+                .selectColumns(read.getSelectColumns().toArray(new String[0]))
+                .setPageSize(read.getMaxRows())
+                .setQueryTimeout(DEFAULT_TIMEOUT_MS / 1000);
+            if (!read.getOrderBy().isEmpty()) {
+                query.setOrderBy(read.getOrderBy());
+            }
+            result.setSecuredSQL(query.getSQL());
+            List<PO> records = query.list();
+
+            JSONArray columnNames = new JSONArray();
+            read.getSelectColumns().forEach(columnNames::put);
+            JSONArray rows = new JSONArray();
+            for (PO record : records) {
+                JSONObject row = new JSONObject();
+                for (String column : read.getSelectColumns()) {
+                    row.put(column, read.getRedacted().contains(column) ? "***REDACTED***" : jsonValue(record.get_Value(column)));
+                }
+                rows.put(row);
+            }
+            try {
+                addReferenceNames(ctx, table, read, rows, visibleTable);
+            } catch (RuntimeException e) {
+                // names are extra: the rows stand without them
+                log.warning("AI structured read: names of referenced records not read: " + e.getMessage());
+            }
+
+            result.setColumns(columnNames);
+            result.setRows(rows);
+            result.setRowCount(rows.length());
+            result.setStatus(MAIQueryAudit.AIGQUERYSTATUS_Success);
+            result.setTotalExecutionTimeMs(System.currentTimeMillis() - startTime);
+            auditQuery(request, result, MAIQueryAudit.AIGQUERYSTATUS_Success, null, result.getTotalExecutionTimeMs(),
+                loggedInUserId);
+        } catch (SecurityException e) {
+            result.setStatus(MAIQueryAudit.AIGQUERYSTATUS_PermissionDenied);
+            result.setErrorMessage(e.getMessage());
+            result.setTotalExecutionTimeMs(System.currentTimeMillis() - startTime);
+            log.log(Level.WARNING, "Security violation in AI structured read", e);
+            int auditId = auditQuery(request, result, MAIQueryAudit.AIGQUERYSTATUS_PermissionDenied, e.getMessage(),
+                result.getTotalExecutionTimeMs(), loggedInUserId);
+            SecurityViolationLog.record(ctx, request.getProviderId(), SecurityViolationLog.QUERY,
+                SecurityViolationLog.QUERY_DENIED, e.getMessage(), auditId);
+            throw e;
+        } catch (IllegalArgumentException e) {
+            // the model's request is wrong (unknown column, operator or value): it can correct it
+            result.setStatus(MAIQueryAudit.AIGQUERYSTATUS_Error);
+            result.setErrorMessage(e.getMessage());
+            result.setTotalExecutionTimeMs(System.currentTimeMillis() - startTime);
+            auditQuery(request, result, MAIQueryAudit.AIGQUERYSTATUS_Error, e.getMessage(),
+                result.getTotalExecutionTimeMs(), loggedInUserId);
+        } catch (Exception e) {
+            result.setStatus(MAIQueryAudit.AIGQUERYSTATUS_Error);
+            result.setTotalExecutionTimeMs(System.currentTimeMillis() - startTime);
+            String rejected = databaseRejection(e);
+            if (rejected != null) {
+                // the database refused a value or comparison (e.g. a text too long): the model can correct the call
+                result.setErrorMessage(rejected);
+                log.warning("AI structured read rejected by the database: " + rejected);
+                auditQuery(request, result, MAIQueryAudit.AIGQUERYSTATUS_Error, rejected,
+                    result.getTotalExecutionTimeMs(), loggedInUserId);
+                return result;
+            }
+            result.setErrorMessage(e.getMessage());
+            log.log(Level.SEVERE, "Error executing AI structured read", e);
+            auditQuery(request, result, MAIQueryAudit.AIGQUERYSTATUS_Error, e.getMessage(),
+                result.getTotalExecutionTimeMs(), loggedInUserId);
+            throw new RuntimeException("Query execution failed", e);
+        }
+        return result;
+    }
+
+    /**
+     * Adds {@code <column>.name} to every row for each selected foreign key: one {@link Query} per referenced table,
+     * with the role's access filter. A referenced table the role may not read, or one without a single key column
+     * or name columns, gives no names.
+     */
+    private static void addReferenceNames(Properties ctx, ADTableMeta table, StructuredRead read, JSONArray rows,
+            Function<String, ADTableMeta> visibleTable) {
+        for (String column : read.getSelectColumns()) {
+            ADColumnMeta col = table.getColumn(column);
+            String target = col != null ? col.getForeignTable() : null;
+            if (target == null || read.getRedacted().contains(column)) {
+                continue;
+            }
+            ADTableMeta targetMeta = visibleTable.apply(target);
+            MTable targetTable = targetMeta != null ? MTable.get(ctx, targetMeta.getAdTableId()) : null;
+            if (targetTable == null || targetTable.getKeyColumns() == null || targetTable.getKeyColumns().length != 1) {
+                continue;
+            }
+            List<String> nameColumns = new ArrayList<>();
+            for (String name : targetMeta.getIdentifierColumns()) {
+                if (!ColumnAccessGuard.isSensitive(name)) {
+                    nameColumns.add(name);
+                }
+            }
+            LinkedHashSet<Integer> ids = new LinkedHashSet<>();
+            for (int i = 0; i < rows.length(); i++) {
+                Object id = rows.getJSONObject(i).opt(column);
+                if (id instanceof Number && ((Number) id).intValue() >= 0) {
+                    ids.add(((Number) id).intValue());
+                }
+            }
+            if (nameColumns.isEmpty() || ids.isEmpty()) {
+                continue;
+            }
+            String key = targetTable.getKeyColumns()[0];
+            StringBuilder in = new StringBuilder(key).append(" IN (");
+            for (int i = 0; i < ids.size(); i++) {
+                in.append(i == 0 ? "?" : ",?");
+            }
+            List<String> select = new ArrayList<>();
+            select.add(key);
+            select.addAll(nameColumns);
+            List<PO> referenced = new Query(ctx, targetTable, in.append(')').toString(), null)
+                .setParameters(new ArrayList<Object>(ids))
+                .setApplyAccessFilter(true, false)
+                .selectColumns(select.toArray(new String[0]))
+                .setQueryTimeout(DEFAULT_TIMEOUT_MS / 1000)
+                .list();
+            Map<Integer, String> names = new HashMap<>();
+            for (PO po : referenced) {
+                List<String> parts = new ArrayList<>();
+                for (String name : nameColumns) {
+                    Object value = po.get_Value(name);
+                    if (value != null && !value.toString().isBlank()) {
+                        parts.add(value.toString());
+                    }
+                }
+                names.put(po.get_ValueAsInt(key), String.join(" ", parts));
+            }
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                Object id = row.opt(column);
+                if (id instanceof Number && names.containsKey(((Number) id).intValue())) {
+                    row.put(column + NAME_SUFFIX, names.get(((Number) id).intValue()));
+                }
+            }
+        }
+    }
+
+    /** A PO value as JSON: numbers as numbers, Yes/No as Y/N, dates as text (without a midnight time) */
+    static Object jsonValue(Object value) {
+        if (value == null) {
+            return JSONObject.NULL;
+        }
+        if (value instanceof Boolean) {
+            return ((Boolean) value) ? "Y" : "N";
+        }
+        if (value instanceof Timestamp) {
+            String text = value.toString();
+            return text.endsWith(" 00:00:00.0") ? text.substring(0, 10) : text.replaceFirst("\\.0$", "");
+        }
+        if (value instanceof BigDecimal || value instanceof Number) {
+            return value;
+        }
+        return value.toString();
     }
 
     /**

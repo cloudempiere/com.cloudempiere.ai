@@ -118,7 +118,7 @@
 
 ---
 
-## Schema, Prompts, Commands and Usage (060–067)
+## Schema, Prompts, Commands and Usage (060–068)
 
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
@@ -129,6 +129,7 @@
 | [064](adr/064-ai-consumes-platform-commands.md) | AI Consumes Platform Commands (workspace ADR-136) | 📋 Proposed — the SPI it builds on is wired: `AIToolProviders.collect()` from chat (`AIService.java:656,1191,1816,1890`) and MCP (`McpServlet.java:173`); no provider implements it yet |
 | [065](adr/065-usage-recording-per-request.md) | Usage Recording per Request | ✅ Implemented — `UsageCountingChatModel` + `UsageRecorder` in `AIService` (`recordUsage`, streaming completion); `MAIBudget.refreshFromUsage` |
 | [067](adr/067-ai-data-access-columns-and-violations.md) | AI Data Access by Column, Security Violation Log | ✅ Implemented — `ColumnAccessGuard` in `SecureDatabaseQueryExecutor`; role-filtered schema tools in `ERPTools`; `AIG_QUERY_DATABASE_ENABLED`; `SecurityViolationLog` → `AIG_SecurityViolation` (CLD-2546) |
+| [068](adr/068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | ✅ Implemented — `readTable` in `ERPTools` → `SecureDatabaseQueryExecutor.readTable` (core `Query` with the role's access filter, `StructuredRead` builds the WHERE clause with bind values, names of referenced records); `queryDatabase` only for sums, counts and grouping |
 
 ---
 
@@ -136,7 +137,7 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 23 | 002, 003, 004, 006, 007, 008, 013, 031, 033, 035, 037, 038, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 067 |
+| ✅ Implemented | 24 | 002, 003, 004, 006, 007, 008, 013, 031, 033, 035, 037, 038, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 067, 068 |
 | 🚧 Partial / present, not called | 23 | 009, 010, 011, 012, 014, 015, 016, 018, 019, 026, 029, 032, 036, 039, 040, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |
