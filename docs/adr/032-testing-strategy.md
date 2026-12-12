@@ -57,6 +57,17 @@ The com.cloudempiere.ai plugin requires a comprehensive, automated testing strat
 - [ ] MCP Inspector CLI validation (blocked — MCP not yet implemented, ADR-003)
 - [ ] Code coverage > 70% — measured since CLD-3134 (`./run-unit-tests.sh --coverage`, JaCoCo in CI): 14.5 % of lines for the unit tier on 2026-12-11; guardrails 87.6 %, mcp 73.5 %, core 71.6 %
 
+## Update 2026-12-12 (CLD-3134)
+
+The decision stands; how it is carried out changed. The sections below show the plan of 2025-12-03 and are out of
+date where they differ from this note.
+
+- Unit tests run on a plain JVM with `./run-unit-tests.sh` in GitHub Actions on every pull request, with JaCoCo
+  coverage. Integration tests run locally only. Current state: [TESTING.md](../TESTING.md).
+- The E2E checks of the MCP server are `mcp-tests/run-all.sh`, curl and jq against our own endpoint `/ai-mcp`
+  (`McpServlet`). `McpServletTest` covers the servlet in the unit tier. MCP Inspector is an optional manual client,
+  no longer the test runner; `test-mcp-tools.sh`, `fixtures/` and `config/inspector-config.json` were removed.
+
 ## Testing Architecture
 
 ### Test Layers

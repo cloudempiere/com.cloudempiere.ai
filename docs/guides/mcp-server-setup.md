@@ -162,6 +162,9 @@ curl -s https://<server>/ai-mcp -H "Authorization: Bearer $TOKEN" -H 'Content-Ty
 **MCP Inspector:** `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*, URL `https://<server>/ai-mcp`,
 header `Authorization: Bearer <token>`.
 
+**Check a server:** `./mcp-tests/run-all.sh` runs the checks of [mcp-tests/README.md](../../mcp-tests/README.md)
+(token, protocol, tools, refused queries) against an endpoint.
+
 ## Adding tools from another bundle
 
 A domain bundle (for example a bundle with warehouse or invoice tools) can add its own tools. They then appear in the

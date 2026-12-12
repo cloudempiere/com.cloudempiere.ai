@@ -51,6 +51,14 @@ installed at once"), because the previous build is still in `com.cloudempiere.ai
 
 Provider tests skip themselves (`assumeTrue`) when `ANTHROPIC_API_KEY` or the AWS credentials are not set.
 
+## MCP end-to-end checks
+
+`mcp-tests/run-all.sh` checks the AI MCP server (`McpServlet`, `POST <server>/ai-mcp`) on a running server with
+curl and jq: the token check, the protocol (initialize, ping, notifications, errors), `tools/list`, calls of
+`listTables`, `getTableMetadata` and `queryDatabase`, and refused queries. Setup and variables:
+[mcp-tests/README.md](../mcp-tests/README.md). The servlet itself also has a unit test, `McpServletTest`, that runs
+in CI.
+
 ## Coverage baseline
 
 Unit tier, 2026-12-11, master 0422a74 plus CLD-3134 (830 tests, all green): **14.5 %** of lines

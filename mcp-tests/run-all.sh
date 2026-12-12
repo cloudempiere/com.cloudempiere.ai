@@ -1,165 +1,163 @@
 #!/bin/bash
 #
-# MCP E2E Test Runner
-# Runs all MCP Inspector tests for iDempiere MCP Server
+# End-to-end checks of the AI MCP server (McpServlet, POST <server>/ai-mcp) on a running iDempiere.
+# Plain curl + jq: each check sends one JSON-RPC request and checks the HTTP status and the reply.
 #
-# Usage: ./mcp-tests/run-all.sh
+# Usage:   ./mcp-tests/run-all.sh
+# Needs:   curl, jq; a running server with com.cloudempiere.ai.mcp; a caller whose role has AI access
+#          (docs/guides/mcp-server-setup.md, steps 1-3)
 #
+# Environment:
+#   MCP_URL        endpoint, default $IDEMPIERE_URL/ai-mcp
+#   MCP_TOKEN      bearer token of the caller (without "Bearer ")
+#                  without it the token comes from scripts/idempiere-mcp-token.sh
+#                  (IDEMPIERE_URL, IDEMPIERE_CLIENT_ID, IDEMPIERE_PIN, optional IDEMPIERE_USER)
+#   MCP_TABLE      a table the caller's role may read, default C_BPartner
+#   MCP_INSECURE   1 = accept a self-signed certificate (local server on https://localhost:8443)
+#
+# Exit code: 0 when every check passes, 1 otherwise. Each request and reply is logged in mcp-tests/results/.
 
-set -e
+set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RESULTS_DIR="${SCRIPT_DIR}/results"
-CONFIG_FILE="${SCRIPT_DIR}/config/inspector-config.json"
+RESULTS_DIR="$SCRIPT_DIR/results"
+MCP_URL="${MCP_URL:-${IDEMPIERE_URL:-}/ai-mcp}"
+MCP_TABLE="${MCP_TABLE:-C_BPartner}"
+CURL_OPTS=(-sS --max-time 60)
+[ "${MCP_INSECURE:-0}" = "1" ] && CURL_OPTS+=(-k)
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+for tool in curl jq; do
+    command -v "$tool" >/dev/null || { echo "ERROR: $tool is not installed"; exit 1; }
+done
+if [ "$MCP_URL" = "/ai-mcp" ]; then
+    echo "ERROR: set MCP_URL (or IDEMPIERE_URL)"
+    exit 1
+fi
+if [ -z "${MCP_TOKEN:-}" ]; then
+    HEADER_JSON=$("$SCRIPT_DIR/../scripts/idempiere-mcp-token.sh") || { echo "ERROR: no token (set MCP_TOKEN)"; exit 1; }
+    MCP_TOKEN=$(printf '%s' "$HEADER_JSON" | jq -r '.Authorization' | sed 's/^Bearer //')
+fi
 
-# Create results directory
-mkdir -p "${RESULTS_DIR}"
+mkdir -p "$RESULTS_DIR"
+LOG="$RESULTS_DIR/run-$(date +%Y%m%d-%H%M%S).log"
+PASSED=0
+FAILED=0
 
-# Log file
-LOG_FILE="${RESULTS_DIR}/test-run-$(date +%Y%m%d-%H%M%S).log"
-
-echo "==========================================="
-echo "MCP E2E Test Suite"
-echo "==========================================="
-echo "Started: $(date)"
-echo "Results: ${RESULTS_DIR}"
-echo "Log: ${LOG_FILE}"
-echo ""
-
-# Check prerequisites
-check_prerequisites() {
-    echo "Checking prerequisites..."
-
-    # Check Node.js
-    if ! command -v node &> /dev/null; then
-        echo -e "${RED}ERROR: Node.js is not installed${NC}"
-        exit 1
-    fi
-    echo "  - Node.js: $(node --version)"
-
-    # Check npx
-    if ! command -v npx &> /dev/null; then
-        echo -e "${RED}ERROR: npx is not available${NC}"
-        exit 1
-    fi
-    echo "  - npx: available"
-
-    # Check Java
-    if ! command -v java &> /dev/null; then
-        echo -e "${RED}ERROR: Java is not installed${NC}"
-        exit 1
-    fi
-    echo "  - Java: $(java -version 2>&1 | head -1)"
-
-    # Check MCP server JAR exists
-    MCP_SERVER_JAR="${HOME}/github/idempiere-mcp-server/target/idempiere-mcp-server-1.0.0-SNAPSHOT.jar"
-    if [ ! -f "${MCP_SERVER_JAR}" ]; then
-        echo -e "${YELLOW}WARNING: MCP server JAR not found at ${MCP_SERVER_JAR}${NC}"
-        echo "  Please build idempiere-mcp-server first"
-        return 1
-    fi
-    echo "  - MCP Server JAR: found"
-
-    # Check CLI JAR exists
-    CLI_JAR="${HOME}/github/cloudempiere-cli/target/idempiere-cli-1.26.0-SNAPSHOT-runner.jar"
-    if [ ! -f "${CLI_JAR}" ]; then
-        echo -e "${YELLOW}WARNING: CLI JAR not found at ${CLI_JAR}${NC}"
-        echo "  Please build cloudempiere-cli first"
-        return 1
-    fi
-    echo "  - CLI JAR: found"
-
-    echo ""
-    return 0
+# post <body> [token|none|<other token>]: sets STATUS, HEADERS and BODY. The token is never logged.
+post() {
+    local body="$1" auth="${2:-token}" headers_file out
+    headers_file=$(mktemp)
+    local args=("${CURL_OPTS[@]}" -D "$headers_file" -o - -w '\n%{http_code}' -X POST "$MCP_URL"
+        -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data-binary "$body")
+    case "$auth" in
+        token) args+=(-H "Authorization: Bearer $MCP_TOKEN") ;;
+        none) ;;
+        *) args+=(-H "Authorization: Bearer $auth") ;;
+    esac
+    out=$(curl "${args[@]}")
+    STATUS="${out##*$'\n'}"
+    BODY="${out%$'\n'*}"
+    HEADERS=$(tr -d '\r' < "$headers_file")
+    rm -f "$headers_file"
+    printf '>>> %s\n<<< %s %s\n\n' "$body" "$STATUS" "$BODY" >> "$LOG"
 }
 
-# Run tool discovery test
-test_tool_discovery() {
-    echo "Test 1: Tool Discovery"
-    echo "---------------------"
-
-    # Try to list tools using MCP Inspector CLI
-    RESULT=$(npx @anthropic-ai/mcp-inspector \
-        --cli \
-        --server "java -jar ${HOME}/github/idempiere-mcp-server/target/idempiere-mcp-server-1.0.0-SNAPSHOT.jar" \
-        --command "tools/list" 2>&1 || true)
-
-    if echo "${RESULT}" | grep -q "listTables"; then
-        echo -e "${GREEN}PASS: listTables tool found${NC}"
+# check <name> <exit status of the condition>
+check() {
+    if [ "$2" = "0" ]; then
+        PASSED=$((PASSED + 1))
+        printf '  \033[0;32mPASS\033[0m %s\n' "$1"
     else
-        echo -e "${YELLOW}SKIP: Tool discovery test skipped (MCP Inspector not configured)${NC}"
-        echo "  To run: npm install -g @anthropic-ai/mcp-inspector"
-    fi
-
-    echo "${RESULT}" >> "${LOG_FILE}"
-    echo ""
-}
-
-# Run listTables test
-test_list_tables() {
-    echo "Test 2: listTables Tool"
-    echo "----------------------"
-
-    # Placeholder - actual test would call MCP Inspector
-    echo -e "${YELLOW}SKIP: Test requires MCP server running${NC}"
-    echo ""
-}
-
-# Run describeTable test
-test_describe_table() {
-    echo "Test 3: describeTable Tool"
-    echo "-------------------------"
-
-    # Placeholder - actual test would call MCP Inspector
-    echo -e "${YELLOW}SKIP: Test requires MCP server running${NC}"
-    echo ""
-}
-
-# Generate summary
-generate_summary() {
-    echo "==========================================="
-    echo "Test Summary"
-    echo "==========================================="
-    echo "Completed: $(date)"
-    echo ""
-    echo "Results saved to: ${LOG_FILE}"
-    echo ""
-
-    # Count results
-    PASS_COUNT=$(grep -c "PASS:" "${LOG_FILE}" 2>/dev/null || echo 0)
-    FAIL_COUNT=$(grep -c "FAIL:" "${LOG_FILE}" 2>/dev/null || echo 0)
-    SKIP_COUNT=$(grep -c "SKIP:" "${LOG_FILE}" 2>/dev/null || echo 0)
-
-    echo "Passed:  ${PASS_COUNT}"
-    echo "Failed:  ${FAIL_COUNT}"
-    echo "Skipped: ${SKIP_COUNT}"
-
-    # Exit with failure if any tests failed
-    if [ "${FAIL_COUNT}" -gt 0 ]; then
-        exit 1
+        FAILED=$((FAILED + 1))
+        printf '  \033[0;31mFAIL\033[0m %s (HTTP %s)\n' "$1" "$STATUS"
+        printf '%.300s\n' "$BODY" | sed 's/^/       /'
     fi
 }
 
-# Main execution
-main() {
-    echo "Starting MCP E2E tests..." >> "${LOG_FILE}"
+has() { printf '%s' "$BODY" | jq -e "$1" >/dev/null 2>&1; }
 
-    # Check prerequisites (don't fail on warnings)
-    check_prerequisites || true
-
-    # Run tests
-    test_tool_discovery
-    test_list_tables
-    test_describe_table
-
-    # Generate summary
-    generate_summary
+# call_tool <id> <name> <arguments json>
+call_tool() {
+    post "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"tools/call\",\"params\":{\"name\":\"$2\",\"arguments\":$3}}"
 }
+tool_text() { printf '%s' "$BODY" | jq -r '.result.content[0].text // empty' 2>/dev/null; }
 
-main "$@"
+echo "MCP end-to-end checks against $MCP_URL"
+echo "Log: $LOG"
+
+echo "Transport and authentication"
+post '{"jsonrpc":"2.0","id":1,"method":"ping"}' none
+case "$STATUS" in
+    000) echo "ERROR: no server at $MCP_URL"; exit 1 ;;
+    404) echo "ERROR: $MCP_URL not found: is com.cloudempiere.ai.mcp installed and active?"; exit 1 ;;
+esac
+[ "$STATUS" = 401 ] && printf '%s' "$HEADERS" | grep -qi '^WWW-Authenticate: Bearer'
+check "no token: 401 with WWW-Authenticate" $?
+
+post '{"jsonrpc":"2.0","id":1,"method":"ping"}' not-a-token
+[ "$STATUS" = 401 ]
+check "invalid token: 401" $?
+
+STATUS=$(curl "${CURL_OPTS[@]}" -o /dev/null -w '%{http_code}' "$MCP_URL" -H "Authorization: Bearer $MCP_TOKEN")
+BODY=""
+[ "$STATUS" = 405 ]
+check "GET: 405 (no server-sent event stream)" $?
+
+echo "Protocol"
+post '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcp-tests","version":"1"}}}'
+[ "$STATUS" = 200 ] && has '.result.protocolVersion == "2025-06-18" and .result.serverInfo.name == "cloudempiere-ai" and .result.capabilities.tools != null'
+check "initialize: version, server name, tools capability" $?
+
+post '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+[ "$STATUS" = 202 ] && [ -z "$BODY" ]
+check "notification: 202 without body" $?
+
+post '{"jsonrpc":"2.0","id":2,"method":"ping"}'
+[ "$STATUS" = 200 ] && has '.id == 2 and .result == {}'
+check "ping" $?
+
+post '{"jsonrpc":"2.0","id":3,"method":"resources/list"}'
+has '.error.code == -32601'
+check "unknown method: -32601" $?
+
+post '{"jsonrpc":"2.0","id":4,'
+[ "$STATUS" = 400 ] && has '.error.code == -32700'
+check "malformed JSON: 400 with -32700" $?
+
+echo "Tools"
+post '{"jsonrpc":"2.0","id":5,"method":"tools/list"}'
+[ "$STATUS" = 200 ] && has '[.result.tools[].name] as $n | ($n | index("listTables")) and ($n | index("getTableMetadata")) and ($n | index("queryDatabase"))'
+check "tools/list has listTables, getTableMetadata, queryDatabase" $?
+has 'all(.result.tools[]; .inputSchema.type == "object")'
+check "every tool has an object input schema" $?
+
+# Parameter names: the bundles are compiled without -parameters, so LangChain4j names them arg0, arg1, ...
+call_tool 6 listTables "{\"arg0\":\"$MCP_TABLE\"}"
+[ "$STATUS" = 200 ] && has '.result.isError == false' && tool_text | grep -q "$MCP_TABLE"
+check "listTables finds $MCP_TABLE" $?
+
+call_tool 7 getTableMetadata "{\"arg0\":\"$MCP_TABLE\"}"
+[ "$STATUS" = 200 ] && tool_text | grep -q "${MCP_TABLE}_ID"
+check "getTableMetadata lists ${MCP_TABLE}_ID" $?
+
+call_tool 8 queryDatabase "{\"arg0\":\"SELECT COUNT(*) AS n FROM $MCP_TABLE\",\"arg1\":1,\"arg2\":\"mcp-tests\"}"
+[ "$STATUS" = 200 ] && has '.result.isError == false' && ! tool_text | grep -qi 'error'
+check "queryDatabase runs a count" $?
+
+echo "Refusals (each refused query writes an AIG_SecurityViolation row)"
+call_tool 9 queryDatabase "{\"arg0\":\"SELECT row_to_json(t) FROM $MCP_TABLE t\",\"arg1\":1,\"arg2\":\"mcp-tests refusal\"}"
+[ "$STATUS" = 200 ] && tool_text | grep -qi 'whole row'
+check "queryDatabase refuses a whole row" $?
+
+# WHERE 1=0: even if both guards (validator, read-only connection) broke, nothing would be deleted
+call_tool 10 queryDatabase '{"arg0":"DELETE FROM AD_User WHERE 1=0","arg1":1,"arg2":"mcp-tests refusal"}'
+[ "$STATUS" = 200 ] && tool_text | grep -q 'Only SELECT queries are allowed'
+check "queryDatabase refuses a DELETE" $?
+
+call_tool 11 noSuchTool '{}'
+has '.error.code == -32602'
+check "unknown tool: -32602" $?
+
+echo ""
+echo "Passed: $PASSED  Failed: $FAILED"
+[ "$FAILED" -eq 0 ]

@@ -149,6 +149,12 @@ download_if_missing "caffeine-$CAFFEINE_VERSION.jar" \
 SLF4J_VERSION="1.7.36"
 download_if_missing "slf4j-api-$SLF4J_VERSION.jar" \
     "https://repo1.maven.org/maven2/org/slf4j/slf4j-api/$SLF4J_VERSION/slf4j-api-$SLF4J_VERSION.jar"
+# McpServlet (com.cloudempiere.ai.mcp): the servlet API and the OSGi framework API (FrameworkUtil, ServiceTracker),
+# which the server provides; outside OSGi FrameworkUtil finds no bundle and the servlet starts without services
+download_if_missing "javax.servlet-api-3.1.0.jar" \
+    "https://repo1.maven.org/maven2/javax/servlet/javax.servlet-api/3.1.0/javax.servlet-api-3.1.0.jar"
+download_if_missing "osgi.core-8.0.0.jar" \
+    "https://repo1.maven.org/maven2/org/osgi/osgi.core/8.0.0/osgi.core-8.0.0.jar"
 
 # Jars a bundle declares in its MANIFEST Bundle-ClassPath. Its lib/ can also hold stale versions of the same
 # libraries (e.g. LangChain4j 0.35.0 next to 1.20.0), so the directory is not globbed.
