@@ -87,8 +87,6 @@ public class UsageCountingEmbeddingModel implements EmbeddingModel {
         testModel = model;
     }
 
-
-
     @Override
     public Response<Embedding> embed(String text) {
         return embed(TextSegment.from(text));

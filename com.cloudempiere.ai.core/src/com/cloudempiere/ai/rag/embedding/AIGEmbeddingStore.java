@@ -141,6 +141,8 @@ public class AIGEmbeddingStore implements EmbeddingStore<TextSegment> {
             + " VALUES (CAST(? AS UUID), ?, ?, 'Y', now(), ?, now(), ?, CAST(? AS vector), ?, ?, CAST(? AS jsonb), ?, ?, ?, ?)"
             + " ON CONFLICT (AIG_Embedding_UU) DO UPDATE SET Embedding=EXCLUDED.Embedding,"
             + " TextSegment=EXCLUDED.TextSegment, TextSegmentHash=EXCLUDED.TextSegmentHash, Metadata=EXCLUDED.Metadata,"
+            + " AD_Org_ID=EXCLUDED.AD_Org_ID, SourceType=EXCLUDED.SourceType, SourceID=EXCLUDED.SourceID,"
+            + " SourceTable=EXCLUDED.SourceTable, AD_Language=EXCLUDED.AD_Language,"
             + " Updated=now(), UpdatedBy=EXCLUDED.UpdatedBy";
         run(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(sql)) {

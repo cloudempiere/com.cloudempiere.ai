@@ -7,6 +7,7 @@ import java.util.logging.Level;
 import org.compiere.Adempiere;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
+import org.compiere.util.Env;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -15,6 +16,7 @@ import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
 
 import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
+import com.cloudempiere.ai.rag.embedding.UsageCountingEmbeddingModel;
 import com.cloudempiere.core.health.CheckResult;
 import com.cloudempiere.core.health.IHealthService;
 import com.cloudempiere.core.health.IPrerequisiteCheck;
@@ -239,6 +241,12 @@ public class AIHealthCheckRegistrar {
 							+ expected + " - RAG features disabled",
 							"Run migration 202612120100_CLD-3136.sql, then the RAG ingestion");
 				}
+				// the System provider's embedding model must return the same size, else every search fails
+				String modelProblem = checkEmbeddingDimension();
+				if (modelProblem != null) {
+					return CheckResult.failed(name, tier, modelProblem + " - RAG features disabled",
+							"Use Bedrock Titan v2 or AI Hub text-embedding-3-small on the System default AI provider (ADR-066)");
+				}
 				return CheckResult.passed(name, tier,
 						"pgvector " + version + " installed, AIG_Embedding.Embedding " + expected);
 			}
@@ -252,6 +260,25 @@ public class AIHealthCheckRegistrar {
 			}
 			return CheckResult.failed(name, tier,
 					"Error checking pgvector: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * The RAG embedding model's dimension against the column's; null when they match. The model reports its dimension
+	 * once (one short embedding call), the factory keeps the client.
+	 */
+	private static String checkEmbeddingDimension() {
+		try {
+			UsageCountingEmbeddingModel model = UsageCountingEmbeddingModel.forRag(Env.getCtx());
+			if (model == null) {
+				return "No System default AI provider with an embedding model";
+			}
+			int dimension = model.dimension();
+			return dimension == AIGEmbeddingStore.DEFAULT_DIMENSION ? null
+				: "The embedding model returns " + dimension + " dimensions, AIG_Embedding holds "
+					+ AIGEmbeddingStore.DEFAULT_DIMENSION;
+		} catch (Exception e) {
+			return "The embedding model could not be checked: " + e.getMessage();
 		}
 	}
 

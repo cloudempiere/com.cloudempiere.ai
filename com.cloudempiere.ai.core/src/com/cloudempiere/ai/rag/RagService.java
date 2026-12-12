@@ -78,7 +78,6 @@ public class RagService implements IRagService {
 
     private static final CLogger log = CLogger.getCLogger(RagService.class);
 
-    /** Default provider ID (until provider selection UI) */
     /** Search fetches this many times the results asked for, so dropping chunks the role cannot read leaves enough */
     private static final int ROLE_FILTER_HEADROOM = 3;
 
@@ -307,7 +306,9 @@ public class RagService implements IRagService {
                     log.fine("Skipping " + ingestor.getSourceType() + " (up to date)");
                 }
             } catch (Exception e) {
+                // reported, so the process fails the run instead of leaving the source out
                 log.log(Level.SEVERE, "Ingestion failed for " + ingestor.getSourceType(), e);
+                results.put(ingestor.getSourceType(), IngestResult.failed(String.valueOf(e.getMessage())));
             }
         }
 
@@ -375,9 +376,6 @@ public class RagService implements IRagService {
         return types;
     }
 
-    /**
-     * Get or create embedding model.
-     */
     /** The RAG embedding model (System provider, ADR-066) with a fresh usage counter; the factory caches the client */
     private UsageCountingEmbeddingModel getEmbeddingModel(Properties ctx) {
         return UsageCountingEmbeddingModel.forRag(ctx);

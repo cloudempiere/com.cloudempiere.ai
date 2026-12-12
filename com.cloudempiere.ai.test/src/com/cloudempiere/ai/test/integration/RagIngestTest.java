@@ -186,6 +186,27 @@ class RagIngestTest extends AbstractTestCase {
     }
 
     @Test
+    void movingARecordToAnotherOrganizationMovesItsRow() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        int hq = DictionaryIDs.AD_Org.HQ.id;
+        int storeCentral = DictionaryIDs.AD_Org.STORE_CENTRAL.id;
+        String text = "CLD-3136 moved entry " + start.getTime();
+        IEmbeddingTriggerService trigger = Service.locator().locate(IEmbeddingTriggerService.class).getService();
+
+        assertThat(trigger.addOrUpdateEmbedding(Env.getCtx(), clientId, hq, SOURCE, "999997", "K_Entry", text, "moved",
+            null).isSuccess()).isTrue();
+        // same text, other organization: the search filters on the organization, so the save must not be skipped
+        assertThat(trigger.addOrUpdateEmbedding(Env.getCtx(), clientId, storeCentral, SOURCE, "999997", "K_Entry", text,
+            "moved", null).isSuccess()).isTrue();
+
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND SourceID='999997'"
+            + " AND AD_Client_ID=? AND AD_Org_ID=? AND (Metadata::jsonb->>'ad_org_id')=?", SOURCE, clientId, storeCentral,
+            String.valueOf(storeCentral))).isEqualTo(1);
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND SourceID='999997'"
+            + " AND AD_Client_ID=?", SOURCE, clientId)).isEqualTo(1);
+    }
+
+    @Test
     void anUnknownSourceTypeFailsAndNamesTheRegisteredOnes() {
         ProcessInfo pi = run("no_such_source", false);
         assertThat(pi.isError()).isTrue();
