@@ -93,6 +93,7 @@ This document tracks features, implementation status, and version compatibility 
 | **Business Object Shortcuts** | 0.9.0 | ✅ Done | getBusinessPartner, getProduct, getOrder |
 | **Conversation Memory** | 0.6.0 | ✅ Done | Session-based chat history (20 messages) |
 | **Streaming Responses** | 0.9.0 | ✅ Done | Real-time token streaming for better UX |
+| **Thinking in the Timeline** | vNext | ✅ Done | Anthropic and AWS Bedrock (Claude) stream the model's thinking into the chat when the provider's Thinking Budget Tokens is set; off by default (ADR-033, CLD-3137) |
 | **Zoom Link Support** | 0.22.0 | ✅ Done | Clickable record links in chat (ADR-039 Phase 1) |
 | **Table Cell Zoom Links** | 0.22.0 | ✅ Done | Zoom links work in markdown table cells |
 | **RAG (Context Retrieval)** | 0.10.0 | 🚧 In Progress | ADR-012: LangChain4j ContentRetriever with semantic search |

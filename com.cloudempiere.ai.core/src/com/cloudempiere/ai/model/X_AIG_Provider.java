@@ -35,7 +35,7 @@ public class X_AIG_Provider extends PO implements I_AIG_Provider, I_Persistent
 	/**
 	 *
 	 */
-	private static final long serialVersionUID = 20260227L;
+	private static final long serialVersionUID = 20261212L;
 
     /** Standard Constructor */
     public X_AIG_Provider (Properties ctx, int AIG_Provider_ID, String trxName)
@@ -250,6 +250,25 @@ public class X_AIG_Provider extends PO implements I_AIG_Provider, I_Persistent
 	public String getName()
 	{
 		return (String)get_Value(COLUMNNAME_Name);
+	}
+
+	/** Set Thinking Budget Tokens.
+		@param ThinkingBudgetTokens Thinking the model may do before it answers, in tokens; empty or 0 = no thinking
+	*/
+	public void setThinkingBudgetTokens (int ThinkingBudgetTokens)
+	{
+		set_Value (COLUMNNAME_ThinkingBudgetTokens, Integer.valueOf(ThinkingBudgetTokens));
+	}
+
+	/** Get Thinking Budget Tokens.
+		@return Thinking the model may do before it answers, in tokens; empty or 0 = no thinking
+	  */
+	public int getThinkingBudgetTokens()
+	{
+		Integer ii = (Integer)get_Value(COLUMNNAME_ThinkingBudgetTokens);
+		if (ii == null)
+			 return 0;
+		return ii.intValue();
 	}
 
 	/** Set URL.

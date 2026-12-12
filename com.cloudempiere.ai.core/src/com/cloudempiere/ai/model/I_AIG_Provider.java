@@ -203,6 +203,19 @@ public interface I_AIG_Provider
 	  */
 	public int getUpdatedBy();
 
+    /** Column name ThinkingBudgetTokens */
+    public static final String COLUMNNAME_ThinkingBudgetTokens = "ThinkingBudgetTokens";
+
+	/** Set Thinking Budget Tokens.
+	  * Thinking the model may do before it answers, in tokens; empty or 0 = no thinking
+	  */
+	public void setThinkingBudgetTokens (int ThinkingBudgetTokens);
+
+	/** Get Thinking Budget Tokens.
+	  * Thinking the model may do before it answers, in tokens; empty or 0 = no thinking
+	  */
+	public int getThinkingBudgetTokens();
+
     /** Column name URL */
     public static final String COLUMNNAME_URL = "URL";
 

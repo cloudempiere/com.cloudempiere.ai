@@ -48,6 +48,10 @@ public class GuardedStreamCallback implements AIStreamCallback {
     private boolean blocked;
     /** Text was shown before a tool step: the text after it starts a new paragraph */
     private boolean paragraphAfterTool;
+    /** Thinking text of the current line, not yet checked (CLD-3137) */
+    private final StringBuilder thinkingPending = new StringBuilder();
+    /** The guard refused a thinking line: the rest of the thinking is not shown; the answer is checked on its own */
+    private boolean thinkingHidden;
 
     /**
      * @param delegate the callback that shows the answer
@@ -94,6 +98,7 @@ public class GuardedStreamCallback implements AIStreamCallback {
 
     @Override
     public synchronized void onComplete() {
+        flushThinking();
         flush();
         if (blocked) {
             return; // the answer already ended with the block error
@@ -119,6 +124,7 @@ public class GuardedStreamCallback implements AIStreamCallback {
 
     @Override
     public synchronized void onToolStart(String toolName, String arguments) {
+        flushThinking();
         flush();
         paragraphAfterTool = released.length() > 0 && released.charAt(released.length() - 1) != '\n';
         delegate.onToolStart(toolName, arguments);
@@ -134,19 +140,58 @@ public class GuardedStreamCallback implements AIStreamCallback {
         delegate.onToolError(toolName, error);
     }
 
+    /**
+     * Thinking goes through the same guard as the answer, line by line: it can repeat tool results, so PII is
+     * masked there too. A refused line hides the rest of the thinking but does not end the answer.
+     */
     @Override
     public synchronized void onThinking(String thinkingChunk) {
-        delegate.onThinking(thinkingChunk);
+        if (blocked || thinkingHidden || thinkingChunk == null || thinkingChunk.isEmpty()) {
+            return;
+        }
+        thinkingPending.append(thinkingChunk);
+        int newline;
+        while (!thinkingHidden && (newline = thinkingPending.indexOf("\n")) >= 0) {
+            String line = thinkingPending.substring(0, newline + 1);
+            thinkingPending.delete(0, newline + 1);
+            releaseThinking(line);
+        }
     }
 
     @Override
     public synchronized void onThinkingComplete() {
+        flushThinking();
         delegate.onThinkingComplete();
     }
 
     @Override
     public synchronized void onProgress(String stage, String detail) {
         delegate.onProgress(stage, detail);
+    }
+
+    /** Checks and shows the unfinished thinking line, e.g. when the answer or a tool step starts. */
+    private void flushThinking() {
+        if (blocked || thinkingHidden || thinkingPending.length() == 0) {
+            thinkingPending.setLength(0);
+            return;
+        }
+        String rest = thinkingPending.toString();
+        thinkingPending.setLength(0);
+        releaseThinking(rest);
+    }
+
+    private void releaseThinking(String text) {
+        GuardResult result = guard.validateFragment(text);
+        if (result.getAction() == GuardResult.Action.BLOCK) {
+            thinkingHidden = true;
+            thinkingPending.setLength(0);
+            log.warning("[STREAM] Output guard refused the thinking, the rest of it is hidden: " + result.getViolations());
+            if (onBlocked != null) {
+                onBlocked.accept(result);
+            }
+            return;
+        }
+        delegate.onThinking(result.getProcessedContent());
     }
 
     /** Checks and shows the text of the unfinished line, e.g. at the end or before a tool step. */

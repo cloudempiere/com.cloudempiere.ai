@@ -4,7 +4,7 @@
 
 ## Status
 
-Partially Implemented — `ERPStreamingAgent` active in streaming path; `StreamingMarkdownRenderer` and `StreamingTextBuffer` classes exist but are **not called** from the streaming pipeline; Thinking Timeline blocked (Java 17 required)
+Implemented — streaming through `ERPStreamingAgent` and `StreamingMarkdownRenderer`; the Thinking Timeline is fed when a provider has a thinking budget (Update 2026-12-12, CLD-3137)
 
 ## Date
 
@@ -58,6 +58,23 @@ The current `AIChatWidget` implementation waits for complete AI responses before
 - [ ] CSS animations for smooth visual feedback — **partial**
 
 > **As of 2026-03-11:** Streaming tokens work end-to-end. The tool usage timeline and extended thinking display are not yet implemented. Thinking requires Claude 3.5+ extended thinking API which is not available in LangChain4j 0.35.0.
+
+## Update 2026-12-12 (CLD-3137)
+
+The decision stands. How thinking is switched on, decided by Norbert Bede:
+
+- Per provider: `AIG_Provider.ThinkingBudgetTokens` (field "Thinking Budget Tokens" in the AI Provider window).
+  Empty or 0 = no thinking, which is the default; a number turns thinking on with that budget (at least 1024).
+- Only the streaming chat requests thinking, because only it shows it. Anthropic and AWS Bedrock (Claude) are
+  supported; with thinking on the model runs at temperature 1 and max tokens = budget + 4096.
+- Thinking passes the output guard line by line, like the answer. A refused line hides the rest of the thinking;
+  the answer is checked on its own.
+
+### Rules for agents
+
+- DO read the budget through `LangChain4jProviderFactory.thinkingBudget(...)`.
+- DON'T turn thinking on for the non-streaming models: nobody sees it there, but it is billed.
+- DON'T send thinking to the chat without `GuardedStreamCallback`.
 
 ## Pros and Cons of the Options
 
