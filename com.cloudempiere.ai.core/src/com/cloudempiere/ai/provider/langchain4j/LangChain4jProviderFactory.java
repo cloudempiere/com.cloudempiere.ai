@@ -456,9 +456,6 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     // ========================================================================
 
     /**
-     * Resolve model name from config, returning null if empty.
-     */
-    /**
      * Every provider names its model (CLD-3145, ADR-070): the plugin holds no model names, as it cannot know which
      * models a provider, a hub or a region offers.
      */
@@ -469,6 +466,9 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         }
     }
 
+    /**
+     * Resolve model name from config, returning null if empty.
+     */
     private static String resolveModelName(MAIProvider config) {
         String modelName = config.getModelName();
         if (modelName != null && modelName.trim().isEmpty()) {

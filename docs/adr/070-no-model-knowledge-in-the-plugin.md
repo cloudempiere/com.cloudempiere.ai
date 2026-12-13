@@ -61,9 +61,11 @@ Option 3.
 - **Prices**: only `AIG_ModelPricing`. A row prices every model ID that contains its name, case ignored (one row
   `claude-opus-5-5` prices `eu.anthropic.claude-opus-5-5`); the longest name wins. No row: cost 0, one warning per
   model, budgets do not count it.
-- **Upgrade**: migration `202612131800_CLD-3145` writes down what each provider used until now: Model Name where
-  empty (Anthropic API and Bedrock move to Claude Opus 5.5), `embeddingModel` in its settings, and price rows (the
-  5.5 models and the former built-in estimates).
+- **Upgrade**: migration `202612131800_CLD-3145` writes down what each provider used until now, where that model
+  still exists: Model Name `llama3.2` for Ollama and mock providers without one, `embeddingModel` in every
+  provider's settings, and price rows (the 5.5 models and the former built-in estimates). Anthropic API, Bedrock and
+  AI Hub providers without a Model Name stay empty: their former built-in models are retired, so they already failed;
+  now the chat says to set Model Name. The plugin never changes a provider's model or cost on its own.
 
 ### Consequences
 

@@ -2139,11 +2139,11 @@ public class AIService implements IAIService {
     // ========================================================================
 
     /**
-     * The model a provider's requests go to, for usage records: its Model Name, else the default the factory uses
-     * for its type (CLD-3146).
+     * The model a provider's requests go to, for usage records: its Model Name; there is no built-in model
+     * (ADR-070), so a provider without one cannot send requests.
      *
      * @param provider AI Provider
-     * @return model name, "unknown" without a provider
+     * @return model name, "unknown" without a provider or a Model Name
      */
     private static String getModelNameForProvider(MAIProvider provider) {
         if (provider == null) {

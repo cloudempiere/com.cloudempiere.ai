@@ -13,9 +13,10 @@ UPDATE AD_JsonSchema SET jsondata=
   Updated=SYSDATE, UpdatedBy=100 WHERE JsonSchemaURI='https://schemas.cloudempiere.com/ai/provider-settings/1.0.0'
 ;
 
--- A provider without a Model Name gets the model it used until now (Anthropic API and Bedrock: Claude Opus 5.5)
-UPDATE AIG_Provider SET ModelName=CASE AIGProviderType WHEN 'ANT' THEN 'claude-opus-5-5' WHEN 'ABE' THEN 'global.anthropic.claude-opus-5-5' WHEN 'SAT' THEN 'claude-sonnet-4-20250514' WHEN 'OLL' THEN 'llama3.2' WHEN 'MOA' THEN 'llama3.2' END, Updated=SYSDATE, UpdatedBy=100
-WHERE (ModelName IS NULL OR TRIM(ModelName) IS NULL) AND AIGProviderType IN ('ANT','ABE','SAT','OLL','MOA')
+-- Ollama or mock provider without a Model Name: the model it used until now. Anthropic API, Bedrock and AI Hub
+-- providers stay empty: their former built-in Claude models are retired, the chat asks to set Model Name.
+UPDATE AIG_Provider SET ModelName=CASE AIGProviderType WHEN 'OLL' THEN 'llama3.2' WHEN 'MOA' THEN 'llama3.2' END, Updated=SYSDATE, UpdatedBy=100
+WHERE (ModelName IS NULL OR TRIM(ModelName) IS NULL) AND AIGProviderType IN ('OLL','MOA')
 ;
 
 -- A provider without the setting embeddingModel gets the embedding model it used until now:
