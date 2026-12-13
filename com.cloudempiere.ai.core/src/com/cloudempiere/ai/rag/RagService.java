@@ -82,8 +82,6 @@ public class RagService implements IRagService {
     /** Search fetches this many times the results asked for, so dropping chunks the role cannot read leaves enough */
     private static final int ROLE_FILTER_HEADROOM = 3;
 
-
-
     /** Embedding store provider */
     @Reference
     private IEmbeddingStoreProvider storeProvider;

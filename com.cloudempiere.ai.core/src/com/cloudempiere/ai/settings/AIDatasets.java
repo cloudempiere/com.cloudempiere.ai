@@ -51,6 +51,13 @@ public final class AIDatasets {
     /** A resolved document: values as JSON, and per key where it came from (anchor table or "default"). */
     public record Resolved(String valuesJson, Map<String, String> source) {
         static final Resolved NONE = new Resolved(null, Collections.emptyMap());
+        /** The documents could not be read; not cached, so the next call tries again */
+        public static final Resolved FAILED = new Resolved(null, Collections.emptyMap());
+
+        /** Whether the documents could not be read (as opposed to: there are none) */
+        public boolean failed() {
+            return this == FAILED;
+        }
 
         /** @return the values an anchor set, without the schema defaults, as a JSON object; null when none */
         public String anchoredJson() {
@@ -92,8 +99,8 @@ public final class AIDatasets {
         try {
             resolved = load(clientId, documentName, schemaName, anchors);
         } catch (RuntimeException e) {
-            log.warning(documentName + ": cannot read the settings, using the defaults: " + e.getMessage());
-            resolved = Resolved.NONE;
+            log.warning(documentName + ": cannot read the settings (" + e.getMessage() + "); not cached, retried next time");
+            return Resolved.FAILED;
         }
         cache.put(key, resolved);
         return resolved;

@@ -67,7 +67,15 @@ public final class AIDefaults {
     /** Connecting to the model's endpoint */
     public static final int CONNECT_TIMEOUT_SECONDS = 30;
 
-    // ---- tenant settings (AD_SysConfig) --------------------------------------------------------------------------
+    /** Temperature while the model thinks: Anthropic and Bedrock accept only 1 with extended thinking */
+    public static final double THINKING_TEMPERATURE = 1.0;
+    /** Thinking budget in tokens when thinking is on and no effort is set */
+    public static final int THINKING_BUDGET = 4096;
+    /** Thinking budget in tokens per effort, for models that think within a budget (until CLD-3145) */
+    public static final java.util.Map<String, Integer> THINKING_BUDGET_BY_EFFORT = java.util.Map.of(
+        "low", 2048, "medium", 4096, "high", 8192, "xhigh", 16384, "max", 32768);
+
+    // ---- AI settings (ai.settings) ---------------------------------------------------------------------------------
 
     /** {@code queryDatabaseEnabled} */
     public static final boolean QUERY_DATABASE_ENABLED = true;

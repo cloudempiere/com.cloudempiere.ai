@@ -28,8 +28,13 @@ public final class AISettings {
     private AISettings() {
     }
 
+    /** Fails closed: when the settings cannot be read, free SQL stays off (a tenant may have switched it off) */
     public static boolean queryDatabaseEnabled(int clientId) {
-        Object v = value(clientId, "queryDatabaseEnabled");
+        AIDatasets.Resolved r = resolve(clientId, true);
+        if (r.failed()) {
+            return false;
+        }
+        Object v = valueOf(r, "queryDatabaseEnabled");
         return v instanceof Boolean b ? b : AIDefaults.QUERY_DATABASE_ENABLED;
     }
 
@@ -117,18 +122,24 @@ public final class AISettings {
 
     /** @param roleAndOrg whether the user's role and organization count, besides the tenant */
     private static Object value(int clientId, String key, boolean roleAndOrg) {
+        return valueOf(resolve(clientId, roleAndOrg), key);
+    }
+
+    private static Object valueOf(AIDatasets.Resolved r, String key) {
+        if (r.valuesJson() == null || !r.isSet(key)) {
+            return null;
+        }
+        return new JSONObject(r.valuesJson()).opt(key);
+    }
+
+    private static AIDatasets.Resolved resolve(int clientId, boolean roleAndOrg) {
         LinkedHashMap<String, Integer> anchors = new LinkedHashMap<>();
         if (roleAndOrg && Env.getAD_Client_ID(Env.getCtx()) == clientId) {
             anchors.put("AD_Role", Env.getAD_Role_ID(Env.getCtx()));
             anchors.put("AD_Org", Env.getAD_Org_ID(Env.getCtx()));
         }
         anchors.put("AD_Client", clientId);
-        AIDatasets.Resolved r = AIDatasets.resolve(clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA,
-            anchors);
-        if (r.valuesJson() == null || !r.isSet(key)) {
-            return null;
-        }
-        return new JSONObject(r.valuesJson()).opt(key);
+        return AIDatasets.resolve(clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA, anchors);
     }
 
     private static int integer(int clientId, String key, int fallback) {

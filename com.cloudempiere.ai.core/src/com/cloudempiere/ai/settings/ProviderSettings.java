@@ -1,6 +1,5 @@
 package com.cloudempiere.ai.settings;
 
-import java.util.Map;
 import java.util.Set;
 
 import org.compiere.util.CLogger;
@@ -31,11 +30,6 @@ public record ProviderSettings(boolean thinking, String effort, Integer maxToken
     /** No settings: every value is its default */
     public static final ProviderSettings DEFAULTS = new ProviderSettings(false, null, null, null, null, null, null, false);
 
-    /** Thinking budget in tokens per effort, for models that think within a budget */
-    private static final Map<String, Integer> BUDGET_BY_EFFORT = Map.of(
-        "low", 2048, "medium", 4096, "high", 8192, "xhigh", 16384, "max", 32768);
-    /** Budget when thinking is on and no effort is set */
-    static final int DEFAULT_THINKING_BUDGET = 4096;
 
     /**
      * The settings stored on a provider record. Only a document of the provider's own tenant counts: a System provider
@@ -84,6 +78,26 @@ public record ProviderSettings(boolean thinking, String effort, Integer maxToken
             Boolean.TRUE.equals(bool(o, "logRequests", who)));
     }
 
+    /**
+     * The AWS Bedrock region: the {@code region} setting, else the third part of an API key
+     * {@code accessKeyId:secretAccessKey:region} (providers set up before CLD-3146), else {@link AIDefaults#BEDROCK_REGION}.
+     *
+     * @param apiKey        the provider's API key; may be null
+     * @param settingRegion the {@code region} setting; may be null
+     */
+    public static String bedrockRegion(String apiKey, String settingRegion) {
+        if (settingRegion != null && !settingRegion.isBlank()) {
+            return settingRegion.trim();
+        }
+        if (apiKey != null) {
+            String[] parts = apiKey.split(":");
+            if (parts.length >= 3 && !parts[2].isBlank()) {
+                return parts[2].trim();
+            }
+        }
+        return AIDefaults.BEDROCK_REGION;
+    }
+
     /** @return the longest answer in tokens */
     public int answerMaxTokens() {
         return maxTokens != null ? maxTokens : AIDefaults.MAX_TOKENS;
@@ -106,8 +120,8 @@ public record ProviderSettings(boolean thinking, String effort, Integer maxToken
         if (!thinking) {
             return 0;
         }
-        Integer budget = effort != null ? BUDGET_BY_EFFORT.get(effort) : null;
-        return budget != null ? budget : DEFAULT_THINKING_BUDGET;
+        Integer budget = effort != null ? AIDefaults.THINKING_BUDGET_BY_EFFORT.get(effort) : null;
+        return budget != null ? budget : AIDefaults.THINKING_BUDGET;
     }
 
     private static String string(JSONObject o, String key, String who) {

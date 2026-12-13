@@ -649,7 +649,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
                 .returnThinking(true)
                 .sendThinking(true)
                 .maxTokens(budget + ps.answerMaxTokens())
-                .temperature(1.0);
+                .temperature(AIDefaults.THINKING_TEMPERATURE);
         } else {
             builder.maxTokens(ps.answerMaxTokens()).temperature(ps.temperatureOrDefault());
         }
@@ -774,7 +774,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             builder.defaultRequestParameters(BedrockChatRequestParameters.builder()
                     .enableReasoning(budget)
                     .maxOutputTokens(budget + ps.answerMaxTokens())
-                    .temperature(1.0)
+                    .temperature(AIDefaults.THINKING_TEMPERATURE)
                     .build())
                 .returnThinking(true)
                 .sendThinking(true);
@@ -831,16 +831,13 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
      */
     static BedrockCredentials parseBedrockCredentials(String apiKey, String settingRegion, String context) {
         BedrockCredentials creds = new BedrockCredentials();
-        creds.region = AIDefaults.BEDROCK_REGION;
+        creds.region = ProviderSettings.bedrockRegion(apiKey, settingRegion);
 
         if (apiKey != null && !apiKey.isEmpty()) {
             String[] parts = apiKey.split(":");
             if (parts.length >= 2) {
                 creds.accessKeyId = parts[0];
                 creds.secretAccessKey = parts[1];
-                if (parts.length >= 3 && !parts[2].isEmpty()) {
-                    creds.region = parts[2];
-                }
                 log.info(context + ": Using explicit credentials");
             } else {
                 log.warning(context + ": Invalid API key format. Expected 'accessKeyId:secretAccessKey:region'. Using default credentials.");
@@ -849,9 +846,6 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             log.info(context + ": No API key configured, using default AWS credentials provider");
         }
 
-        if (settingRegion != null) {
-            creds.region = settingRegion;
-        }
         return creds;
     }
 

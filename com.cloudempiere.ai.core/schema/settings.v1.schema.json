@@ -115,14 +115,8 @@
       "x-field-group": "AIG_SettingGroup_Mcp",
       "x-anchors": ["AD_Client"],
       "description": "External MCP servers whose tools the AI may use, with name, transport (stdio or http), command or url, and roles (ADR-049). Tenant only: which roles may use a server is its roles list. Was System Configurator AIG_MCP_SERVERS. Default: none.",
-      "items": {
-        "type": "object",
-        "required": ["name", "transport"],
-        "properties": {
-          "name": { "type": "string", "minLength": 1 },
-          "transport": { "enum": ["stdio", "http"] }
-        }
-      },
+      "items": { "type": "object" },
+      "$comment": "Entries are checked one by one when the servers are connected (MCPToolProviderFactory.parseServerConfigs): a wrong entry is skipped with a warning, the others still work.",
       "propertyOrder": 110
     },
     "mcpServerEnabled": {
@@ -135,7 +129,7 @@
     },
     "mcpMaxRequestBytes": {
       "type": "integer",
-      "minimum": 1024,
+      "minimum": 1,
       "maximum": 104857600,
       "default": 1048576,
       "title": "Largest MCP request (bytes)",

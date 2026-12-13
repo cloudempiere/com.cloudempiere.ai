@@ -110,3 +110,8 @@ They protect the server or follow from the database or a protocol; changing them
 | `AIService.MAX_CACHE_SIZE`, `AIChatWidget.MAX_MESSAGES_DISPLAY`, `THREAD_DROPDOWN_LIMIT` | 100, 100, 20 | Memory and screen limits |
 | `CostGuard.*`, `MAIBudget.DEFAULT_*` | 20 requests/min, 4000 tokens | Defaults of a new `AIG_Budget` row |
 | `AIDefaults.CONNECT_TIMEOUT_SECONDS` | 30 | Connecting to a model endpoint |
+| `AIDefaults.THINKING_TEMPERATURE` | 1.0 | Anthropic and Bedrock accept only 1 while the model thinks |
+| `AIDefaults.THINKING_BUDGET`, `THINKING_BUDGET_BY_EFFORT` | 4096; low 2048 … max 32768 | Thinking tokens for models that think within a budget, from `effort` (until CLD-3145) |
+| `AIDatasets` cache | 5 min | Saving a document in a window resets it at once; other writes apply within 5 minutes. A read error is not cached, and free SQL stays off while the settings cannot be read |
+| `CostGuard.ALERT_THRESHOLD` | 0.8 | Share of the budget at which the warning is shown |
+| `BedrockClients.MAX_READ`, `maxConcurrency` | 900 s, 50 | Bedrock HTTP client: longest read, parallel connections |

@@ -91,12 +91,6 @@ public class SecureDatabaseQueryExecutor {
 
     private static final CLogger log = CLogger.getCLogger(SecureDatabaseQueryExecutor.class);
 
-    /** Default maximum rows to return */
-
-
-    /** Default query timeout in milliseconds */
-
-
     /**
      * Execute a secure database query using AI user with logged-in user's permissions
      *
@@ -1116,7 +1110,7 @@ public class SecureDatabaseQueryExecutor {
     }
 
 
-    /** Milliseconds one AI query may run: AIG_QUERY_TIMEOUT_SECONDS of the caller's tenant */
+    /** Milliseconds one AI query may run: the AI setting queryTimeoutSeconds of the caller's tenant */
     private static int timeoutMs(Properties ctx) {
         return AISettings.queryTimeoutSeconds(Env.getAD_Client_ID(ctx)) * 1000;
     }

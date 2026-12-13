@@ -11,7 +11,6 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import org.compiere.model.MSysConfig;
 import org.compiere.util.CLogger;
 import org.compiere.util.Env;
 import org.json.JSONArray;

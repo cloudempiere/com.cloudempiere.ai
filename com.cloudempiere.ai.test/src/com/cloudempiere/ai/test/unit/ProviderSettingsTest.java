@@ -152,4 +152,21 @@ public class ProviderSettingsTest {
             }
         }
     }
+
+    @Test
+    void bedrockRegionComesFromTheSettingThenTheOldApiKeyThenTheDefault() {
+        assertThat(ProviderSettings.bedrockRegion("AKIA:secret:eu-west-1", "eu-central-1")).isEqualTo("eu-central-1");
+        assertThat(ProviderSettings.bedrockRegion("AKIA:secret:eu-west-1", null)).isEqualTo("eu-west-1");
+        assertThat(ProviderSettings.bedrockRegion("AKIA:secret:eu-west-1", " ")).isEqualTo("eu-west-1");
+        assertThat(ProviderSettings.bedrockRegion("AKIA:secret", null)).isEqualTo(AIDefaults.BEDROCK_REGION);
+        assertThat(ProviderSettings.bedrockRegion(null, null)).isEqualTo(AIDefaults.BEDROCK_REGION);
+    }
+
+    @Test
+    void thinkingBudgetFollowsTheEffort() {
+        assertThat(ProviderSettings.parse("{\"thinking\":\"on\",\"effort\":\"high\"}", "t").thinkingBudget())
+            .isEqualTo(AIDefaults.THINKING_BUDGET_BY_EFFORT.get("high"));
+        assertThat(ProviderSettings.parse("{\"thinking\":\"on\"}", "t").thinkingBudget())
+            .isEqualTo(AIDefaults.THINKING_BUDGET);
+    }
 }

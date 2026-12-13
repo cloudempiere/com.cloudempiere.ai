@@ -16,7 +16,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.compiere.model.MRole;
-import org.compiere.model.MSysConfig;
 import org.compiere.util.CLogger;
 import org.compiere.util.Env;
 import org.json.JSONArray;
@@ -74,8 +73,6 @@ public class ERPTools {
 
     /** Tracks consecutive queryDatabase failures to suppress intermediate errors from the UI */
     private int queryFailureCount = 0;
-
-    /** After this many consecutive failures, terminate the agent with a user-facing message */
 
     /**
      * Thrown when the query attempts are used up. {@link #TOOL_ERROR_HANDLER} lets it end the agent run; any other
