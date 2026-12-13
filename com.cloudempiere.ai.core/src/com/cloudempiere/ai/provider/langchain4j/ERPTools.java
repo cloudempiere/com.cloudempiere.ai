@@ -209,9 +209,9 @@ public class ERPTools {
           "FROM C_Order ORDER BY Created DESC LIMIT 1, then SELECT C_BPartner_ID, Name FROM C_BPartner " +
           "WHERE C_BPartner_ID IN (<ids>)")
     public String queryDatabase(
-        @P("SQL SELECT query to execute") String sql,
-        @P("Maximum number of rows to return (default 50, max 500)") Integer maxRows,
-        @P("Purpose of the query for audit logging") String purpose
+        @P(name = "sql", value = "SQL SELECT query to execute") String sql,
+        @P(name = "maxRows", value = "Maximum number of rows to return (default 50, max 500)") Integer maxRows,
+        @P(name = "purpose", value = "Purpose of the query for audit logging") String purpose
     ) {
         String toolName = "queryDatabase";
         String args = "{\"sql\": \"" + truncate(sql, 100) + "\", \"maxRows\": " + maxRows + "}";
@@ -302,7 +302,7 @@ public class ERPTools {
           "reference points to (e.g. 'C_BPartner_ID -> C_BPartner (name: Name)'). Not needed for standard " +
           "iDempiere tables: queryDatabase() validates columns and returns them with any error.")
     public String prepareQuery(
-        @P("Names of tables you plan to use in the next SQL query") String[] tableNames
+        @P(name = "tableNames", value = "Names of tables you plan to use in the next SQL query") String[] tableNames
     ) {
         String toolName = "prepareQuery";
         String args = "{\"tableNames\": " + Arrays.toString(tableNames) + "}";
@@ -373,8 +373,8 @@ public class ERPTools {
           "Returns all accessible columns for the record as JSON. " +
           "For names of records a query returned, prefer one query on the referenced table with WHERE <key> IN (...).")
     public String lookupRecord(
-        @P("Table name (e.g., C_Order, C_BPartner, M_Product)") String tableName,
-        @P("Record ID to look up") int recordId
+        @P(name = "tableName", value = "Table name (e.g., C_Order, C_BPartner, M_Product)") String tableName,
+        @P(name = "recordId", value = "Record ID to look up") int recordId
     ) {
         String toolName = "lookupRecord";
         String args = "{\"tableName\": \"" + tableName + "\", \"recordId\": " + recordId + "}";
@@ -427,9 +427,9 @@ public class ERPTools {
     @Tool("Search for records in an iDempiere table using a WHERE clause. " +
           "Returns matching records as JSON array.")
     public String searchRecords(
-        @P("Table name (e.g., C_Order, C_BPartner)") String tableName,
-        @P("WHERE clause without 'WHERE' keyword (e.g., \"IsActive='Y' AND Name LIKE '%test%'\")") String whereClause,
-        @P("Maximum rows to return (default 50)") Integer maxRows
+        @P(name = "tableName", value = "Table name (e.g., C_Order, C_BPartner)") String tableName,
+        @P(name = "whereClause", value = "WHERE clause without 'WHERE' keyword (e.g., \"IsActive='Y' AND Name LIKE '%test%'\")") String whereClause,
+        @P(name = "maxRows", value = "Maximum rows to return (default 50)") Integer maxRows
     ) {
         String toolName = "searchRecords";
         String args = "{\"tableName\": \"" + tableName + "\", \"whereClause\": \"" + truncate(whereClause, 50) + "\"}";
@@ -489,7 +489,7 @@ public class ERPTools {
     @ToolHints(readOnly = true)
     @Tool("Get metadata about an iDempiere database table including column names, types, and descriptions.")
     public String getTableMetadata(
-        @P("Table name (e.g., C_Order, C_BPartner, M_Product)") String tableName
+        @P(name = "tableName", value = "Table name (e.g., C_Order, C_BPartner, M_Product)") String tableName
     ) {
         String toolName = "getTableMetadata";
         String args = "{\"tableName\": \"" + tableName + "\"}";
@@ -563,7 +563,7 @@ public class ERPTools {
     @ToolHints(readOnly = true)
     @Tool("List available iDempiere tables that the current user has access to.")
     public String listTables(
-        @P("Filter by table name pattern (optional, e.g., 'C_%' for client tables)") String namePattern
+        @P(name = "namePattern", value = "Filter by table name pattern (optional, e.g., 'C_%' for client tables)") String namePattern
     ) {
         String toolName = "listTables";
         String args = "{\"namePattern\": \"" + (namePattern != null ? namePattern : "") + "\"}";
@@ -616,7 +616,7 @@ public class ERPTools {
     @ToolHints(readOnly = true)
     @Tool("Get details of a Business Partner (customer/vendor) by ID or search value.")
     public String getBusinessPartner(
-        @P("Business Partner ID or Value (search key)") String identifier
+        @P(name = "identifier", value = "Business Partner ID or Value (search key)") String identifier
     ) {
         String toolName = "getBusinessPartner";
         String args = "{\"identifier\": \"" + identifier + "\"}";
@@ -665,7 +665,7 @@ public class ERPTools {
     @ToolHints(readOnly = true)
     @Tool("Get details of a Product by ID or search value.")
     public String getProduct(
-        @P("Product ID or Value (search key)") String identifier
+        @P(name = "identifier", value = "Product ID or Value (search key)") String identifier
     ) {
         String toolName = "getProduct";
         String args = "{\"identifier\": \"" + identifier + "\"}";
@@ -714,7 +714,7 @@ public class ERPTools {
     @ToolHints(readOnly = true)
     @Tool("Get details of an Order (Sales or Purchase) by DocumentNo or ID.")
     public String getOrder(
-        @P("Order ID or DocumentNo") String identifier
+        @P(name = "identifier", value = "Order ID or DocumentNo") String identifier
     ) {
         String toolName = "getOrder";
         String args = "{\"identifier\": \"" + identifier + "\"}";

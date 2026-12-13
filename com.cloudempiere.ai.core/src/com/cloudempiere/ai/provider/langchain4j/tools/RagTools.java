@@ -86,8 +86,8 @@ public class RagTools {
     @Tool("Search the knowledge base for information about iDempiere windows, processes, tables, and business concepts. " +
           "Use this when you need to find how to do something in the system or understand a business concept.")
     public String searchKnowledge(
-            @P("The search query in natural language, e.g., 'how to create a sales order'") String query,
-            @P("Optional source filter: 'ad_metadata' for windows/processes, 'knowledge_entry' for articles, 'glossary' for terms, or leave empty for all") String sourceFilter) {
+            @P(name = "query", value = "The search query in natural language, e.g., 'how to create a sales order'") String query,
+            @P(name = "sourceFilter", value = "Optional source filter: 'ad_metadata' for windows/processes, 'knowledge_entry' for articles, 'glossary' for terms, or leave empty for all") String sourceFilter) {
 
         log.fine("searchKnowledge called: query='" + query + "', filter=" + sourceFilter);
 
@@ -136,8 +136,8 @@ public class RagTools {
     @Tool("Find a specific iDempiere Application Dictionary entity like a window, process, table, or field. " +
           "Use this when the user asks about a specific named entity.")
     public String findADEntity(
-            @P("Name of the entity to find, e.g., 'Sales Order', 'Generate Invoices'") String entityName,
-            @P("Type of entity: 'window', 'process', 'table', 'field'") String entityType) {
+            @P(name = "entityName", value = "Name of the entity to find, e.g., 'Sales Order', 'Generate Invoices'") String entityName,
+            @P(name = "entityType", value = "Type of entity: 'window', 'process', 'table', 'field'") String entityType) {
 
         log.fine("findADEntity called: name='" + entityName + "', type=" + entityType);
 
@@ -166,7 +166,7 @@ public class RagTools {
     @Tool("Look up a glossary term, naming convention, or business concept definition. " +
           "Use this when you need to understand what a term means in the business context.")
     public String lookupGlossary(
-            @P("Term or concept to look up, e.g., 'BPartner', 'DocAction'") String term) {
+            @P(name = "term", value = "Term or concept to look up, e.g., 'BPartner', 'DocAction'") String term) {
 
         log.fine("lookupGlossary called: term='" + term + "'");
 

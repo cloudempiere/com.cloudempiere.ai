@@ -24,7 +24,7 @@ public class InventoryTools {
     private volatile SecureDatabaseQueryExecutor dbExecutor;
 
     @Tool("Get product stock levels across all warehouses")
-    public String getProductStock(@P("M_Product_ID") int productId) {
+    public String getProductStock(@P(name = "productId", value = "M_Product_ID") int productId) {
         InventoryDomainBoundary.validateReadTable("M_Storage");
 
         String sql =
@@ -47,7 +47,7 @@ public class InventoryTools {
     }
 
     @Tool("Get warehouse inventory summary")
-    public String getWarehouseInventory(@P("M_Warehouse_ID") int warehouseId) {
+    public String getWarehouseInventory(@P(name = "warehouseId", value = "M_Warehouse_ID") int warehouseId) {
         InventoryDomainBoundary.validateReadTable("M_Storage");
 
         String sql =
@@ -71,7 +71,7 @@ public class InventoryTools {
     }
 
     @Tool("Search for products with low stock levels")
-    public String searchLowStockProducts(@P("Minimum quantity threshold") int threshold) {
+    public String searchLowStockProducts(@P(name = "threshold", value = "Minimum quantity threshold") int threshold) {
         InventoryDomainBoundary.validateReadTable("M_Storage");
         InventoryDomainBoundary.validateReadTable("M_Product");
 

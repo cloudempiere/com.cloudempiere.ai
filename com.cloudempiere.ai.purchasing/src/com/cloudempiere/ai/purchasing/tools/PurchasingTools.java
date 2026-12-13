@@ -40,7 +40,7 @@ public class PurchasingTools {
      * @return supplier details as JSON
      */
     @Tool("Get supplier (vendor) information including name, address, payment terms, and purchasing representative")
-    public String getSupplier(@P("C_BPartner_ID") int partnerId) {
+    public String getSupplier(@P(name = "partnerId", value = "C_BPartner_ID") int partnerId) {
         PurchasingDomainBoundary.validateReadTable("C_BPartner");
 
         String sql =
@@ -70,7 +70,7 @@ public class PurchasingTools {
      * @return purchase order details including lines as JSON
      */
     @Tool("Get purchase order details including header, lines, products, quantities, and amounts")
-    public String getPurchaseOrder(@P("C_Order_ID") int orderId) {
+    public String getPurchaseOrder(@P(name = "orderId", value = "C_Order_ID") int orderId) {
         PurchasingDomainBoundary.validateReadTable("C_Order");
         PurchasingDomainBoundary.validateReadTable("C_OrderLine");
 
@@ -103,7 +103,7 @@ public class PurchasingTools {
      * @return vendor invoice details including lines as JSON
      */
     @Tool("Get vendor invoice details including header, lines, products, and amounts")
-    public String getVendorInvoice(@P("C_Invoice_ID") int invoiceId) {
+    public String getVendorInvoice(@P(name = "invoiceId", value = "C_Invoice_ID") int invoiceId) {
         PurchasingDomainBoundary.validateReadTable("C_Invoice");
         PurchasingDomainBoundary.validateReadTable("C_InvoiceLine");
 
@@ -139,9 +139,9 @@ public class PurchasingTools {
      */
     @Tool("Search purchase orders with optional filters for vendor, status, and product")
     public String searchPurchaseOrders(
-        @P("C_BPartner_ID (optional)") Integer partnerId,
-        @P("Document status (optional): DR=Draft, CO=Completed, CL=Closed") String status,
-        @P("M_Product_ID (optional)") Integer productId
+        @P(name = "partnerId", value = "C_BPartner_ID (optional)") Integer partnerId,
+        @P(name = "status", value = "Document status (optional): DR=Draft, CO=Completed, CL=Closed") String status,
+        @P(name = "productId", value = "M_Product_ID (optional)") Integer productId
     ) {
         PurchasingDomainBoundary.validateReadTable("C_Order");
 
@@ -190,7 +190,7 @@ public class PurchasingTools {
      * @return product details as JSON
      */
     @Tool("Get product information including name, category, and purchasing details")
-    public String getProduct(@P("M_Product_ID") int productId) {
+    public String getProduct(@P(name = "productId", value = "M_Product_ID") int productId) {
         PurchasingDomainBoundary.validateReadTable("M_Product");
 
         String sql =
@@ -217,7 +217,7 @@ public class PurchasingTools {
      * @return purchasing summary as JSON
      */
     @Tool("Get purchasing performance summary for a vendor including total orders, spending, and outstanding invoices")
-    public String getVendorPurchasingSummary(@P("C_BPartner_ID") int partnerId) {
+    public String getVendorPurchasingSummary(@P(name = "partnerId", value = "C_BPartner_ID") int partnerId) {
         PurchasingDomainBoundary.validateReadTable("C_BPartner");
         PurchasingDomainBoundary.validateReadTable("C_Order");
         PurchasingDomainBoundary.validateReadTable("C_Invoice");

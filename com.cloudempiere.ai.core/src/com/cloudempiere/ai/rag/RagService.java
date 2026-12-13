@@ -146,15 +146,18 @@ public class RagService implements IRagService {
             // Build filter
             Filter filter = buildFilter(ctx, sourceFilter);
 
-            // The user's language first, then any language for the places left: a record found in the user's
-            // language is not repeated in another (CLD-3132)
+            // The user's language first, then the other languages (and rows without one) for the places left: a
+            // record found in the user's language is not repeated in another (CLD-3132, ADR-071). The second query
+            // leaves the user's language out, so its rows cannot take the places meant for other languages.
             Set<String> seen = new HashSet<>();
-            Filter inLanguage = filter.and(metadataKey("ad_language").isEqualTo(Env.getAD_Language(ctx)));
+            String language = Env.getAD_Language(ctx);
+            Filter inLanguage = languageFilter(filter, language, true);
             int hidden = collect(ctx, store.search(request(ctx, queryEmbedding, inLanguage, maxResults)), results, seen,
                 maxResults);
             if (results.size() < maxResults) {
-                hidden += collect(ctx, store.search(request(ctx, queryEmbedding, filter, maxResults)), results, seen,
-                    maxResults);
+                Filter otherLanguages = languageFilter(filter, language, false);
+                hidden += collect(ctx, store.search(request(ctx, queryEmbedding, otherLanguages, maxResults)), results,
+                    seen, maxResults);
             }
 
             log.fine("RAG search: query='" + truncate(query, 50) + "', filter=" + sourceFilter +
@@ -165,6 +168,15 @@ public class RagService implements IRagService {
         }
 
         return results;
+    }
+
+    /**
+     * The search filter for the first query ({@code mine}: rows in the user's language) or the fallback (rows in other
+     * languages and rows without one). Public for the tests (CLD-3132, ADR-071).
+     */
+    public static Filter languageFilter(Filter filter, String language, boolean mine) {
+        return filter.and(mine ? metadataKey("ad_language").isEqualTo(language)
+            : metadataKey("ad_language").isNotEqualTo(language));
     }
 
     /** Fetches more than asked: chunks the role cannot read are dropped in {@link #collect} (CLD-3136) */

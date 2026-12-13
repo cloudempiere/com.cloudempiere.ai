@@ -5,6 +5,10 @@
 Accepted (2026-12-13, Norbert Bede): implemented in CLD-3132. Amends ADR-066 ("one row per source record" becomes one
 row per source record and language).
 
+Amended 2026-12-13 (Norbert Bede): the search fallback leaves the user's language out (rows in the other languages
+and rows without one), so the user's own rows cannot take the places meant for other languages (CLD-3132, after the
+review of PR #111).
+
 ## Date
 
 2026-12-13
@@ -48,9 +52,11 @@ Option 3.
   record deletes its rows of the same language and those without one, never another language's.
 - **Removed objects**: a clean AD metadata run deletes rows of objects that are gone only in its own language (and
   those without one); other languages' rows go with the next run in that language.
-- **Search**: first the rows in the user's login language, then, if places are left, rows in any language; a record
-  is returned once (tenant, table, record). The user's language ranks first whatever the score. The second query
-  reuses the same query embedding: no extra tokens, one more database query.
+- **Search**: first the rows in the user's login language, then, if places are left, rows in the other languages and
+  rows without one (the fallback leaves the user's language out, so those rows cannot take its places; refined in
+  CLD-3132 after the review of PR #111); a record is returned once (tenant, table, record). The user's language
+  ranks first whatever the score. The second query reuses the same query embedding: no extra tokens, one more
+  database query.
 
 ### Consequences
 
