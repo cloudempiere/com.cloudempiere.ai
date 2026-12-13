@@ -1,6 +1,8 @@
 # ADR & Feature Status
 
-> **Checked against the code:** 2026-12-11, `origin/master` at `0422a74` (CLD-3133).
+> **Checked against the code:** 2026-12-11, `origin/master` at `0422a74` (CLD-3133); rows 069 and 070 and the
+> settings and model rows updated 2026-12-13 at `cc7de72` (CLD-3146, CLD-3145), ADR-058 backend covered by an
+> integration test (CLD-2541).
 > Every row was traced from the live entry points — chat (`AIService`, `AIChatWidget`, streaming classes), MCP
 > (`McpServlet`), DS components in `OSGI-INF/` and AD/migration registrations. A class that exists but is not
 > reached from those counts as *present, not called*.
@@ -113,7 +115,7 @@
 | [055](adr/055-constrained-markdown-syntax-support.md) | Constrained Markdown Sanitization | 🚧 Partial — `MarkdownSyntaxSanitizer` in streaming (`AIChatStreamingMessage.java:201,503`), `MarkdownValidator` on final render (`:1279`); per-provider limits on `AIG_Provider` do not exist |
 | [056](adr/056-html-field-length-handling.md) | HTML Field Length Handling | ✅ Phase 1 — the HTML is checked against `ContentHTML` when the answer is saved (`MAIChatEntry.createAIResponse`, `ChatEntryHtml`); HTML that does not fit is left out and the answer is rendered from markdown on reload, instead of failing (CLD-3139); phase 2 not started |
 | [057](adr/057-context-aware-pii-detection.md) | Context-Aware PII Detection | 🚧 Partial — `InputGuard` → `PiiDetector` wired (`AIService.java:311,454,568,941`) with a Luhn check and bank-account detection off (`guardrails/detect/PiiDetector.java:44-46`); context-aware detector and config tables do not exist |
-| [058](adr/058-ai-provider-user-role-access-control.md) | Provider-Level Role Access Control | ✅ Implemented — UI (`AIChatGadgetFactory.java:257-260`) and backend (`AIService.java:422,1763,1943` → `MAIProvider.isAccessible`) |
+| [058](adr/058-ai-provider-user-role-access-control.md) | Provider-Level Role Access Control | ✅ Implemented — UI (`AIChatGadgetFactory.java:257-260`) and backend (`AIService.java:441` chat, `:564` chatWithContext, `:815` chatStreamingWithContext, `:1819` execute → `hasAccess`/`requireAccess` `:2008-2029` → `MAIProvider.isAccessible`); tested in the database by `ProviderAccessDbTest` (CLD-2541) |
 | [059](adr/059-configurable-system-prompt-architecture.md) | Configurable System Prompt (`MAIPromptConfig`) | ✅ Implemented — `AIService.java:1199,1692,1732` → `MAIPromptConfig.getPromptText`; context table deferred as decided |
 
 ---
@@ -140,7 +142,7 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 29 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069 |
+| ✅ Implemented | 30 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069, 070 |
 | 🚧 Partial / present, not called | 20 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |
