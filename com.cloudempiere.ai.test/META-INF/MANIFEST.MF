@@ -13,6 +13,7 @@ Bundle-RequiredExecutionEnvironment: JavaSE-17
 Automatic-Module-Name: com.cloudempiere.ai.test
 Import-Package: dev.langchain4j.model.chat;version="[1.20.0,2.0.0)",
  javax.servlet;version="3.1.0",
+ org.json,
  javax.servlet.http;version="3.1.0",
  org.osgi.framework,
  org.assertj.core.api;version="3.22.0",

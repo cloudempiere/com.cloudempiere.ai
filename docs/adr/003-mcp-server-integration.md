@@ -32,7 +32,7 @@ contains its own MCP server, the bundle `com.cloudempiere.ai.mcp`.
 | Access | ADR-058: the role/user needs an accessible AI provider (`MAIProvider.getForUser`); 403 otherwise |
 | Tools | The chat agent's tools: `ERPTools`, plus `RagTools` when RAG is available. They're bound to the caller's context, so every query runs under the caller's role. Domain tools (Sales, Purchasing, …) are a follow-up. |
 | Origin | When an `Origin` header is sent it must be listed in `AI_MCP_ALLOWED_ORIGINS` (comma-separated; DNS-rebinding protection); CLI clients send none |
-| Limits | Request body ≤ `AI_MCP_MAX_REQUEST_BYTES` (default 1 MB) |
+| Limits | Request body ≤ AI setting `mcpMaxRequestBytes` (default 1 MB; was `AI_MCP_MAX_REQUEST_BYTES`, ADR-069) |
 | Audit | Every `tools/call` is logged at WARNING (tool, OK/ERROR, duration, user, role, client); SQL is also audited by `SecureDatabaseQueryExecutor` |
 
 Tool failures (including unparseable arguments) are returned as tool results with `isError: true`. Protocol

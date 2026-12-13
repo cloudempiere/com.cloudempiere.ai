@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.cloudempiere.com/ai/provider-settings/1.0.0",
+  "title": "AI provider settings",
+  "description": "Model settings of one AI provider (AD_Dataset document ai.provider on its AIG_Provider record). Every key is optional: an empty value uses the default. Groups: Model (what the model does), AWS Bedrock (the AWS connection), Local behaviour (how this server calls the model).",
+  "$comment": "CLD-3146, ADR-069. Read through com.cloudempiere.ai.settings.AIDatasets (only documents owned by the provider's tenant) and ProviderSettings; defaults in AIDefaults; list in docs/reference/SETTINGS.md. Registered as AD_JsonSchema ai/provider-settings 1.0.0; keep the migration 202612121600_CLD-3146 in step (ProviderSettingsTest).",
+  "type": "object",
+  "additionalProperties": false,
+  "x-anchors": ["AIG_Provider"],
+  "properties": {
+    "thinking": {
+      "type": "string",
+      "oneOf": [
+        { "const": "off", "title": "Off" },
+        { "const": "on", "title": "On" }
+      ],
+      "default": "off",
+      "title": "Thinking",
+      "x-label": "AIG_Setting_Thinking",
+      "x-field-group": "AIG_SettingGroup_Model",
+      "description": "On: the model thinks before it answers, and the chat shows the thinking in the timeline. Only the streaming chat uses it, with Anthropic and AWS Bedrock (Claude). Thinking is billed as output and the answer starts later. Default: off.",
+      "propertyOrder": 10
+    },
+    "effort": {
+      "type": "string",
+      "oneOf": [
+        { "const": "low", "title": "Low" },
+        { "const": "medium", "title": "Medium" },
+        { "const": "high", "title": "High" },
+        { "const": "xhigh", "title": "Extra high" },
+        { "const": "max", "title": "Maximum" }
+      ],
+      "title": "Effort",
+      "x-label": "AIG_Setting_Effort",
+      "description": "How much the model thinks and works on an answer: low for short lookups, high for analysis. Higher effort costs more and takes longer. Empty: the model's default.",
+      "$comment": "Until CLD-3145 it sets the thinking budget: low 2048, medium 4096, high 8192, xhigh 16384, max 32768 tokens; none 4096.",
+      "propertyOrder": 20
+    },
+    "maxTokens": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 128000,
+      "default": 4096,
+      "title": "Answer length (tokens)",
+      "x-label": "AIG_Setting_MaxTokens",
+      "description": "The longest answer in tokens (about 0.75 words each). With thinking on, the thinking comes on top. Default: 4096.",
+      "propertyOrder": 30
+    },
+    "temperature": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.7,
+      "title": "Temperature",
+      "x-label": "AIG_Setting_Temperature",
+      "description": "Randomness of the answer, 0 to 1: lower is more predictable. Used only by models that accept it; with thinking on it is 1. Default: 0.7.",
+      "$comment": "CLD-3145 stops sending it to current Claude models, which refuse it.",
+      "propertyOrder": 40
+    },
+    "embeddingModel": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Embedding model",
+      "x-label": "AIG_Setting_EmbeddingModel",
+      "description": "Model that turns text into vectors for the knowledge search (RAG). It must give 1024 dimensions. Default: amazon.titan-embed-text-v2:0 (AWS Bedrock and Anthropic), text-embedding-3-small (AI Hub), nomic-embed-text (Ollama).",
+      "$comment": "Only the System provider's embedding model fills AIG_Embedding (ADR-066); vector(1024).",
+      "propertyOrder": 50
+    },
+    "region": {
+      "type": "string",
+      "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]+$",
+      "title": "AWS region",
+      "x-label": "AIG_Setting_Region",
+      "x-field-group": "AIG_SettingGroup_AWS",
+      "description": "AWS Bedrock region, e.g. eu-central-1. Overrides a region at the end of the API key (accessKeyId:secretAccessKey:region). Default: the region in the API key, else us-east-1.",
+      "examples": ["eu-central-1", "us-east-1"],
+      "propertyOrder": 60
+    },
+    "timeoutSeconds": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 900,
+      "default": 300,
+      "title": "Timeout (seconds)",
+      "x-label": "AIG_Setting_TimeoutSeconds",
+      "x-field-group": "AIG_SettingGroup_Local",
+      "description": "How long this server waits for the model's answer before it gives up. Raise it for long answers with thinking. Default: 300.",
+      "propertyOrder": 70
+    },
+    "logRequests": {
+      "type": "boolean",
+      "default": false,
+      "title": "Log requests",
+      "x-label": "AIG_Setting_LogRequests",
+      "description": "Writes each request and answer, prompts and ERP data included, to the server log. For troubleshooting only; turn it off again. Default: off.",
+      "propertyOrder": 80
+    }
+  }
+}

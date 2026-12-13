@@ -252,25 +252,6 @@ public class X_AIG_Provider extends PO implements I_AIG_Provider, I_Persistent
 		return (String)get_Value(COLUMNNAME_Name);
 	}
 
-	/** Set Thinking Budget Tokens.
-		@param ThinkingBudgetTokens Thinking the model may do before it answers, in tokens; empty or 0 = no thinking
-	*/
-	public void setThinkingBudgetTokens (int ThinkingBudgetTokens)
-	{
-		set_Value (COLUMNNAME_ThinkingBudgetTokens, Integer.valueOf(ThinkingBudgetTokens));
-	}
-
-	/** Get Thinking Budget Tokens.
-		@return Thinking the model may do before it answers, in tokens; empty or 0 = no thinking
-	  */
-	public int getThinkingBudgetTokens()
-	{
-		Integer ii = (Integer)get_Value(COLUMNNAME_ThinkingBudgetTokens);
-		if (ii == null)
-			 return 0;
-		return ii.intValue();
-	}
-
 	/** Set URL.
 		@param URL URL
 	*/

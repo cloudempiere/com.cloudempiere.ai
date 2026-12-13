@@ -66,10 +66,10 @@ public class CostGuard {
     public static final BigDecimal DEFAULT_MONTHLY_BUDGET = new BigDecimal("500.00");
 
     /** Default max requests per minute per user */
-    public static final int DEFAULT_REQUESTS_PER_MINUTE = 20;
+    public static final int DEFAULT_REQUESTS_PER_MINUTE = com.cloudempiere.ai.settings.AIDefaults.BUDGET_REQUESTS_PER_MINUTE;
 
     /** Default max tokens per request */
-    public static final int DEFAULT_MAX_TOKENS_PER_REQUEST = 4000;
+    public static final int DEFAULT_MAX_TOKENS_PER_REQUEST = com.cloudempiere.ai.settings.AIDefaults.BUDGET_TOKENS_PER_REQUEST;
 
     /** Alert threshold (percentage of budget) */
     public static final double ALERT_THRESHOLD = 0.8; // 80%

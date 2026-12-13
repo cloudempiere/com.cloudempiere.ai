@@ -24,6 +24,7 @@ import org.compiere.util.DisplayType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.cloudempiere.ai.settings.AIDefaults;
 import com.cloudempiere.ai.database.StructuredRead;
 import com.cloudempiere.ai.database.StructuredRead.Filter;
 import com.cloudempiere.ai.database.dto.ADColumnMeta;
@@ -56,7 +57,7 @@ class StructuredReadTest {
     private static final List<String> NONE = List.of();
 
     private static StructuredRead plan(List<String> columns, List<Filter> filters, List<String> order) {
-        return StructuredRead.plan(ORDER, List.of("GrandTotal"), List.of("SecretNote"), columns, filters, order, null);
+        return StructuredRead.plan(ORDER, List.of("GrandTotal"), List.of("SecretNote"), columns, filters, order, null, AIDefaults.READTABLE_DEFAULT_ROWS, AIDefaults.READTABLE_MAX_ROWS);
     }
 
     @Test
@@ -97,7 +98,7 @@ class StructuredReadTest {
         assertThat(read.getSelectColumns()).contains("DocumentNo", "SecretNote")
             .doesNotContain("GrandTotal", "BinaryData");
         assertThat(read.getRedacted()).containsExactly("SecretNote");
-        assertThat(read.getMaxRows()).isEqualTo(StructuredRead.DEFAULT_ROWS);
+        assertThat(read.getMaxRows()).isEqualTo(AIDefaults.READTABLE_DEFAULT_ROWS);
         assertThat(read.getWhereClause()).isEmpty();
     }
 
@@ -145,16 +146,17 @@ class StructuredReadTest {
         ADTableMeta user = new ADTableMeta(114, "AD_User", "User", null, "7", false, List.of(
             col("AD_Language", DisplayType.Table), col("Supervisor_ID", DisplayType.Search)));
         StructuredRead read = StructuredRead.plan(user, NONE, NONE, null, List.of(
-            new Filter("AD_Language", "=", "en_US"), new Filter("Supervisor_ID", "=", "100")), null, null);
+            new Filter("AD_Language", "=", "en_US"), new Filter("Supervisor_ID", "=", "100")), null, null,
+            AIDefaults.READTABLE_DEFAULT_ROWS, AIDefaults.READTABLE_MAX_ROWS);
         assertThat(read.getParameters()).containsExactly("en_US", 100);
     }
 
     @Test
     @DisplayName("rows are capped")
     void rowsAreCapped() {
-        assertThat(StructuredRead.plan(ORDER, NONE, NONE, null, null, null, 10_000).getMaxRows())
-            .isEqualTo(StructuredRead.MAX_ROWS);
-        assertThat(StructuredRead.plan(ORDER, NONE, NONE, null, List.of(new Filter("GrandTotal", "<", "9.5")), null, 5)
+        assertThat(StructuredRead.plan(ORDER, NONE, NONE, null, null, null, 10_000, AIDefaults.READTABLE_DEFAULT_ROWS, AIDefaults.READTABLE_MAX_ROWS).getMaxRows())
+            .isEqualTo(AIDefaults.READTABLE_MAX_ROWS);
+        assertThat(StructuredRead.plan(ORDER, NONE, NONE, null, List.of(new Filter("GrandTotal", "<", "9.5")), null, 5, AIDefaults.READTABLE_DEFAULT_ROWS, AIDefaults.READTABLE_MAX_ROWS)
             .getParameters()).containsExactly(new BigDecimal("9.5"));
     }
 }

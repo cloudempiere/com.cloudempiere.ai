@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * Connection configuration for a single external MCP server (ADR-049), one entry of the
- * {@code AIG_MCP_SERVERS} AD_SysConfig JSON array.
+ * {@code mcpServers} JSON array of the AI settings (AD_Dataset ai.settings).
  *
  * <p>Two transports are supported: STDIO (a local subprocess, e.g. an npx-launched MCP server) and
  * HTTP (the Streamable HTTP transport). Values may reference server environment variables as

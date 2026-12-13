@@ -55,7 +55,9 @@ role of its own and inherits the login user's rights, decided in one place,
 `SecureDatabaseQueryExecutor.callerRights`.
 
 Free SQL (`queryDatabase`, and `searchRecords`, whose WHERE is free text) stays on; System Configurator
-`AIG_QUERY_DATABASE_ENABLED`=N switches it off for a tenant. Columns are checked on the SQL text
+`AIG_QUERY_DATABASE_ENABLED`=N switches it off for a tenant (superseded in part by
+[ADR-069](069-ai-settings-in-one-place.md), CLD-3146: now the AI setting `queryDatabaseEnabled`, per role, organization
+or tenant). Columns are checked on the SQL text
 (`ColumnAccessGuard`), because core checks tables in SQL but not columns:
 
 - A column the role may not read (`MRole.isColumnAccess`) may not be named. A Button column is left out only when core

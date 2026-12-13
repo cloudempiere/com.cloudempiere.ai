@@ -1,5 +1,6 @@
 package com.cloudempiere.ai.provider.langchain4j;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -15,7 +16,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.compiere.model.MRole;
-import org.compiere.model.MSysConfig;
 import org.compiere.util.CLogger;
 import org.compiere.util.Env;
 import org.json.JSONArray;
@@ -73,9 +73,6 @@ public class ERPTools {
 
     /** Tracks consecutive queryDatabase failures to suppress intermediate errors from the UI */
     private int queryFailureCount = 0;
-
-    /** After this many consecutive failures, terminate the agent with a user-facing message */
-    private static final int MAX_QUERY_FAILURES = 6;
 
     /**
      * Thrown when the query attempts are used up. {@link #TOOL_ERROR_HANDLER} lets it end the agent run; any other
@@ -187,8 +184,8 @@ public class ERPTools {
         JSONObject response = new JSONObject();
         response.put("table", meta.getTableName());
         response.put("rows", result.getRows());
-        if (result.getRowCount() >= (maxRows == null || maxRows < 1 ? StructuredRead.DEFAULT_ROWS
-                : Math.min(maxRows, StructuredRead.MAX_ROWS))) {
+        if (result.getRowCount() >= StructuredRead.rowLimit(maxRows, AISettings.readTableDefaultRows(ctx),
+                AISettings.readTableMaxRows(ctx))) {
             response.put("more", "There may be more rows: add filters or raise maxRows.");
         }
         String resultStr = response.toString();
@@ -280,10 +277,11 @@ public class ERPTools {
      */
     private String handleQueryFailure(String toolName, String errorMsg, String sql) {
         queryFailureCount++;
-        log.warning("[QUERY-FAIL " + queryFailureCount + "/" + MAX_QUERY_FAILURES + "] " + errorMsg);
+        int maxFailures = AISettings.queryMaxFailures(ctx);
+        log.warning("[QUERY-FAIL " + queryFailureCount + "/" + maxFailures + "] " + errorMsg);
 
-        if (queryFailureCount >= MAX_QUERY_FAILURES) {
-            String terminalMsg = "Unable to retrieve data after " + MAX_QUERY_FAILURES +
+        if (queryFailureCount >= maxFailures) {
+            String terminalMsg = "Unable to retrieve data after " + maxFailures +
                 " attempts. Please rephrase your question or contact support.";
             fireToolError(toolName, terminalMsg); // single visible error to the user
             throw new QueryAttemptsExhaustedException(terminalMsg); // stops the agent (TOOL_ERROR_HANDLER)
@@ -1184,8 +1182,8 @@ public class ERPTools {
     // Role view of the dictionary (CLD-2546)
     // ========================================================================
 
-    /** Switch to turn the free-SQL tool off for a tenant (default on, CLD-2546) */
-    public static final String SYSCONFIG_QUERY_DATABASE_ENABLED = "AIG_QUERY_DATABASE_ENABLED";
+    /** AI setting that turns the free-SQL tools off (default on, CLD-2546; AD_Dataset ai.settings since CLD-3146) */
+    public static final String SETTING_QUERY_DATABASE_ENABLED = "queryDatabaseEnabled";
 
     private MRole role() {
         if (role == null) {
@@ -1245,13 +1243,13 @@ public class ERPTools {
         return String.join(", ", names);
     }
 
-    /** The error answer when the tenant switched free SQL off ({@value #SYSCONFIG_QUERY_DATABASE_ENABLED}=N); else null */
+    /** The error answer when the tenant switched free SQL off ({@value #SETTING_QUERY_DATABASE_ENABLED} false); else null */
     private String freeSqlSwitchedOff(String toolName) {
-        if (MSysConfig.getBooleanValue(SYSCONFIG_QUERY_DATABASE_ENABLED, true, Env.getAD_Client_ID(ctx))) {
+        if (AISettings.queryDatabaseEnabled(ctx)) {
             return null;
         }
-        String msg = "Free SQL queries are switched off for this tenant (" + SYSCONFIG_QUERY_DATABASE_ENABLED
-            + "=N). Read the rows with readTable instead; for sums, counts or grouping tell the user an administrator can"
+        String msg = "Free SQL queries are switched off for this role or tenant (AI setting "
+            + SETTING_QUERY_DATABASE_ENABLED + "). Read the rows with readTable instead; for sums, counts or grouping tell the user an administrator can"
             + " switch free SQL on.";
         fireToolError(toolName, msg);
         return createErrorResponse(msg);

@@ -1,5 +1,7 @@
 package com.cloudempiere.ai.mcp;
 
+import com.cloudempiere.ai.settings.AIDefaults;
+import com.cloudempiere.ai.settings.AISettings;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +15,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import org.adempiere.util.ServerContext;
-import org.compiere.model.MSysConfig;
 import org.compiere.util.CLogger;
 import org.compiere.util.Env;
 import org.osgi.framework.Bundle;
@@ -48,15 +49,13 @@ public class McpServlet extends HttpServlet {
     private static final CLogger log = CLogger.getCLogger(McpServlet.class);
 
     /**
-     * Whether the endpoint answers at all. POC: a hardcoded switch, so no AD_SysConfig record is needed; it becomes
-     * the per-tenant setting {@code AI_MCP_SERVER_ENABLED} later. Every request still needs a valid token and a role
-     * with AI access (ADR-058).
+     * Whether the endpoint is deployed at all. Per tenant it answers only when the AI setting {@code mcpServerEnabled} is not off
+     * (CLD-3146). Every request still needs a valid token and a role with AI access (ADR-058).
      */
     public static final boolean SERVER_ENABLED = true;
-    public static final String SYSCONFIG_ALLOWED_ORIGINS = "AI_MCP_ALLOWED_ORIGINS";
-    public static final String SYSCONFIG_MAX_REQUEST_BYTES = "AI_MCP_MAX_REQUEST_BYTES";
+    public static final String SYSCONFIG_ALLOWED_ORIGINS = AISettings.MCP_ALLOWED_ORIGINS;
 
-    static final int DEFAULT_MAX_REQUEST_BYTES = 1_048_576;
+    static final int DEFAULT_MAX_REQUEST_BYTES = AIDefaults.MCP_MAX_REQUEST_BYTES;
 
     static final String INSTRUCTIONS = "Tools of the CloudEmpiere iDempiere ERP AI assistant. "
         + "Every call runs with your iDempiere role: you see only the tables, columns and records it may read. "
@@ -151,23 +150,22 @@ public class McpServlet extends HttpServlet {
 
         @Override
         public boolean isEnabled(Properties ctx) {
-            return SERVER_ENABLED;
+            return SERVER_ENABLED && AISettings.mcpServerEnabled(ctx);
         }
 
         @Override
         public String allowedOrigins() {
-            return MSysConfig.getValue(SYSCONFIG_ALLOWED_ORIGINS, "");
+            return AISettings.mcpAllowedOrigins();
         }
 
         @Override
         public int maxRequestBytes(Properties ctx) {
-            return MSysConfig.getIntValue(SYSCONFIG_MAX_REQUEST_BYTES, DEFAULT_MAX_REQUEST_BYTES, Env.getAD_Client_ID(ctx));
+            return AISettings.mcpMaxRequestBytes(ctx);
         }
 
         @Override
         public int maxEmbeddedKb(Properties ctx) {
-            return MSysConfig.getIntValue("AI_MCP_MAX_EMBEDDED_KB", McpProtocol.DEFAULT_MAX_EMBEDDED_KB,
-                Env.getAD_Client_ID(ctx));
+            return AISettings.mcpMaxEmbeddedKb(ctx);
         }
 
         @Override

@@ -102,7 +102,7 @@ public final class MCPClientCache {
         try {
             serverConfigs = MCPToolProviderFactory.parseServerConfigs(config);
         } catch (Exception e) {
-            log.warning("Failed to parse " + MCPToolProviderFactory.SYSCONFIG_KEY + " AD_SysConfig value: " + e.getMessage());
+            log.warning("Failed to parse the AI setting " + MCPToolProviderFactory.SETTING_KEY + ": " + e.getMessage());
             // Cache the bad value too, so it isn't re-parsed and re-logged on every message
             return new Entry(config, List.of(), false, clock.getAsLong());
         }

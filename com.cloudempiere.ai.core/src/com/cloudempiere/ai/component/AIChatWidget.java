@@ -13,6 +13,7 @@
  *****************************************************************************/
 package com.cloudempiere.ai.component;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -161,9 +162,8 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 	/** AI service (LangChain4j) */
 	private AIService langchainService;
 
-	/** Flag indicating if streaming mode is enabled (ADR-033) */
-	private static final String STREAMING_MODE = System.getProperty("ai.chat.streaming", "true");
-	private final boolean useStreaming = "true".equalsIgnoreCase(STREAMING_MODE);
+	/** The answer shows while it is written: chatStreaming of the AI settings (CLD-3146; was the JVM property ai.chat.streaming) */
+	private final boolean useStreaming = AISettings.chatStreaming(Env.getCtx());
 
 	/** Maximum messages to display (for performance) */
 	private static final int MAX_MESSAGES_DISPLAY = 100;

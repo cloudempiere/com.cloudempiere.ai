@@ -32,7 +32,7 @@ import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 
 /**
- * CLD-2549: tools return files; MCP embeds them as resources up to AI_MCP_MAX_EMBEDDED_KB.
+ * CLD-2549: tools return files; MCP embeds them as resources up to mcpMaxEmbeddedKb.
  */
 @UnitTest
 public class McpFileResultTest {
@@ -100,7 +100,7 @@ public class McpFileResultTest {
         JSONObject item = content.getJSONObject(1);
         assertThat(item.getString("type")).isEqualTo("text");
         assertThat(item.getString("text")).isEqualTo(
-            "File Invoice 1 ü.pdf (3 KB) is larger than AI_MCP_MAX_EMBEDDED_KB=2 and was not embedded.");
+            "File Invoice 1 ü.pdf (3 KB) is larger than mcpMaxEmbeddedKb=2 and was not embedded.");
     }
 
     @Test

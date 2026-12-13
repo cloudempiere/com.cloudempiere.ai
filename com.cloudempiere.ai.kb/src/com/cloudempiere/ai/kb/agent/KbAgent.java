@@ -1,5 +1,6 @@
 package com.cloudempiere.ai.kb.agent;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.util.logging.Logger;
 
 import org.compiere.util.Env;
@@ -115,7 +116,7 @@ public class KbAgent extends AbstractDomainAgent {
             agent = AiServices.builder(KbAgentInterface.class)
                 .chatModel(model)
                 .tools(kbTools)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(20))
+                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getCtx())))
                 .build();
 
             log.info("Knowledge Base Agent initialized successfully");

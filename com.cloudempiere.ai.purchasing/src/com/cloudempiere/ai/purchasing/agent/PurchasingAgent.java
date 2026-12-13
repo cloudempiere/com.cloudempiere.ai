@@ -1,5 +1,6 @@
 package com.cloudempiere.ai.purchasing.agent;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.util.List;
 import java.util.logging.Logger;
 
@@ -117,7 +118,7 @@ public class PurchasingAgent extends AbstractDomainAgent {
             agent = AiServices.builder(PurchasingAgentInterface.class)
                 .chatModel(model)
                 .tools(purchasingTools)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(20))
+                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getCtx())))
                 .build();
 
             log.info("Purchasing Agent initialized successfully");

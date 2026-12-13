@@ -1,5 +1,6 @@
 package com.cloudempiere.ai.sales.agent;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.util.List;
 import java.util.logging.Logger;
 
@@ -131,7 +132,7 @@ public class SalesAgent extends AbstractDomainAgent {
             agent = AiServices.builder(SalesAgentInterface.class)
                 .chatModel(model)
                 .tools(salesTools)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(20))
+                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getCtx())))
                 .build();
 
             log.info("Sales Agent initialized successfully");

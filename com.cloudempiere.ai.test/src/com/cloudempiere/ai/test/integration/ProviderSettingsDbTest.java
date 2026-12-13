@@ -1,0 +1,194 @@
+/******************************************************************************
+ * Product: iDempiere ERP & CRM Smart Business Solution                      *
+ * Copyright (C) Cloudempiere, Inc. All Rights Reserved.                     *
+ * This program is free software; you can redistribute it and/or modify it   *
+ * under the terms version 2 of the GNU General Public License as published  *
+ * by the Free Software Foundation. This program is distributed in the hope  *
+ * that it will be useful, but WITHOUT ANY WARRANTY; without even the implied*
+ * warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.          *
+ * See the GNU General Public License for more details.                      *
+ * You should have received a copy of the GNU General Public License along   *
+ * with this program; if not, write to the Free Software Foundation, Inc.,   *
+ * 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA.                    *
+ *****************************************************************************/
+package com.cloudempiere.ai.test.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+import org.compiere.model.MTable;
+import org.compiere.util.DB;
+import org.compiere.util.Env;
+import org.idempiere.test.AbstractTestCase;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.cloudempiere.ai.model.MAIProvider;
+import com.cloudempiere.ai.settings.AIDatasets;
+import com.cloudempiere.ai.settings.AIDefaults;
+import com.cloudempiere.ai.settings.AISettings;
+import com.cloudempiere.ai.settings.ProviderSettings;
+import com.cloudempiere.ai.test.categories.IntegrationTest;
+
+/**
+ * AI settings as AD_Dataset documents (CLD-3146, ADR-069): ai.provider on a provider, ai.settings on role, organization
+ * and tenant. Needs migration 202612121600_CLD-3146.
+ *
+ * <p>The reader reads without a transaction, as at run time, so the documents are written outside the test transaction
+ * and deleted after each test.
+ */
+@IntegrationTest
+@DisplayName("AI settings as AD_Dataset documents")
+class ProviderSettingsDbTest extends AbstractTestCase {
+
+    private final List<Integer> inserted = new ArrayList<>();
+
+    @AfterEach
+    void removeDocuments() {
+        for (int id : inserted) {
+            DB.executeUpdateEx("DELETE FROM AD_Dataset WHERE AD_Dataset_ID=?", new Object[] { id }, null);
+        }
+        inserted.clear();
+        AIDatasets.reset();
+    }
+
+    /** Writes a document as a window save would, so the reader sees it */
+    private void document(int clientId, String table, int recordId, String name, String schema, String json) {
+        int id = DB.getNextID(clientId, "AD_Dataset", null);
+        int schemaId = DB.getSQLValueEx(null, "SELECT AD_JsonSchema_ID FROM AD_JsonSchema WHERE Value=? AND IsActive='Y'",
+            schema);
+        DB.executeUpdateEx("INSERT INTO AD_Dataset (AD_Dataset_ID,AD_Dataset_UU,AD_Client_ID,AD_Org_ID,IsActive,Created,"
+            + "CreatedBy,Updated,UpdatedBy,Value,Name,AD_Table_ID,Record_ID,AD_JsonSchema_ID,DatasetType,Revision,jsondata) "
+            + "VALUES (?,generate_uuid(),?,0,'Y',statement_timestamp(),100,statement_timestamp(),100,?,?,?,?,?,'D',1,"
+            + "CAST(? AS JSONB))",
+            new Object[] { id, clientId, name, name, MTable.getTable_ID(table), recordId, schemaId, json }, null);
+        inserted.add(id);
+        AIDatasets.reset();
+    }
+
+    @Test
+    void bothSchemasAreInstalled() {
+        String sql = "SELECT COUNT(*) FROM AD_JsonSchema WHERE JsonSchemaURI=? AND IsActive='Y' AND IsJsonSchemaPublished='Y'";
+        assertThat(DB.getSQLValueEx(null, sql, ProviderSettings.SCHEMA_URI)).isEqualTo(1);
+        assertThat(DB.getSQLValueEx(null, sql, "https://schemas.cloudempiere.com/ai/settings/1.0.0")).isEqualTo(1);
+    }
+
+    @Test
+    void providerSettingsComeFromItsDocument() {
+        MAIProvider provider = new MAIProvider(Env.getCtx(), 0, getTrxName());
+        provider.setName("CLD-3146 test provider");
+        provider.setAIGProviderType(MAIProvider.AIGPROVIDERTYPE_AWSBedrock);
+        provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
+        provider.saveEx();
+        assertThat(provider.getProviderSettings()).isEqualTo(ProviderSettings.DEFAULTS);
+
+        document(provider.getAD_Client_ID(), "AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
+            AIDatasets.PROVIDER_SCHEMA, "{\"thinking\":\"on\",\"effort\":\"low\",\"region\":\"eu-central-1\",\"logRequests\":true}");
+        ProviderSettings settings = provider.getProviderSettings();
+        assertThat(settings.thinking()).isTrue();
+        assertThat(settings.thinkingBudget()).isEqualTo(2048);
+        assertThat(settings.region()).isEqualTo("eu-central-1");
+        assertThat(settings.logRequests()).isTrue();
+        assertThat(settings.maxTokens()).as("not set: the factory applies its default").isNull();
+        assertThat(settings.answerMaxTokens()).isEqualTo(AIDefaults.MAX_TOKENS);
+    }
+
+    @Test
+    void aDocumentOfAnotherTenantIsIgnored() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        int recordId = 999_999_901; // the reader does not need the record to exist
+        document(clientId, "AIG_Provider", recordId, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA,
+            "{\"maxTokens\":2048}");
+        LinkedHashMap<String, Integer> anchors = new LinkedHashMap<>();
+        anchors.put("AIG_Provider", recordId);
+        assertThat(AIDatasets.resolve(clientId, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
+            .isSet("maxTokens")).isTrue();
+        assertThat(AIDatasets.resolve(0, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
+            .isSet("maxTokens")).as("System reads only System documents").isFalse();
+    }
+
+    @Test
+    void theRoleOverridesTheTenantAndAWrongValueIsSkipped() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        int roleId = Env.getAD_Role_ID(Env.getCtx());
+        assertThat(roleId).as("test role").isPositive();
+        document(clientId, "AD_Client", clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA,
+            "{\"queryMaxRows\":42,\"chatStreaming\":false,\"ragMaxResults\":0}");
+        document(clientId, "AD_Role", roleId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA,
+            "{\"queryMaxRows\":7}");
+
+        assertThat(AISettings.queryMaxRows(clientId)).isEqualTo(7);
+        assertThat(AISettings.chatStreaming(clientId)).isFalse();
+        assertThat(AISettings.ragMaxResults(clientId)).as("0 is below the schema minimum")
+            .isEqualTo(AIDefaults.RAG_MAX_RESULTS);
+        assertThat(AISettings.chatMemoryMessages(clientId)).isEqualTo(AIDefaults.CHAT_MEMORY_MESSAGES);
+    }
+
+    @Test
+    void everyAiSettingIsReadFromTheTenantDocument() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        document(clientId, "AD_Client", clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA, """
+            {"queryDatabaseEnabled":false,"queryMaxRows":11,"queryTimeoutSeconds":12,"queryMaxFailures":13,
+             "readTableDefaultRows":14,"readTableMaxRows":15,"ragMinScore":0.55,"ragMaxResults":16,
+             "chatMemoryMessages":17,"chatStreaming":false,
+             "mcpServers":[{"name":"crm","transport":"http","url":"https://mcp.example.com"}],
+             "mcpServerEnabled":false,"mcpMaxRequestBytes":2048,"mcpMaxEmbeddedKb":18}""");
+        assertThat(AISettings.queryDatabaseEnabled(clientId)).isFalse();
+        assertThat(AISettings.queryMaxRows(clientId)).isEqualTo(11);
+        assertThat(AISettings.queryTimeoutSeconds(clientId)).isEqualTo(12);
+        assertThat(AISettings.queryMaxFailures(clientId)).isEqualTo(13);
+        assertThat(AISettings.readTableDefaultRows(clientId)).isEqualTo(14);
+        assertThat(AISettings.readTableMaxRows(clientId)).isEqualTo(15);
+        assertThat(AISettings.ragMinScore(clientId)).isEqualTo(0.55);
+        assertThat(AISettings.ragMaxResults(clientId)).isEqualTo(16);
+        assertThat(AISettings.chatMemoryMessages(clientId)).isEqualTo(17);
+        assertThat(AISettings.chatStreaming(clientId)).isFalse();
+        assertThat(AISettings.mcpServers(clientId)).contains("\"crm\"").startsWith("[");
+        assertThat(AISettings.mcpServerEnabled(clientId)).isFalse();
+        assertThat(AISettings.mcpMaxRequestBytes(clientId)).isEqualTo(2048);
+        assertThat(AISettings.mcpMaxEmbeddedKb(clientId)).isEqualTo(18);
+    }
+
+    @Test
+    void mcpServersCountOnlyOnTheTenant() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        document(clientId, "AD_Role", Env.getAD_Role_ID(Env.getCtx()), AIDatasets.SETTINGS_DOCUMENT,
+            AIDatasets.SETTINGS_SCHEMA, "{\"mcpServers\":[{\"name\":\"x\",\"transport\":\"http\"}]}");
+        assertThat(AISettings.mcpServers(clientId)).as("x-anchors AD_Client").isEmpty();
+    }
+
+    @Test
+    void everyProviderSettingIsReadAndAChangeRebuildsTheModel() {
+        MAIProvider provider = new MAIProvider(Env.getCtx(), 0, getTrxName());
+        provider.setName("CLD-3146 wiring provider");
+        provider.setAIGProviderType(MAIProvider.AIGPROVIDERTYPE_Ollama);
+        provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
+        provider.saveEx();
+        Object before = com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory.buildStamp(provider);
+
+        document(provider.getAD_Client_ID(), "AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
+            AIDatasets.PROVIDER_SCHEMA, """
+            {"thinking":"on","effort":"high","maxTokens":2000,"temperature":0.2,"embeddingModel":"emb-x",
+             "region":"eu-west-1","timeoutSeconds":60,"logRequests":true}""");
+        ProviderSettings s = provider.getProviderSettings();
+        assertThat(s).isEqualTo(new ProviderSettings(true, "high", 2000, 0.2, "eu-west-1", 60, "emb-x", true));
+        assertThat(s.thinkingBudget()).isEqualTo(8192);
+        assertThat(com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory.buildStamp(provider))
+            .as("a settings change rebuilds the cached model").isNotEqualTo(before);
+    }
+
+    @Test
+    void withoutDocumentsTheDefaultsApply() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        assertThat(AISettings.queryMaxRows(clientId)).isEqualTo(AIDefaults.QUERY_MAX_ROWS);
+        assertThat(AISettings.readTableMaxRows(clientId)).isEqualTo(AIDefaults.READTABLE_MAX_ROWS);
+        assertThat(AISettings.ragMinScore(clientId)).isEqualTo(AIDefaults.RAG_MIN_SCORE);
+        assertThat(AISettings.chatMemoryMessages(clientId)).isEqualTo(AIDefaults.CHAT_MEMORY_MESSAGES);
+        assertThat(AISettings.chatStreaming(clientId)).isTrue();
+        assertThat(AISettings.mcpServerEnabled(clientId)).isTrue();
+    }
+}
