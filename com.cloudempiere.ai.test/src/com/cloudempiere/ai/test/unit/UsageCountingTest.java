@@ -137,21 +137,18 @@ class UsageCountingTest {
         }
 
         @Test
-        void builtInRatesMatchTheFormerHardCodedPrices() {
-            assertThat(ModelPrices.defaultRates("claude-opus-4").inputPerMillion).isEqualByComparingTo("15");
-            assertThat(ModelPrices.defaultRates("claude-3-haiku").outputPerMillion).isEqualByComparingTo("1.25");
-            assertThat(ModelPrices.defaultRates("claude-sonnet-4").inputPerMillion).isEqualByComparingTo("3");
-            assertThat(ModelPrices.defaultRates("gpt-4o-mini").inputPerMillion).isEqualByComparingTo("0.15");
-            assertThat(ModelPrices.defaultRates("gpt-4o").outputPerMillion).isEqualByComparingTo("15");
-            assertThat(ModelPrices.defaultRates("llama3.1").inputPerMillion).isZero();
-            assertThat(ModelPrices.defaultRates(null).inputPerMillion).isEqualByComparingTo("3");
-        }
-
-        @Test
-        void embeddingModelsArePricedAsEmbeddingsNotAsChat() {
-            assertThat(ModelPrices.defaultRates("amazon.titan-embed-text-v2:0").inputPerMillion).isEqualByComparingTo("0.02");
-            assertThat(ModelPrices.defaultRates("text-embedding-3-small").inputPerMillion).isEqualByComparingTo("0.02");
-            assertThat(ModelPrices.defaultRates("text-embedding-3-small").outputPerMillion).isZero();
+        void aPricingRowMatchesEveryModelIdThatContainsIt() {
+            // ADR-070: one row prices the model on every platform (Anthropic API, Bedrock regions and profiles)
+            assertThat(ModelPrices.matches("claude-opus-5-5", "claude-opus-5-5")).isTrue();
+            assertThat(ModelPrices.matches("claude-opus-5-5", "eu.anthropic.claude-opus-5-5")).isTrue();
+            assertThat(ModelPrices.matches("claude-opus-5-5", "global.anthropic.claude-opus-5-5")).isTrue();
+            assertThat(ModelPrices.matches("Claude-Opus-5-5 ", "CLAUDE-OPUS-5-5")).as("case and blanks ignored").isTrue();
+            assertThat(ModelPrices.matches("claude-sonnet-4", "claude-sonnet-4-20250514")).as("a prefix still matches").isTrue();
+            assertThat(ModelPrices.matches("embed", "amazon.titan-embed-text-v2:0")).isTrue();
+            assertThat(ModelPrices.matches("claude-opus-5-5", "claude-sonnet-5-5")).isFalse();
+            assertThat(ModelPrices.matches("", "claude-opus-5-5")).isFalse();
+            assertThat(ModelPrices.matches(null, "claude-opus-5-5")).isFalse();
+            assertThat(ModelPrices.matches("claude", null)).isFalse();
         }
 
         @Test

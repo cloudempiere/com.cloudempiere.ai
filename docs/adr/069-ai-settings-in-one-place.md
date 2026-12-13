@@ -3,7 +3,8 @@
 ## Status
 
 Accepted (2026-12-12, Norbert Bede): implemented in CLD-3146. Supersedes the "how thinking is switched on" part of
-ADR-033 (Update 2026-12-12, `AIG_Provider.ThinkingBudgetTokens`, never released).
+ADR-033 (Update 2026-12-12, `AIG_Provider.ThinkingBudgetTokens`, never released). The built-in model names and temperature
+0.7 are superseded by [ADR-070](070-no-model-knowledge-in-the-plugin.md) (CLD-3145).
 
 ## Date
 

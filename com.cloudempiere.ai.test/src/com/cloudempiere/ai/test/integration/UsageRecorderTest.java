@@ -96,6 +96,48 @@ class UsageRecorderTest extends AbstractTestCase {
         assertThat(budget.getCurrentDailyAmt()).isEqualTo(ModelPrices.centsFromMicrodollars(usedAfter));
     }
 
+    @Test
+    void pricesComeOnlyFromTheTableAndTheLongestNameWins() {
+        // ADR-070: no built-in prices; a row prices every model ID that contains its name
+        String family = "cld3145-family";
+        price(family, "1", "2");
+        price(family + "-5-5", "4", "20");
+        ModelPrices.Rates exact = ModelPrices.forModel(Env.getCtx(), 0, "eu.anthropic." + family + "-5-5", getTrxName());
+        assertThat(exact.inputPerMillion).isEqualByComparingTo("4");
+        assertThat(exact.source).contains(family + "-5-5");
+        ModelPrices.Rates other = ModelPrices.forModel(Env.getCtx(), 0, family + "-4", getTrxName());
+        assertThat(other.outputPerMillion).isEqualByComparingTo("2");
+
+        ModelPrices.Rates none = ModelPrices.forModel(Env.getCtx(), 0, "cld3145-unpriced-model", getTrxName());
+        assertThat(none.source).isEqualTo(ModelPrices.NO_PRICE);
+        assertThat(none.inputPerMillion).isZero();
+        assertThat(none.outputPerMillion).isZero();
+        assertThat(ModelPrices.forModel(Env.getCtx(), 0, null, getTrxName()).source).isEqualTo(ModelPrices.NO_PRICE);
+    }
+
+    @Test
+    void theMigrationSeedsTheCurrentClaudePrices() {
+        // CLD-3145 migration: System rows, matched on every platform's model ID
+        org.junit.jupiter.api.Assumptions.assumeTrue(DB.getSQLValueEx(null,
+            "SELECT COUNT(*) FROM AD_MigrationScript WHERE Name LIKE '%202612131800_CLD-3145%'") > 0,
+            "migration 202612131800_CLD-3145 not applied on this database");
+        ModelPrices.Rates opus = ModelPrices.forModel(Env.getCtx(), 0, "global.anthropic.claude-opus-5-5", getTrxName());
+        assertThat(opus.inputPerMillion).isEqualByComparingTo("4");
+        assertThat(opus.outputPerMillion).isEqualByComparingTo("20");
+        assertThat(ModelPrices.forModel(Env.getCtx(), 0, "claude-sonnet-5-5", getTrxName()).inputPerMillion)
+            .isEqualByComparingTo("2");
+    }
+
+    private void price(String model, String in, String out) {
+        MAIModelPricing pricing = new MAIModelPricing(Env.getCtx(), 0, getTrxName());
+        pricing.setModelName(model);
+        pricing.setInputCostPerMToken(new BigDecimal(in));
+        pricing.setOutputCostPerMToken(new BigDecimal(out));
+        pricing.setC_Currency_ID(DictionaryIDs.C_Currency.USD.id);
+        pricing.setValidFrom(new Timestamp(System.currentTimeMillis() - 86_400_000L));
+        pricing.saveEx();
+    }
+
     private long usedToday(int userId) {
         Timestamp today = TimeUtil.trunc(new Timestamp(System.currentTimeMillis()), TimeUtil.TRUNC_DAY);
         return DB.getSQLValueBDEx(getTrxName(), "SELECT COALESCE(SUM(CostAmt),0) FROM AIG_UsageMetrics"

@@ -7,7 +7,7 @@ Defaults are in `com.cloudempiere.ai.settings.AIDefaults`; no other class declar
 
 | Field | Column | Default when empty |
 |---|---|---|
-| Model Name | `AIG_Provider.ModelName` | Anthropic `claude-sonnet-4-20250514`, AWS Bedrock `anthropic.claude-3-5-sonnet-20241022-v2:0`, AI Hub `claude-sonnet-4-20250514`, Ollama and mock `llama3.2` (CLD-3145 moves these to current models) |
+| Model Name | `AIG_Provider.ModelName` | **Required**, no default ([ADR-070](../adr/070-no-model-knowledge-in-the-plugin.md)): the model ID the provider accepts, e.g. `claude-opus-5-5` (Anthropic API), `eu.anthropic.claude-opus-5-5` (AWS Bedrock, EU), whatever the AI Hub's backend accepts, `llama3.2` (Ollama) |
 | URL | `AIG_Provider.URL` | Ollama `http://localhost:11434`, mock AI Hub `http://localhost:8081/v1`; required for the AI Hub |
 | API Key | `AIG_Provider.APIKey` | Bedrock: `accessKeyId:secretAccessKey[:region]`; empty = the server's AWS credentials |
 
@@ -42,16 +42,33 @@ model). Each key has a note (`description`) in the schema.
 
 | Group | Key | Values | Default | Effect |
 |---|---|---|---|---|
-| Model | `thinking` | `off`, `on` | `off` | The model thinks before it answers; the streaming chat shows it (Anthropic, AWS Bedrock). Billed as output |
-| Model | `effort` | `low`, `medium`, `high`, `xhigh`, `max` | model's default | How much the model thinks and works. Until CLD-3145 it sets the thinking budget: 2048, 4096, 8192, 16384, 32768 tokens (none: 4096) |
-| Model | `maxTokens` | 1024–128000 | 4096 | Longest answer; with thinking, the thinking comes on top |
-| Model | `temperature` | 0–1 | 0.7 | Randomness, for models that accept it (1 while thinking) |
-| Model | `embeddingModel` | model ID | Bedrock and Anthropic `amazon.titan-embed-text-v2:0`, AI Hub `text-embedding-3-small`, Ollama and mock `nomic-embed-text` | Model of the knowledge search; must give 1024 dimensions |
+| Model | `thinking` | `off`, `adaptive`, `on` | `off` | `adaptive`: the model decides how much to think, guided by the effort (Claude 4.6 and later). `on`: thinking within a token budget set by the effort (Claude 4.5 and earlier). Only the streaming chat requests it and shows it (Anthropic, AWS Bedrock). Billed as output |
+| Model | `effort` | `low`, `medium`, `high`, `xhigh`, `max` | not sent | Sent as `output_config.effort`. With `thinking` `on` it sets the budget instead: 2048, 4096, 8192, 16384, 32768 tokens (none: 4096). Older models reject it unless thinking is `on` |
+| Model | `maxTokens` | 1024–128000 | 4096 | Longest answer; with thinking `on` or `adaptive`, room for the thinking (the budget for the effort) comes on top |
+| Model | `temperature` | 0–1 | not sent | Randomness. Set it only for a model that accepts it: Claude 4.7 and later reject it. With thinking `on` it is 1 |
+| Model | `embeddingModel` | model ID | **required** for the knowledge search | E.g. `amazon.titan-embed-text-v2:0` (Bedrock), `text-embedding-3-small` (OpenAI-compatible), `nomic-embed-text` (Ollama); must give 1024 dimensions |
 | AWS Bedrock | `region` | AWS region, e.g. `eu-central-1` | region in the API key, else `us-east-1` | AWS Bedrock region |
 | Local behaviour | `timeoutSeconds` | 10–900 | 300 | How long to wait for the model |
 | Local behaviour | `logRequests` | `true`, `false` | `false` | Writes requests and answers, prompts and ERP data included, to the server log |
 
-Example: `{"thinking": "on", "effort": "high", "region": "eu-central-1"}`
+Example: `{"thinking": "adaptive", "effort": "high", "region": "eu-central-1", "embeddingModel": "amazon.titan-embed-text-v2:0"}`
+
+Nothing in the plugin depends on the model ([ADR-070](../adr/070-no-model-knowledge-in-the-plugin.md)): a key that is
+not set is not sent. Settings for common models:
+
+| Model | Settings |
+|---|---|
+| Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and 4.7 or later | `"thinking": "adaptive"` (or `off`), an `effort`, no `temperature`. Opus 5.5 thinks even with `off`: raise `maxTokens` or use `adaptive`, which adds room for the thinking |
+| Claude 4.6 | `"thinking": "adaptive"`, an `effort`; `temperature` allowed |
+| Claude 4.5 and earlier | `"thinking": "on"` with an `effort` for the budget, or `off`; `temperature` allowed; no `effort` without thinking |
+| Ollama, OpenAI-compatible | `temperature` as wanted; `thinking` and `effort` are not sent |
+
+Prices come only from the AI Model Pricing window (`AIG_ModelPricing`). A row prices every model ID that contains its
+Model Name (`claude-opus-5-5` also prices `eu.anthropic.claude-opus-5-5`); the longest name wins; a row with a
+provider applies only to it. A model without a row costs 0, the server log warns once, and budgets do not count it.
+Migration `202612131800_CLD-3145` adds rows for the Claude 5.5 models (Anthropic API list prices) and for the families
+the plugin estimated before (`opus`, `sonnet`, `haiku`, `gpt-4`, `embed`, ...). Bedrock prices differ: add a row for
+the Bedrock provider to use them.
 
 ## Per role, organization or tenant: `ai.settings`
 

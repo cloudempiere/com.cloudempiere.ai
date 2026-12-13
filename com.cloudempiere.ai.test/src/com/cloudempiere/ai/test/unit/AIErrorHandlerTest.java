@@ -158,7 +158,11 @@ class AIErrorHandlerTest {
             "Error 401: Unauthorized",
             "Error 403: Forbidden",
             "Permission denied for this resource",
-            "Invalid credentials"
+            "Invalid credentials",
+            // ADR-070: no built-in model, the administrator sets it
+            "AI provider 1000008 (iDempiere AI Hub) has no model. Set Model Name in the AI Provider window to a model ID the provider accepts.",
+            "The AI provider has no embedding model. Set embeddingModel in its settings (ai.provider) to a model that gives 1024 dimensions.",
+            "AI Hub URL not configured. Set URL in AIG_Provider (e.g., http://ai-hub:8080/v1)."
         })
         void shouldDetectConfigurationErrors(String message) {
             log.input("Error message", message);

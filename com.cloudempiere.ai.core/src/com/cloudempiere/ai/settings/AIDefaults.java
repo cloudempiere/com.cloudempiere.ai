@@ -14,40 +14,9 @@ public final class AIDefaults {
     private AIDefaults() {
     }
 
-    // ---- models, when AIG_Provider.ModelName is empty ------------------------------------------------------------
-
-    /** Anthropic API (provider type ANT) */
-    public static final String ANTHROPIC_MODEL = "claude-sonnet-4-20250514";
-    /** AWS Bedrock (ABE) */
-    public static final String BEDROCK_MODEL = "anthropic.claude-3-5-sonnet-20241022-v2:0";
-    /** iDempiere AI Hub (SAT) */
-    public static final String AI_HUB_MODEL = "claude-sonnet-4-20250514";
-    /** Ollama (OLL) and the mock AI Hub (MCK) */
-    public static final String LOCAL_MODEL = "llama3.2";
-
-    /**
-     * @param providerType AIG_Provider.AIGProviderType (ANT, ABE, SAT, OLL, MOA)
-     * @return the chat model used when the provider has no Model Name; "unknown" for another type
-     */
-    public static String chatModel(String providerType) {
-        if (providerType == null) {
-            return "unknown";
-        }
-        return switch (providerType) {
-            case "ANT" -> ANTHROPIC_MODEL;
-            case "ABE" -> BEDROCK_MODEL;
-            case "SAT" -> AI_HUB_MODEL;
-            case "OLL", "MOA" -> LOCAL_MODEL;
-            default -> "unknown";
-        };
-    }
-
-    /** Embedding model of AWS Bedrock and of Anthropic providers, which have none of their own */
-    public static final String BEDROCK_EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0";
-    /** Embedding model behind the AI Hub */
-    public static final String AI_HUB_EMBEDDING_MODEL = "text-embedding-3-small";
-    /** Embedding model of Ollama and the mock AI Hub */
-    public static final String LOCAL_EMBEDDING_MODEL = "nomic-embed-text";
+    // ---- models: none (CLD-3145, ADR-070) ------------------------------------------------------------------------
+    // The chat model is AIG_Provider.ModelName and the embedding model the provider setting embeddingModel; both
+    // must be set. The plugin holds no model names, so a new model needs no new build.
 
     // ---- endpoints, when AIG_Provider.URL is empty ---------------------------------------------------------------
 
@@ -60,8 +29,6 @@ public final class AIDefaults {
 
     /** Longest answer, in tokens ({@code maxTokens}) */
     public static final int MAX_TOKENS = 4096;
-    /** Randomness for models that accept it ({@code temperature}) */
-    public static final double TEMPERATURE = 0.7;
     /** How long to wait for the model ({@code timeoutSeconds}) */
     public static final int TIMEOUT_SECONDS = 300;
     /** Connecting to the model's endpoint */
@@ -72,11 +39,11 @@ public final class AIDefaults {
     /** Budget default for a new AIG_Budget row: requests per minute and user */
     public static final int BUDGET_REQUESTS_PER_MINUTE = 20;
 
-    /** Temperature while the model thinks: Anthropic and Bedrock accept only 1 with extended thinking */
+    /** Temperature with budget thinking: the Anthropic Messages API (Anthropic, Bedrock) accepts only 1 */
     public static final double THINKING_TEMPERATURE = 1.0;
     /** Thinking budget in tokens when thinking is on and no effort is set */
     public static final int THINKING_BUDGET = 4096;
-    /** Thinking budget in tokens per effort, for models that think within a budget (until CLD-3145) */
+    /** Thinking tokens per effort: the budget with budget thinking, the headroom with adaptive thinking */
     public static final java.util.Map<String, Integer> THINKING_BUDGET_BY_EFFORT = java.util.Map.of(
         "low", 2048, "medium", 4096, "high", 8192, "xhigh", 16384, "max", 32768);
 
