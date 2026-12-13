@@ -135,6 +135,7 @@
 | [068](adr/068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | ✅ Implemented — `readTable` in `ERPTools` → `SecureDatabaseQueryExecutor.readTable` (core `Query` with the role's access filter, `StructuredRead` builds the WHERE clause with bind values, names of referenced records); `queryDatabase` only for sums, counts and grouping |
 | [069](adr/069-ai-settings-in-one-place.md) | AI Settings in One Place | ✅ Implemented — AD_Dataset documents `ai.provider` (AIG_Provider, schema `ai/provider-settings`) and `ai.settings` (AD_Role → AD_Org → AD_Client, schema `ai/settings`) resolved by core.base `DocumentResolver` through `AIDatasets` (tenant-filtered, cached); read by `ProviderSettings` and `AISettings`, defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; AI Provider tab and save check wait for iDempiereCLDE PR #7657 |
 | [070](adr/070-no-model-knowledge-in-the-plugin.md) | No Model Knowledge in the Plugin | ✅ Implemented — models, request settings and prices are data; `MessagesRequest`, `bedrockParameters`, `ModelPrices.matches` (CLD-3145, `ModelRequestTest`, `LiveModelTest`) |
+| [071](adr/071-rag-rows-per-language.md) | RAG Rows per Language | ✅ Implemented — `ad_language` on every row, row id with the language (`AIGEmbeddingStore.idFor`), search in the user's language first (`RagService.search`) (CLD-3132, `RagIngestTest`, `EmbeddingUsageTest`) |
 
 ---
 
@@ -142,7 +143,7 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 30 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069, 070 |
+| ✅ Implemented | 31 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069, 070, 071 |
 | 🚧 Partial / present, not called | 20 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |

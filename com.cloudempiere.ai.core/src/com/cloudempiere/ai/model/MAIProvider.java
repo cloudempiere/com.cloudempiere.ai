@@ -163,6 +163,14 @@ public class MAIProvider extends X_AIG_Provider implements IAIProviderConfig {
 	}
 
 	/**
+	 * Whether the login role may use every AI provider (AI Access Level All). When {@link #getForUser} finds no provider
+	 * for such a role, the tenant has no active default provider: a configuration gap, not a missing right (CLD-3132).
+	 */
+	public static boolean hasAllAccess(Properties ctx) {
+		return AIACCESSLEVEL_All.equals(getAccessLevel(MRole.getDefault(ctx, false)));
+	}
+
+	/**
 	 * The role's AIAccessLevel; {@link #AIACCESSLEVEL_None} when there is no role or the column
 	 * does not exist (CloudEmpiere column on AD_Role, not in upstream iDempiere).
 	 */

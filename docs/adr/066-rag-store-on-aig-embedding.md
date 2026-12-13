@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-12) — implemented in CLD-3136. Amends ADR-026 (which store, which dimension) and ADR-040 (how the
+Accepted (2026-12-12) — implemented in CLD-3136; row id and search language amended by ADR-071 (CLD-3132). Amends ADR-026 (which store, which dimension) and ADR-040 (how the
 store is filled); ADR-012 (RAG as tools on chat and MCP) stands.
 
 ## Date
@@ -59,7 +59,8 @@ For the dimension: one per provider (several columns or tables) or one for all.
   column to `vector(1024)`; rows of another dimension are deleted (they cannot be compared) and are rebuilt by the
   ingestion. Without pgvector the migration only logs a notice.
 - **One row per source record**: the row id is derived from tenant, source table and record
-  (`AIGEmbeddingStore.idFor`), so a rerun or a save replaces the row instead of adding one.
+  (`AIGEmbeddingStore.idFor`), so a rerun or a save replaces the row instead of adding one. Since ADR-071 the language is
+  part of the id: one row per source record and language.
 - **Tenants**: search takes the tenant's rows and System (0) rows. AD metadata is stored under the tenant that owns
   the window, process or table: the shared dictionary once under System, a tenant's own objects under that tenant.
 - **Role filter**: search asks for three times the wanted results and drops every chunk the role cannot read

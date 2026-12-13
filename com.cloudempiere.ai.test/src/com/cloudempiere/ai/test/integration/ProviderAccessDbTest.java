@@ -98,6 +98,17 @@ class ProviderAccessDbTest extends AbstractTestCase {
     }
 
     @Test
+    void onlyARoleWithAllHasAllAccess() {
+        // the chat tells a missing provider (All) from a missing right (None, Restricted) by this (CLD-3132)
+        setRoleLevel(MAIProvider.AIACCESSLEVEL_All);
+        assertThat(MAIProvider.hasAllAccess(Env.getCtx())).isTrue();
+        setRoleLevel(MAIProvider.AIACCESSLEVEL_UserRoleAccess);
+        assertThat(MAIProvider.hasAllAccess(Env.getCtx())).isFalse();
+        setRoleLevel(MAIProvider.AIACCESSLEVEL_None);
+        assertThat(MAIProvider.hasAllAccess(Env.getCtx())).isFalse();
+    }
+
+    @Test
     void aRoleWithNoneIsBlocked() {
         setRoleLevel(MAIProvider.AIACCESSLEVEL_None);
         assertThat(MAIProvider.isAccessible(Env.getCtx(), provider(Env.getAD_Client_ID(Env.getCtx())), getTrxName()))
