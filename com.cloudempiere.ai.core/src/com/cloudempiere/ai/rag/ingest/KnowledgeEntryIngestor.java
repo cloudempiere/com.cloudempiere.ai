@@ -77,10 +77,10 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
 
     private static final String SOURCE_TYPE = "knowledge_entry";
 
-    /** Entry {@code e} has no embedding row, or one older than the entry (CLD-3136) */
+    /** Entry {@code e} has no embedding row in the language (parameter), or one older than the entry (CLD-3136) */
     private static final String STALE = "NOT EXISTS (SELECT 1 FROM AIG_Embedding x WHERE x.SourceType = '" + SOURCE_TYPE
         + "' AND x.AD_Client_ID = e.AD_Client_ID AND x.SourceID = CAST(e.K_Entry_ID AS VARCHAR)"
-        + " AND x.Updated >= e.Updated) ";
+        + " AND x.AD_Language = ? AND x.Updated >= e.Updated) ";
 
     @Reference
     private IEmbeddingStoreProvider storeProvider;
@@ -122,17 +122,25 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
             // For knowledge entries, we may want to index from the KB client
             // This is controlled by ADR-029 multi-tenant access rules
             int targetClientId = getTargetClientId(ctx, clientId);
+            // entries have no language of their own: they are in the tenant's language (CLD-3132)
+            String language = AIGEmbeddingStore.tenantLanguage(ctx, targetClientId);
 
             // Entries without a row, or whose row is older than the entry (saves while RAG was off, the first fill
             // after a deploy); Force Refresh embeds every entry. Rows are replaced in place (one row per entry).
             Timestamp runStart = DB.getSQLValueTSEx(null, "SELECT clock_timestamp()");
-            ingestEntries(ctx, store, embeddingModel, result, targetClientId, !forceRefresh);
+            ingestEntries(ctx, store, embeddingModel, result, targetClientId, language, !forceRefresh);
 
-            // Force Refresh: rows of entries that are gone or inactive, only after a clean run
-            if (forceRefresh && result.getErrors().isEmpty()) {
+            // Only after a clean run: rows without a language (written before CLD-3132; this run embedded those
+            // entries again with it), and with Force Refresh the rows of entries that are gone or inactive
+            if (result.getErrors().isEmpty()) {
                 int deleted = DB.executeUpdateEx("DELETE FROM " + storeProvider.getTableName()
-                    + " WHERE SourceType = ? AND AD_Client_ID = ? AND Updated < ?",
-                    new Object[] { SOURCE_TYPE, targetClientId, runStart }, null);
+                    + " WHERE SourceType = ? AND AD_Client_ID = ? AND AD_Language IS NULL",
+                    new Object[] { SOURCE_TYPE, targetClientId }, null);
+                if (forceRefresh) {
+                    deleted += DB.executeUpdateEx("DELETE FROM " + storeProvider.getTableName()
+                        + " WHERE SourceType = ? AND AD_Client_ID = ? AND AD_Language = ? AND Updated < ?",
+                        new Object[] { SOURCE_TYPE, targetClientId, language, runStart }, null);
+                }
                 result.setDocumentsDeleted(deleted);
             }
 
@@ -167,7 +175,7 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
      * Ingest K_Entry records into the embedding store.
      */
     private void ingestEntries(Properties ctx, EmbeddingStore<TextSegment> store,
-            EmbeddingModel embeddingModel, IngestResult result, int clientId, boolean onlyStale) {
+            EmbeddingModel embeddingModel, IngestResult result, int clientId, String language, boolean onlyStale) {
 
         String sql = buildEntriesQuery(onlyStale);
 
@@ -177,6 +185,9 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
             pstmt = DB.prepareStatement(sql, null);
             int paramIdx = 1;
             pstmt.setInt(paramIdx++, clientId);
+            if (onlyStale) {
+                pstmt.setString(paramIdx++, language);
+            }
             rs = pstmt.executeQuery();
             while (rs.next()) {
                 try {
@@ -197,6 +208,7 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
                         .put("entity_type", "knowledge")
                         .put("title", name)
                         .put("ad_client_id", String.valueOf(clientId))
+                        .put("ad_language", language)
                         // the search hides entries of organizations the role cannot access (RagAccess)
                         .put("ad_org_id", String.valueOf(rs.getInt("AD_Org_ID")));
 
@@ -335,8 +347,9 @@ public class KnowledgeEntryIngestor implements IKnowledgeIngestor {
     @Override
     public boolean needsRefresh(Properties ctx) {
         // an entry without a row or with an older one: also entries saved while RAG was off
+        int clientId = getTargetClientId(ctx, Env.getAD_Client_ID(ctx));
         return DB.getSQLValueEx(null, "SELECT COUNT(*) FROM K_Entry e WHERE e.IsActive = 'Y' AND e.AD_Client_ID = ? AND "
-            + STALE, getTargetClientId(ctx, Env.getAD_Client_ID(ctx))) > 0;
+            + STALE, clientId, AIGEmbeddingStore.tenantLanguage(ctx, clientId)) > 0;
     }
 
     @Override

@@ -106,13 +106,17 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
 
         try {
             int userId = Env.getAD_User_ID(ctx);
+            // every row carries its language: the search prefers the user's (CLD-3132)
+            if (language == null || language.isEmpty()) {
+                language = AIGEmbeddingStore.tenantLanguage(ctx, clientId);
+            }
 
             // Calculate content hash for deduplication
             String contentHash = calculateHash(textContent);
 
             // Same text and same organization: nothing to do (a move to another organization must reach the row,
             // the search filters on it)
-            String existingId = findBySourceAndHash(sourceType, sourceId, clientId, orgId, contentHash);
+            String existingId = findBySourceAndHash(sourceType, sourceId, clientId, orgId, language, contentHash);
             if (existingId != null) {
                 log.fine("Embedding unchanged (hash match) for " + sourceType + "/" + sourceId);
                 return EmbeddingResult.skipped("Content unchanged");
@@ -148,9 +152,10 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
             EmbeddingStore<TextSegment> store = storeProvider.getStore();
             String embeddingId = AIGEmbeddingStore.addBySource(store, embedding, segment);
 
-            // Rows of this record under another id (written before CLD-3136 with random ids): only after the new row
-            // is stored, so a provider failure never leaves the record without a row
-            int deleted = deleteBySource(sourceType, sourceId, clientId, embeddingId);
+            // Rows of this record under another id (written before CLD-3136 with random ids, or before CLD-3132
+            // without a language), in this language only: only after the new row is stored, so a provider failure
+            // never leaves the record without a row
+            int deleted = deleteBySource(sourceType, sourceId, clientId, embeddingId, language);
             if (deleted > 0) {
                 log.fine("Deleted " + deleted + " older embedding(s) for " + sourceType + "/" + sourceId);
             }
@@ -174,7 +179,7 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
             return 0;
         }
 
-        int deleted = deleteBySource(sourceType, sourceId, clientId, null);
+        int deleted = deleteBySource(sourceType, sourceId, clientId, null, null);
 
         if (deleted > 0) {
             log.info("Deleted " + deleted + " embedding(s) for " + sourceType + "/" + sourceId);
@@ -236,11 +241,13 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
     }
 
     /** The row of the record with this text and organization, or null: then the save must embed. */
-    private String findBySourceAndHash(String sourceType, String sourceId, int clientId, int orgId, String contentHash) {
+    private String findBySourceAndHash(String sourceType, String sourceId, int clientId, int orgId, String language,
+            String contentHash) {
         if (contentHash == null) return null;
 
         String sql = "SELECT AIG_Embedding_UU FROM " + storeProvider.getTableName() +
-                    " WHERE SourceType = ? AND SourceID = ? AND AD_Client_ID = ? AND AD_Org_ID = ? AND TextSegmentHash = ?";
+                    " WHERE SourceType = ? AND SourceID = ? AND AD_Client_ID = ? AND AD_Org_ID = ? AND AD_Language = ?"
+                    + " AND TextSegmentHash = ?";
 
         PreparedStatement pstmt = null;
         ResultSet rs = null;
@@ -250,7 +257,8 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
             pstmt.setString(2, sourceId);
             pstmt.setInt(3, clientId);
             pstmt.setInt(4, orgId);
-            pstmt.setString(5, contentHash);
+            pstmt.setString(5, language);
+            pstmt.setString(6, contentHash);
             rs = pstmt.executeQuery();
             if (rs.next()) {
                 return rs.getString(1);
@@ -263,15 +271,18 @@ public class EmbeddingTriggerService implements IEmbeddingTriggerService {
         return null;
     }
 
-    /** Deletes the rows of a record; with {@code keepId}, all but that row. */
-    private int deleteBySource(String sourceType, String sourceId, int clientId, String keepId) {
+    /**
+     * Deletes the rows of a record, every language; with {@code keepId}, all but that row of {@code language} and the
+     * rows without a language, so the record's rows in other languages stay.
+     */
+    private int deleteBySource(String sourceType, String sourceId, int clientId, String keepId, String language) {
         String sql = "DELETE FROM " + storeProvider.getTableName() +
                     " WHERE SourceType = ? AND SourceID = ? AND AD_Client_ID = ?"
-                    + (keepId == null ? "" : " AND AIG_Embedding_UU::text <> ?");
+                    + (keepId == null ? "" : " AND AIG_Embedding_UU::text <> ? AND (AD_Language = ? OR AD_Language IS NULL)");
 
         try {
             Object[] params = keepId == null ? new Object[] { sourceType, sourceId, clientId }
-                : new Object[] { sourceType, sourceId, clientId, keepId };
+                : new Object[] { sourceType, sourceId, clientId, keepId, language };
             return DB.executeUpdate(sql, params, false, null);
         } catch (Exception e) {
             log.log(Level.WARNING, "Failed to delete embeddings", e);

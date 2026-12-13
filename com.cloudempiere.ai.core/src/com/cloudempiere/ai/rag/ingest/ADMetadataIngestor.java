@@ -120,12 +120,14 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             ingestProcesses(ctx, store, embeddingModel, result);
             ingestTables(ctx, store, embeddingModel, result);
 
-            // Objects removed since the last run: rows this run did not write. Only after a clean run, so a failed
+            // Objects removed since the last run: rows this run did not write, in the run's language (each login
+            // language keeps its own rows) or without one (written before CLD-3132). Only after a clean run, so a failed
             // run (provider down, rate limit) keeps the previous index.
             if (result.getErrors().isEmpty()) {
                 int deleted = DB.executeUpdateEx("DELETE FROM " + storeProvider.getTableName()
-                    + " WHERE SourceType = ? AND AD_Client_ID = ? AND Updated < ?",
-                    new Object[] { SOURCE_TYPE, clientId, runStart }, null);
+                    + " WHERE SourceType = ? AND AD_Client_ID = ? AND (AD_Language = ? OR AD_Language IS NULL)"
+                    + " AND Updated < ?",
+                    new Object[] { SOURCE_TYPE, clientId, Env.getAD_Language(ctx), runStart }, null);
                 result.setDocumentsDeleted(deleted);
                 log.info("Removed " + deleted + " AD metadata embeddings of objects that no longer exist, client "
                     + clientId);
@@ -192,7 +194,8 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                         .put("source_table", "AD_Window")
                         .put("entity_type", "window")
                         .put("title", name)
-                        .put("ad_client_id", String.valueOf(clientId));
+                        .put("ad_client_id", String.valueOf(clientId))
+                        .put("ad_language", Env.getAD_Language(ctx));
 
                     TextSegment segment = TextSegment.from(text, metadata);
                     Embedding embedding = embeddingModel.embed(segment).content();
@@ -292,7 +295,8 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                         .put("source_table", "AD_Process")
                         .put("entity_type", "process")
                         .put("title", name)
-                        .put("ad_client_id", String.valueOf(clientId));
+                        .put("ad_client_id", String.valueOf(clientId))
+                        .put("ad_language", Env.getAD_Language(ctx));
 
                     TextSegment segment = TextSegment.from(text, metadata);
                     Embedding embedding = embeddingModel.embed(segment).content();
@@ -346,9 +350,11 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
     private void ingestTables(Properties ctx, EmbeddingStore<TextSegment> store,
                               EmbeddingModel embeddingModel, IngestResult result) {
 
-        String sql = "SELECT t.AD_Table_ID, t.TableName, t.Name, t.Description, " +
+        // AD_Table_Trl translates only the name (CLD-3132)
+        String sql = "SELECT t.AD_Table_ID, t.TableName, COALESCE(tt.Name, t.Name) as Name, t.Description, " +
                     "(SELECT COUNT(*) FROM AD_Column c WHERE c.AD_Table_ID = t.AD_Table_ID AND c.IsActive = 'Y') as ColumnCount " +
                     "FROM AD_Table t " +
+                    "LEFT JOIN AD_Table_Trl tt ON t.AD_Table_ID = tt.AD_Table_ID AND tt.AD_Language = ? " +
                     "WHERE t.IsActive = 'Y' AND t.IsView = 'N' " +
                     "AND t.AD_Client_ID = ? " +
                     "ORDER BY t.TableName";
@@ -360,7 +366,8 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
         ResultSet rs = null;
         try {
             pstmt = DB.prepareStatement(sql, null);
-            pstmt.setInt(1, clientId);
+            pstmt.setString(1, Env.getAD_Language(ctx));
+            pstmt.setInt(2, clientId);
             rs = pstmt.executeQuery();
             while (rs.next()) {
                 try {
@@ -378,7 +385,8 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                         .put("source_table", "AD_Table")
                         .put("entity_type", "table")
                         .put("title", tableName)
-                        .put("ad_client_id", String.valueOf(clientId));
+                        .put("ad_client_id", String.valueOf(clientId))
+                        .put("ad_language", Env.getAD_Language(ctx));
 
                     TextSegment segment = TextSegment.from(text, metadata);
                     Embedding embedding = embeddingModel.embed(segment).content();

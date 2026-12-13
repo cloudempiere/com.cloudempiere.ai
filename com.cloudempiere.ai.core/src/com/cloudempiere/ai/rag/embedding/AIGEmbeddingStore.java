@@ -26,10 +26,13 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
 
+import org.compiere.model.MClient;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
+import org.compiere.util.Language;
 import org.compiere.util.Trx;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -310,7 +313,8 @@ public class AIGEmbeddingStore implements EmbeddingStore<TextSegment> {
     /**
      * Stable row id of a source record: the same tenant, source table and record always give the same id, so a rerun
      * of the ingestion or a save of the record replaces its row instead of adding one (CLD-3136). A segment without
-     * {@code source_table} and {@code source_id} gets a random id.
+     * {@code source_table} and {@code source_id} gets a random id. The language ({@code ad_language}) is part of the id,
+     * so each language of a record keeps its own row (CLD-3132); a row without a language keeps the id it had before.
      */
     public static String idFor(Metadata metadata) {
         Map<String, Object> m = metadata == null ? Map.of() : metadata.toMap();
@@ -320,7 +324,20 @@ public class AIGEmbeddingStore implements EmbeddingStore<TextSegment> {
             return UUID.randomUUID().toString();
         }
         String key = TABLE + "/" + intValue(m.get("ad_client_id"), 0) + "/" + table + "/" + id;
+        String language = stringValue(m.get("ad_language"));
+        if (language != null && !language.isEmpty()) {
+            key += "/" + language;
+        }
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    /**
+     * Language of a tenant's own texts, such as its knowledge entries, which carry no language: the tenant's
+     * AD_Language, else the base language.
+     */
+    public static String tenantLanguage(Properties ctx, int clientId) {
+        String language = MClient.get(ctx, clientId).getAD_Language();
+        return language == null || language.isEmpty() ? Language.getBaseAD_Language() : language;
     }
 
     /**

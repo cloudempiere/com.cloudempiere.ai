@@ -32,7 +32,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 | [026](026-vector-database-strategy.md) | Vector Database Strategy | Implemented (store and dimension amended by 066) | 2025-12-03 |
 | [029](029-multi-tenant-ai-access.md) | Multi-Tenant AI Access for Service Providers | Proposed | 2025-12-03 |
 | [040](040-embedding-ingestion-evolution.md) | Embedding Ingestion Evolution Strategy | Accepted (filling amended by 066) | 2025-12-10 |
-| [066](066-rag-store-on-aig-embedding.md) | RAG Store on AIG_Embedding, One Dimension, Role-Filtered Search | Accepted | 2026-12-12 |
+| [066](066-rag-store-on-aig-embedding.md) | RAG Store on AIG_Embedding, One Dimension, Role-Filtered Search | Accepted (row id amended by 071) | 2026-12-12 |
 | [060](060-ad-metadata-schema-cache.md) | AD Metadata Schema Cache | Proposed | 2026-03-11 |
 | [061](061-sql-context-enrichment.md) | SQL Query Context Enrichment | Proposed | 2026-03-11 |
 | [062](062-schema-aware-system-prompt.md) | Schema-Aware System Prompt and RAG Integration | Proposed | 2026-03-11 |
@@ -56,6 +56,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 | [068](068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | Accepted | 2026-12-12 |
 | [069](069-ai-settings-in-one-place.md) | AI Settings in One Place: AD_Dataset Documents with JSON Schemas | Accepted | 2026-12-12 |
 | [070](070-no-model-knowledge-in-the-plugin.md) | No Model Knowledge in the Plugin: Models, Request Settings and Prices Are Data | Accepted | 2026-12-13 |
+| [071](071-rag-rows-per-language.md) | RAG Rows per Language, Search in the User's Language First | Accepted | 2026-12-13 |
 | [014](014-guardrails-and-safety.md) | Guardrails and Safety | Accepted | 2025-12-01 |
 | [015](015-conversational-ux-patterns.md) | Conversational UX Patterns | Accepted | 2025-12-01 |
 | [048](048-comprehensive-security-strategy.md) | Comprehensive Security Strategy | Accepted (violation schema superseded by 067) | 2025-12-19 |

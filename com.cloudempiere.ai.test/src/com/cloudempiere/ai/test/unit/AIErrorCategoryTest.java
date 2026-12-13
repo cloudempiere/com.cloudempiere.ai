@@ -51,6 +51,16 @@ public class AIErrorCategoryTest {
     }
 
     @Test
+    void aChatWithoutProviderIsAccessDeniedOrConfiguration() {
+        // AIChatWidget.noProviderError (CLD-3132)
+        assertThat(AIErrorHandler.categorizeError(new AIAccessDeniedException()))
+            .isEqualTo(AIErrorHandler.CATEGORY_ACCESS_DENIED);
+        assertThat(AIErrorHandler.categorizeError(
+            new IllegalStateException("AI provider not configured for this tenant: no active default provider")))
+            .isEqualTo(AIErrorHandler.CATEGORY_CONFIGURATION);
+    }
+
+    @Test
     void providerErrorIsServiceUnavailable() {
         Exception error = fromStream(new RuntimeException("status code: 529, overloaded_error: Overloaded"));
 

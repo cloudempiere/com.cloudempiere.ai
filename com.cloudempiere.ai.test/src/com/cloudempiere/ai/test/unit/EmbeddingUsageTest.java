@@ -87,6 +87,19 @@ class EmbeddingUsageTest {
     }
 
     @Test
+    void eachLanguageOfARecordGetsItsOwnRowIdAndARowWithoutOneKeepsItsId() {
+        String none = AIGEmbeddingStore.idFor(source("11", "AD_Window", "100"));
+        String english = AIGEmbeddingStore.idFor(Metadata.from(Map.of("ad_client_id", "11", "source_table", "AD_Window",
+            "source_id", "100", "ad_language", "en_US")));
+        String slovak = AIGEmbeddingStore.idFor(Metadata.from(Map.of("ad_client_id", "11", "source_table", "AD_Window",
+            "source_id", "100", "ad_language", "sk_SK")));
+        assertThat(english).isNotEqualTo(none).isNotEqualTo(slovak);
+        // the id rows had before CLD-3132, so an old row is still found under it
+        assertThat(none).isEqualTo(java.util.UUID.nameUUIDFromBytes("AIG_Embedding/11/AD_Window/100"
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+    }
+
+    @Test
     void aSegmentWithoutSourceGetsARandomRowId() {
         Metadata none = Metadata.from(Map.of("ad_client_id", "11"));
         assertThat(AIGEmbeddingStore.idFor(none)).isNotEqualTo(AIGEmbeddingStore.idFor(none));

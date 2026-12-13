@@ -13,6 +13,7 @@
  *****************************************************************************/
 package com.cloudempiere.ai.component;
 
+import com.cloudempiere.ai.provider.langchain4j.AIAccessDeniedException;
 import com.cloudempiere.ai.settings.AISettings;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -1124,6 +1125,16 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 	}
 
 	/**
+	 * Error for a chat without a provider: the role lacks AI access (None, or Restricted without a grant), or the role
+	 * may use all providers but the tenant has none configured (CLD-3132).
+	 */
+	private static Exception noProviderError(Properties ctx) {
+		return MAIProvider.hasAllAccess(ctx)
+			? new IllegalStateException("AI provider not configured for this tenant: no active default provider")
+			: new AIAccessDeniedException();
+	}
+
+	/**
 	 * Send message using LangChain4j streaming mode (ADR-033).
 	 * Provides real-time token streaming with tool timeline visibility.
 	 */
@@ -1161,7 +1172,7 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 			streamingInProgress = false;
 			showSendButton();
 			handleErrorResponse(desktop,
-				new Exception("No AI provider accessible. Please check your role's AI Access Level configuration."),
+				noProviderError(requestCtx),
 				threadRootIdSnapshot, null, message);
 			return;
 		}
@@ -1465,7 +1476,7 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 			if (provider == null) {
 				log.warning("AI Chat: no accessible provider for current role/user");
 				handleErrorResponse(desktop,
-					new Exception("No AI provider accessible. Please check your role's AI Access Level configuration."),
+					noProviderError(requestCtx),
 					threadRootIdSnapshot, null, message);
 				return;
 			}

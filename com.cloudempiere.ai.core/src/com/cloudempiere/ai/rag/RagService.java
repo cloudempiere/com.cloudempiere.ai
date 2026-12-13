@@ -18,10 +18,12 @@ import static dev.langchain4j.store.embedding.filter.MetadataFilterBuilder.metad
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 
@@ -144,37 +146,15 @@ public class RagService implements IRagService {
             // Build filter
             Filter filter = buildFilter(ctx, sourceFilter);
 
-            // Execute search
-            // fetch more than asked: chunks the role cannot read are dropped below (CLD-3136)
-            EmbeddingSearchRequest request = EmbeddingSearchRequest.builder()
-                .queryEmbedding(queryEmbedding)
-                .maxResults(maxResults * ROLE_FILTER_HEADROOM)
-                .minScore(AISettings.ragMinScore(ctx))
-                .filter(filter)
-                .build();
-
-            EmbeddingSearchResult<TextSegment> searchResult = store.search(request);
-
-            // Convert to SearchResult
-            int hidden = 0;
-            for (EmbeddingMatch<TextSegment> match : searchResult.matches()) {
-                TextSegment segment = match.embedded();
-                if (!RagAccess.canRead(ctx, segment.metadata().toMap())) {
-                    hidden++;
-                    continue;
-                }
-                if (results.size() >= maxResults) {
-                    break;
-                }
-                results.add(SearchResult.builder()
-                    .id(match.embeddingId())
-                    .title(extractTitle(segment))
-                    .content(segment.text())
-                    .sourceType(getMetadataString(segment, "source_type"))
-                    .sourceId(getMetadataString(segment, "source_id"))
-                    .score(match.score())
-                    .metadata(segment.metadata().toMap())
-                    .build());
+            // The user's language first, then any language for the places left: a record found in the user's
+            // language is not repeated in another (CLD-3132)
+            Set<String> seen = new HashSet<>();
+            Filter inLanguage = filter.and(metadataKey("ad_language").isEqualTo(Env.getAD_Language(ctx)));
+            int hidden = collect(ctx, store.search(request(ctx, queryEmbedding, inLanguage, maxResults)), results, seen,
+                maxResults);
+            if (results.size() < maxResults) {
+                hidden += collect(ctx, store.search(request(ctx, queryEmbedding, filter, maxResults)), results, seen,
+                    maxResults);
             }
 
             log.fine("RAG search: query='" + truncate(query, 50) + "', filter=" + sourceFilter +
@@ -185,6 +165,54 @@ public class RagService implements IRagService {
         }
 
         return results;
+    }
+
+    /** Fetches more than asked: chunks the role cannot read are dropped in {@link #collect} (CLD-3136) */
+    private EmbeddingSearchRequest request(Properties ctx, Embedding queryEmbedding, Filter filter, int maxResults) {
+        return EmbeddingSearchRequest.builder()
+            .queryEmbedding(queryEmbedding)
+            .maxResults(maxResults * ROLE_FILTER_HEADROOM)
+            .minScore(AISettings.ragMinScore(ctx))
+            .filter(filter)
+            .build();
+    }
+
+    /**
+     * Adds the matches the role may read and that are not in {@code seen} yet, up to {@code maxResults}.
+     *
+     * @return the number of matches hidden by the role
+     */
+    private int collect(Properties ctx, EmbeddingSearchResult<TextSegment> searchResult, List<SearchResult> results,
+            Set<String> seen, int maxResults) {
+        int hidden = 0;
+        for (EmbeddingMatch<TextSegment> match : searchResult.matches()) {
+            if (results.size() >= maxResults) {
+                break;
+            }
+            TextSegment segment = match.embedded();
+            Map<String, Object> meta = segment.metadata().toMap();
+            Object table = meta.get("source_table");
+            Object id = meta.get("source_id");
+            String key = table == null || id == null ? match.embeddingId()
+                : meta.get("ad_client_id") + "/" + table + "/" + id;
+            if (!seen.add(key)) {
+                continue;
+            }
+            if (!RagAccess.canRead(ctx, meta)) {
+                hidden++;
+                continue;
+            }
+            results.add(SearchResult.builder()
+                .id(match.embeddingId())
+                .title(extractTitle(segment))
+                .content(segment.text())
+                .sourceType(getMetadataString(segment, "source_type"))
+                .sourceId(getMetadataString(segment, "source_id"))
+                .score(match.score())
+                .metadata(meta)
+                .build());
+        }
+        return hidden;
     }
 
     /**

@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 import org.adempiere.base.Service;
@@ -37,11 +38,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.rag.IRagService;
+import com.cloudempiere.ai.rag.dto.SearchResult;
 import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
+import com.cloudempiere.ai.rag.embedding.IEmbeddingStoreProvider;
 import com.cloudempiere.ai.rag.embedding.IEmbeddingTriggerService;
 import com.cloudempiere.ai.rag.embedding.UsageCountingEmbeddingModel;
 import com.cloudempiere.ai.test.categories.IntegrationTest;
 
+import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
@@ -150,6 +154,10 @@ class RagIngestTest extends AbstractTestCase {
         assertThat(rows(clientId)).isEqualTo(entries);
         assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
             + " AND SourceTable='K_Entry' AND (Metadata::jsonb->>'ad_org_id') IS NOT NULL", SOURCE, clientId)).isEqualTo(entries);
+        // entries carry no language: their rows are in the tenant's (CLD-3132)
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
+            + " AND AD_Language=?", SOURCE, clientId, AIGEmbeddingStore.tenantLanguage(Env.getCtx(), clientId)))
+            .isEqualTo(entries);
 
         // a second full run replaces the rows: one row per entry, not two
         ProcessInfo second = run(SOURCE, true);
@@ -183,6 +191,59 @@ class RagIngestTest extends AbstractTestCase {
         ProcessInfo run = run(SOURCE, false);
         assertThat(run.isError()).as(run.getSummary()).isFalse();
         assertThat(rows(clientId)).isEqualTo(entries);
+    }
+
+    @Test
+    void aPlainRunReplacesARowWithoutLanguage() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        int entries = DB.getSQLValueEx(null, "SELECT COUNT(*) FROM K_Entry WHERE IsActive='Y' AND AD_Client_ID=?",
+            clientId);
+        assumeTrue(entries > 0, "no knowledge entries in the test tenant");
+        int newest = DB.getSQLValueEx(null, "SELECT MAX(K_Entry_ID) FROM K_Entry WHERE IsActive='Y' AND AD_Client_ID=?",
+            clientId);
+
+        // a row as the ingestion wrote it before CLD-3132: no language
+        TextSegment old = TextSegment.from("old entry", Metadata.from(Map.of("source_type", SOURCE, "source_table",
+            "K_Entry", "source_id", String.valueOf(newest), "ad_client_id", String.valueOf(clientId))));
+        IEmbeddingStoreProvider provider = Service.locator().locate(IEmbeddingStoreProvider.class).getService();
+        AIGEmbeddingStore.addBySource(provider.getStore(), new FakeEmbeddingModel().embed(old).content(), old);
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
+            + " AND SourceID=? AND AD_Language IS NULL", SOURCE, clientId, String.valueOf(newest))).isEqualTo(1);
+
+        ProcessInfo run = run(SOURCE, false);
+        assertThat(run.isError()).as(run.getSummary()).isFalse();
+        assertThat(rows(clientId)).isEqualTo(entries);
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
+            + " AND AD_Language IS NULL", SOURCE, clientId)).isZero();
+    }
+
+    @Test
+    void theSearchPrefersTheUsersLanguageAndFillsUpWithOthers() {
+        Properties ctx = Env.getCtx();
+        int clientId = Env.getAD_Client_ID(ctx);
+        String mine = Env.getAD_Language(ctx);
+        String other = DB.getSQLValueString(null, "SELECT MIN(AD_Language) FROM AD_Language WHERE AD_Language<>?", mine);
+        assumeTrue(other != null, "only one language");
+        String text = "CLD-3132 language search " + start.getTime();
+        IEmbeddingTriggerService trigger = Service.locator().locate(IEmbeddingTriggerService.class).getService();
+
+        // record 999990 in both languages, record 999991 only in the other one
+        assertThat(trigger.addOrUpdateEmbedding(ctx, clientId, 0, SOURCE, "999990", "K_Entry", text, "both", other)
+            .isSuccess()).isTrue();
+        assertThat(trigger.addOrUpdateEmbedding(ctx, clientId, 0, SOURCE, "999990", "K_Entry", text, "both", mine)
+            .isSuccess()).isTrue();
+        assertThat(trigger.addOrUpdateEmbedding(ctx, clientId, 0, SOURCE, "999991", "K_Entry", text, "other only",
+            other).isSuccess()).isTrue();
+        // saving one language keeps the other language's row
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
+            + " AND SourceID='999990'", SOURCE, clientId)).isEqualTo(2);
+
+        IRagService rag = Service.locator().locate(IRagService.class).getService();
+        List<SearchResult> found = rag.search(ctx, text, SOURCE, 5).stream()
+            .filter(r -> r.getSourceId().startsWith("99999")).toList();
+        assertThat(found).extracting(SearchResult::getSourceId).containsExactly("999990", "999991");
+        assertThat(found.get(0).getMetadata().get("ad_language")).isEqualTo(mine);
+        assertThat(found.get(1).getMetadata().get("ad_language")).isEqualTo(other);
     }
 
     @Test
