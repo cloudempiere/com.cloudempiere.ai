@@ -1,5 +1,6 @@
 package com.cloudempiere.ai.provider.langchain4j.mcp;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,8 +31,8 @@ import dev.langchain4j.service.tool.ToolProvider;
 /**
  * Builds the LangChain4j {@link ToolProvider} of external MCP servers for one caller (ADR-049).
  *
- * <p>Configuration lives in a single AD_SysConfig entry, {@code AIG_MCP_SERVERS}, holding a JSON array (no AD
- * tables, CLD-2543). Example:
+ * <p>Configuration is a JSON array: the AI setting {@code mcpServers} of the tenant (AD_Dataset {@code ai.settings},
+ * CLD-3146; was the System Configurator entry AIG_MCP_SERVERS, CLD-2543). Example:
  * <pre>
  * [
  *   {"name": "github", "transport": "stdio", "command": ["npx", "-y", "@modelcontextprotocol/server-github"],
@@ -56,14 +57,15 @@ import dev.langchain4j.service.tool.ToolProvider;
  * ERPTools SQL queries: {@code AD_User_ID} is the provider's AI user, {@code CreatedBy} the caller.
  *
  * <p><b>Connection lifecycle (CLD-2540).</b> MCP clients are long-lived: a stdio client owns a subprocess, an HTTP
- * client an open session. They are connected once per AD_Client and cached, keyed by the AIG_MCP_SERVERS value;
+ * client an open session. They are connected once per AD_Client and cached, keyed by the mcpServers value;
  * see {@link MCPClientCache}. {@link #shutdown()} (called from {@code AIService.clearAllCaches()}) closes them.
  */
 public final class MCPToolProviderFactory {
 
     private static final CLogger log = CLogger.getCLogger(MCPToolProviderFactory.class);
 
-    public static final String SYSCONFIG_KEY = "AIG_MCP_SERVERS";
+    /** The AI setting that lists the servers (AD_Dataset ai.settings) */
+    public static final String SETTING_KEY = "mcpServers";
 
     /** {@code AIG_QueryAudit.AIGContextType} of external MCP tool calls. */
     public static final String AUDIT_CONTEXT_TYPE = "MCP";
@@ -88,7 +90,7 @@ public final class MCPToolProviderFactory {
      */
     public static ToolProvider forCaller(Properties ctx, MAIProvider provider) {
         int adClientId = Env.getAD_Client_ID(ctx);
-        String json = MSysConfig.getValue(SYSCONFIG_KEY, "", adClientId);
+        String json = AISettings.mcpServers(adClientId);
         List<MCPClientCache.Connection> connections = CACHE.get(adClientId, json);
         if (connections.isEmpty()) {
             return null;
@@ -172,14 +174,14 @@ public final class MCPToolProviderFactory {
     }
 
     /**
-     * Parse the AIG_MCP_SERVERS JSON array, resolving {@code ${env:NAME}} from the server's environment. Entries that
+     * Parse the mcpServers JSON array, resolving {@code ${env:NAME}} from the server's environment. Entries that
      * cannot be used (unset variable, unknown auth type, missing field) are skipped with a warning.
      *
      * @throws org.json.JSONException when the value is not a JSON array
      */
     public static List<MAIMcpServerConfig> parseServerConfigs(String json) {
         return parseServerConfigs(json, new McpSecrets(System::getenv),
-            message -> log.warning(SYSCONFIG_KEY + ": " + message));
+            message -> log.warning(SETTING_KEY + ": " + message));
     }
 
     /** {@link #parseServerConfigs(String)} with an explicit variable lookup and a sink for skipped entries. */

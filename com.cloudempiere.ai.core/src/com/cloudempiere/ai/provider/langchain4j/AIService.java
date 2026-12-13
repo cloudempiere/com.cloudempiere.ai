@@ -1,5 +1,7 @@
 package com.cloudempiere.ai.provider.langchain4j;
 
+import com.cloudempiere.ai.settings.AIDefaults;
+import com.cloudempiere.ai.settings.AISettings;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -158,7 +160,7 @@ public class AIService implements IAIService {
     );
 
     /** AIG_Provider.Updated each cached streaming model was built from: a changed provider gets a new model */
-    private final Map<Integer, java.sql.Timestamp> streamingModelBuiltFrom = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, Object> streamingModelBuiltFrom = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Streaming model cache by provider ID (bounded LRU cache) */
     private final Map<Integer, StreamingChatModel> streamingModelCache = java.util.Collections.synchronizedMap(
@@ -189,8 +191,6 @@ public class AIService implements IAIService {
     )
     private volatile IRagService ragService;
 
-    /** Default conversation memory size */
-    private static final int DEFAULT_MEMORY_SIZE = 20;
 
     /**
      * Starts the builder of a non-streaming agent with its system prompt set, as the streaming agents have it
@@ -618,7 +618,7 @@ public class AIService implements IAIService {
             ThreadAwareChatMemory memory = ThreadAwareChatMemory.builder()
                 .chat(chat)
                 .threadRootId(threadRootId)
-                .maxMessages(DEFAULT_MEMORY_SIZE)
+                .maxMessages(AISettings.chatMemoryMessages(chat.getAD_Client_ID()))
                 .persistMessages(false)  // Widget handles persistence
                 .aiUserId(aiUserId)
                 .build();
@@ -1166,7 +1166,7 @@ public class AIService implements IAIService {
         ThreadAwareChatMemory memory = ThreadAwareChatMemory.builder()
             .chat(chat)
             .threadRootId(threadRootId)
-            .maxMessages(DEFAULT_MEMORY_SIZE)
+            .maxMessages(AISettings.chatMemoryMessages(chat.getAD_Client_ID()))
             .persistMessages(false)  // Widget handles persistence
             .aiUserId(aiUserId)
             .build();
@@ -1599,17 +1599,16 @@ public class AIService implements IAIService {
      */
     private StreamingChatModel getOrCreateStreamingModel(MAIProvider provider) {
         int providerId = provider.getAIG_Provider_ID();
-        java.sql.Timestamp updated = provider.getUpdated();
+        // A changed provider (model, key) or settings document (thinking, effort, ...) takes effect without a restart
+        // (CLD-3137, CLD-3146)
+        Object stamp = LangChain4jProviderFactory.buildStamp(provider);
         synchronized (streamingModelCache) {
-            // A changed provider (model, key, thinking budget) takes effect without a restart (CLD-3137)
-            if (!java.util.Objects.equals(streamingModelBuiltFrom.get(providerId), updated)) {
+            if (!java.util.Objects.equals(streamingModelBuiltFrom.get(providerId), stamp)) {
                 streamingModelCache.remove(providerId);
             }
             StreamingChatModel model = streamingModelCache.computeIfAbsent(providerId,
                 id -> LangChain4jProviderFactory.createStreaming(provider, null, null));
-            if (updated != null) {
-                streamingModelBuiltFrom.put(providerId, updated);
-            }
+            streamingModelBuiltFrom.put(providerId, stamp);
             return model;
         }
     }
@@ -1884,7 +1883,7 @@ public class AIService implements IAIService {
                 // refuses an agent without memory: give each call a fresh one (CLD-3139)
                 AiServices<ERPAgent> executeAgentBuilder = agentBuilder(ERPAgent.class, model,
                         buildSystemPromptWithLanguage(ctx, 0, true, provider.getAIG_Provider_ID()))
-                    .chatMemory(MessageWindowChatMemory.withMaxMessages(DEFAULT_MEMORY_SIZE))
+                    .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(ctx))))
                     .tools(toolsList)
                     .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER);
                 ToolProvider mcpToolProviderExecute = MCPToolProviderFactory.forCaller(ctx, provider);
@@ -1901,7 +1900,7 @@ public class AIService implements IAIService {
 
                 SimpleAgent agent = agentBuilder(SimpleAgent.class, model,
                         buildSystemPromptWithLanguage(ctx, 0, false, provider.getAIG_Provider_ID()))
-                    .chatMemory(MessageWindowChatMemory.withMaxMessages(DEFAULT_MEMORY_SIZE))
+                    .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(ctx))))
                     .build();
 
                 response = agent.execute(processedGoal);
@@ -1940,7 +1939,7 @@ public class AIService implements IAIService {
     private ERPAgent getOrCreateAgent(MAIProvider provider, Properties ctx, String sessionId, ChatModel model) {
         // Get or create memory for this session
         MessageWindowChatMemory memory = memoryCache.computeIfAbsent(sessionId,
-            id -> MessageWindowChatMemory.withMaxMessages(DEFAULT_MEMORY_SIZE));
+            id -> MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(ctx))));
 
         // Create agent (agents are stateless, memory is per-session); the model counts this request's tokens
 
@@ -2140,32 +2139,21 @@ public class AIService implements IAIService {
     // ========================================================================
 
     /**
-     * Get model name based on provider type.
+     * The model a provider's requests go to, for usage records: its Model Name, else the default the factory uses
+     * for its type (CLD-3146).
      *
      * @param provider AI Provider
-     * @return Model name for metrics tracking
+     * @return model name, "unknown" without a provider
      */
     private static String getModelNameForProvider(MAIProvider provider) {
         if (provider == null) {
             return "unknown";
         }
-        String providerType = provider.getAIGProviderType();
-        if (providerType == null) {
-            return "unknown";
+        String modelName = provider.getModelName();
+        if (modelName != null && !modelName.isBlank()) {
+            return modelName.trim();
         }
-
-        // Map provider types to model names
-        if (providerType.contains("Anthropic") || providerType.contains("Claude")) {
-            return "claude-sonnet-4";
-        } else if (providerType.contains("Bedrock")) {
-            return "claude-3-5-sonnet-bedrock";
-        } else if (providerType.contains("Ollama")) {
-            return "llama3.2";
-        } else if (providerType.contains("OpenAI")) {
-            return "gpt-4o";
-        } else {
-            return providerType.toLowerCase();
-        }
+        return AIDefaults.chatModel(provider.getAIGProviderType());
     }
 
     // ========================================================================

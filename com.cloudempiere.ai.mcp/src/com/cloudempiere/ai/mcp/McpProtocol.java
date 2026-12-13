@@ -27,8 +27,8 @@ public final class McpProtocol {
     public static final List<String> SUPPORTED_VERSIONS = List.of("2025-11-25", "2025-06-18", "2025-03-26");
     public static final String LATEST_VERSION = SUPPORTED_VERSIONS.get(0);
 
-    /** Default for {@code AI_MCP_MAX_EMBEDDED_KB}: files up to this size are embedded in a tools/call result. */
-    public static final int DEFAULT_MAX_EMBEDDED_KB = 2048;
+    /** Default of the AI setting {@code mcpMaxEmbeddedKb}: files up to this size are embedded in a tools/call result. */
+    public static final int DEFAULT_MAX_EMBEDDED_KB = com.cloudempiere.ai.settings.AIDefaults.MCP_MAX_EMBEDDED_KB;
 
     public static final String SERVER_NAME = "cloudempiere-ai";
 
@@ -196,7 +196,7 @@ public final class McpProtocol {
         long sizeKb = (bytes.length + 1023L) / 1024;
         if (sizeKb > maxEmbeddedKb) {
             return new JSONObject().put("type", "text").put("text", "File " + file.name() + " (" + sizeKb
-                + " KB) is larger than AI_MCP_MAX_EMBEDDED_KB=" + maxEmbeddedKb + " and was not embedded.");
+                + " KB) is larger than mcpMaxEmbeddedKb=" + maxEmbeddedKb + " and was not embedded.");
         }
         String encodedName = URLEncoder.encode(file.name() != null ? file.name() : "file", StandardCharsets.UTF_8)
             .replace("+", "%20");

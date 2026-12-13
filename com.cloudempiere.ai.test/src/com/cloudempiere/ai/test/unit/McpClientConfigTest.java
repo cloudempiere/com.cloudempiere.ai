@@ -35,7 +35,7 @@ import com.cloudempiere.ai.test.categories.UnitTest;
 import dev.langchain4j.mcp.client.McpHeadersSupplier;
 
 /**
- * CLD-2543: AIG_MCP_SERVERS parsing with ${env:NAME}, roles and service auth, and the client_credentials token.
+ * CLD-2543: mcpServers parsing with ${env:NAME}, roles and service auth, and the client_credentials token.
  */
 @UnitTest
 public class McpClientConfigTest {

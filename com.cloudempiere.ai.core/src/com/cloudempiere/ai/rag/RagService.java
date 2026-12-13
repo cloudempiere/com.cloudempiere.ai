@@ -13,6 +13,7 @@
  *****************************************************************************/
 package com.cloudempiere.ai.rag;
 
+import com.cloudempiere.ai.settings.AISettings;
 import static dev.langchain4j.store.embedding.filter.MetadataFilterBuilder.metadataKey;
 
 import java.util.ArrayList;
@@ -81,11 +82,7 @@ public class RagService implements IRagService {
     /** Search fetches this many times the results asked for, so dropping chunks the role cannot read leaves enough */
     private static final int ROLE_FILTER_HEADROOM = 3;
 
-    /** Default minimum similarity score */
-    private static final double DEFAULT_MIN_SCORE = 0.7;
 
-    /** Default max results */
-    private static final int DEFAULT_MAX_RESULTS = 5;
 
     /** Embedding store provider */
     @Reference
@@ -154,7 +151,7 @@ public class RagService implements IRagService {
             EmbeddingSearchRequest request = EmbeddingSearchRequest.builder()
                 .queryEmbedding(queryEmbedding)
                 .maxResults(maxResults * ROLE_FILTER_HEADROOM)
-                .minScore(DEFAULT_MIN_SCORE)
+                .minScore(AISettings.ragMinScore(Env.getAD_Client_ID(ctx)))
                 .filter(filter)
                 .build();
 
@@ -283,7 +280,7 @@ public class RagService implements IRagService {
         }
 
         // through search(), so the tenant filter and the role check apply (CLD-3136)
-        return query -> search(ctx, query.text(), null, DEFAULT_MAX_RESULTS).stream()
+        return query -> search(ctx, query.text(), null, AISettings.ragMaxResults(Env.getAD_Client_ID(ctx))).stream()
             .map(r -> Content.from(TextSegment.from(r.getContent(), r.getMetadata() == null ? new Metadata() : Metadata.from(r.getMetadata()))))
             .toList();
     }

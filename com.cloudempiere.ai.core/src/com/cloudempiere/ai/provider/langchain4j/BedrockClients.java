@@ -1,5 +1,6 @@
 package com.cloudempiere.ai.provider.langchain4j;
 
+import com.cloudempiere.ai.settings.AIDefaults;
 import java.time.Duration;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,19 +42,29 @@ final class BedrockClients {
     private BedrockClients() {
     }
 
-    static BedrockRuntimeClient createSyncClient(Region region, AwsCredentialsProvider credentialsProvider) {
+    /**
+     * Longest read on the shared HTTP clients: the schema's largest {@code timeoutSeconds}. Each provider's own
+     * timeout is the call timeout of its client (CLD-3146).
+     */
+    private static final Duration MAX_READ = Duration.ofSeconds(900);
+
+    static BedrockRuntimeClient createSyncClient(Region region, AwsCredentialsProvider credentialsProvider,
+            int timeoutSeconds) {
         return BedrockRuntimeClient.builder()
             .region(region)
             .credentialsProvider(credentialsProvider)
             .httpClient(getSharedSyncHttpClient())
+            .overrideConfiguration(c -> c.apiCallTimeout(Duration.ofSeconds(timeoutSeconds)))
             .build();
     }
 
-    static BedrockRuntimeAsyncClient createAsyncClient(Region region, AwsCredentialsProvider credentialsProvider) {
+    static BedrockRuntimeAsyncClient createAsyncClient(Region region, AwsCredentialsProvider credentialsProvider,
+            int timeoutSeconds) {
         return BedrockRuntimeAsyncClient.builder()
             .region(region)
             .credentialsProvider(credentialsProvider)
             .httpClient(getSharedAsyncHttpClient())
+            .overrideConfiguration(c -> c.apiCallTimeout(Duration.ofSeconds(timeoutSeconds)))
             .build();
     }
 
@@ -72,8 +83,8 @@ final class BedrockClients {
                         Thread.currentThread().setContextClassLoader(pluginClassLoader);
                         log.info("Creating shared Apache sync HTTP client for Bedrock (OSGi-aware classloader)");
                         sharedSyncHttpClient = ApacheHttpClient.builder()
-                            .connectionTimeout(Duration.ofSeconds(30))
-                            .socketTimeout(Duration.ofSeconds(300))
+                            .connectionTimeout(Duration.ofSeconds(AIDefaults.CONNECT_TIMEOUT_SECONDS))
+                            .socketTimeout(MAX_READ)
                             .build();
                     } finally {
                         Thread.currentThread().setContextClassLoader(originalClassLoader);
@@ -117,9 +128,9 @@ final class BedrockClients {
 
                     sharedAsyncHttpClient = NettyNioAsyncHttpClient.builder()
                         .eventLoopGroup(sharedEventLoopGroup)
-                        .connectionTimeout(Duration.ofSeconds(30))
-                        .readTimeout(Duration.ofSeconds(300))
-                        .writeTimeout(Duration.ofSeconds(30))
+                        .connectionTimeout(Duration.ofSeconds(AIDefaults.CONNECT_TIMEOUT_SECONDS))
+                        .readTimeout(MAX_READ)
+                        .writeTimeout(Duration.ofSeconds(AIDefaults.CONNECT_TIMEOUT_SECONDS))
                         .maxConcurrency(50)
                         .build();
                 }

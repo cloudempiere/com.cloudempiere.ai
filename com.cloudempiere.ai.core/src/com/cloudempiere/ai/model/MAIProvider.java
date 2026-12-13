@@ -11,6 +11,7 @@ import org.compiere.util.CCache;
 import org.compiere.util.Env;
 
 import com.cloudempiere.ai.provider.langchain4j.IAIProviderConfig;
+import com.cloudempiere.ai.settings.ProviderSettings;
 
 /**
  * Model class for AIG_Provider
@@ -45,6 +46,16 @@ public class MAIProvider extends X_AIG_Provider implements IAIProviderConfig {
 
 	public MAIProvider(Properties ctx, ResultSet rs, String trxName) {
 		super(ctx, rs, trxName);
+	}
+
+	/**
+	 * The model settings of this provider: the AD_Dataset document {@code ai.provider} on this record, owned by the
+	 * provider's tenant (CLD-3146, ADR-069). A wrong value is skipped with a warning; unset keys take the schema default.
+	 *
+	 * @return the settings, never null
+	 */
+	public ProviderSettings getProviderSettings() {
+		return ProviderSettings.of(this);
 	}
 
 	/**

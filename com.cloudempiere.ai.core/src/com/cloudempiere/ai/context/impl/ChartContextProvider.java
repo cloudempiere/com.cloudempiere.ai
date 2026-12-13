@@ -13,6 +13,7 @@
  *****************************************************************************/
 package com.cloudempiere.ai.context.impl;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -66,8 +67,6 @@ public class ChartContextProvider implements IAIContextProvider {
 
     private static final CLogger log = CLogger.getCLogger(ChartContextProvider.class);
 
-    /** Maximum rows to include in context */
-    private static final int MAX_ROWS = 100;
 
     @Override
     public String getContextType() {
@@ -107,7 +106,7 @@ public class ChartContextProvider implements IAIContextProvider {
 
                 // 4. Execute query and capture results
                 if (parsedSQL != null && parsedSQL.length() > 0) {
-                    addQueryResults(context, ctx, parsedSQL, MAX_ROWS);
+                    addQueryResults(context, ctx, parsedSQL, AISettings.queryMaxRows(Env.getAD_Client_ID(ctx)));
                 }
             }
 

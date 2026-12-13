@@ -13,6 +13,7 @@
  *****************************************************************************/
 package com.cloudempiere.ai.database;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -91,10 +92,10 @@ public class SecureDatabaseQueryExecutor {
     private static final CLogger log = CLogger.getCLogger(SecureDatabaseQueryExecutor.class);
 
     /** Default maximum rows to return */
-    private static final int DEFAULT_MAX_ROWS = 100;
+
 
     /** Default query timeout in milliseconds */
-    private static final int DEFAULT_TIMEOUT_MS = 5000;
+
 
     /**
      * Execute a secure database query using AI user with logged-in user's permissions
@@ -266,14 +267,14 @@ public class SecureDatabaseQueryExecutor {
                 maxRows = request.getMaxRows();
             } else {
                 // Use default limit
-                maxRows = DEFAULT_MAX_ROWS;
+                maxRows = AISettings.queryMaxRows(Env.getAD_Client_ID(ctx));
             }
             securedSQL = applyRowLimit(securedSQL, maxRows);
 
             // 9. Execute query with timeout
             executeWithTimeout(ctx, securedSQL,
                              request.getTimeoutMs() > 0 ?
-                             request.getTimeoutMs() : DEFAULT_TIMEOUT_MS,
+                             request.getTimeoutMs() : timeoutMs(ctx),
                              result);
 
             // 10. Redact sensitive columns based on logged-in user's role column access
@@ -378,7 +379,8 @@ public class SecureDatabaseQueryExecutor {
                 throw new SecurityException("Logged-in user's role does not have access to table: " + table.getTableName());
             }
             StructuredRead read = StructuredRead.plan(table, ColumnAccessGuard.hiddenColumns(role, tableId),
-                ColumnAccessGuard.sensitiveColumns(tableId), columns, filters, order, maxRows);
+                ColumnAccessGuard.sensitiveColumns(tableId), columns, filters, order, maxRows,
+                AISettings.readTableDefaultRows(Env.getAD_Client_ID(ctx)), AISettings.readTableMaxRows(Env.getAD_Client_ID(ctx)));
             request.setSql(read.describe());
 
             Query query = new Query(ctx, MTable.get(ctx, tableId),
@@ -387,7 +389,7 @@ public class SecureDatabaseQueryExecutor {
                 .setApplyAccessFilter(true, false)
                 .selectColumns(read.getSelectColumns().toArray(new String[0]))
                 .setPageSize(read.getMaxRows())
-                .setQueryTimeout(DEFAULT_TIMEOUT_MS / 1000);
+                .setQueryTimeout(AISettings.queryTimeoutSeconds(Env.getAD_Client_ID(ctx)));
             if (!read.getOrderBy().isEmpty()) {
                 query.setOrderBy(read.getOrderBy());
             }
@@ -502,7 +504,7 @@ public class SecureDatabaseQueryExecutor {
                 .setParameters(new ArrayList<Object>(ids))
                 .setApplyAccessFilter(true, false)
                 .selectColumns(select.toArray(new String[0]))
-                .setQueryTimeout(DEFAULT_TIMEOUT_MS / 1000)
+                .setQueryTimeout(AISettings.queryTimeoutSeconds(Env.getAD_Client_ID(ctx)))
                 .list();
             Map<Integer, String> names = new HashMap<>();
             for (PO po : referenced) {
@@ -1113,4 +1115,9 @@ public class SecureDatabaseQueryExecutor {
         return MRole.get(ctx, Env.getAD_Role_ID(ctx), Env.getAD_User_ID(ctx), false);
     }
 
+
+    /** Milliseconds one AI query may run: AIG_QUERY_TIMEOUT_SECONDS of the caller's tenant */
+    private static int timeoutMs(Properties ctx) {
+        return AISettings.queryTimeoutSeconds(Env.getAD_Client_ID(ctx)) * 1000;
+    }
 }

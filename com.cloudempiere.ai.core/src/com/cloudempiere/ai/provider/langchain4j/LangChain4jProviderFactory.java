@@ -1,5 +1,8 @@
 package com.cloudempiere.ai.provider.langchain4j;
 
+import java.time.Duration;
+import com.cloudempiere.ai.settings.AIDefaults;
+import com.cloudempiere.ai.settings.ProviderSettings;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -77,52 +80,43 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     public static final String PROVIDER_AI_HUB = X_AIG_Provider.AIGPROVIDERTYPE_IDempiereAIHub;
     public static final String PROVIDER_OLLAMA = X_AIG_Provider.AIGPROVIDERTYPE_Ollama;
 
-    /** Default model names per provider */
-    private static final String DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-20250514";
-    private static final String DEFAULT_BEDROCK_MODEL = "anthropic.claude-3-5-sonnet-20241022-v2:0";
-    private static final String DEFAULT_BEDROCK_REGION = "us-east-1";
-    private static final String DEFAULT_AI_HUB_MODEL = "claude-sonnet-4-20250514";
-    private static final String DEFAULT_MOCK_OPENAI_MODEL = "llama3.2";
-    private static final String DEFAULT_MOCK_OPENAI_URL = "http://localhost:8081/v1";
-    private static final String DEFAULT_OLLAMA_MODEL = "llama3.2";
-    private static final String DEFAULT_OLLAMA_URL = "http://localhost:11434";
-
-    /** Default embedding model names per provider */
-    private static final String DEFAULT_BEDROCK_EMBEDDING_MODEL = "amazon.titan-embed-text-v2:0";
-    private static final String DEFAULT_AI_HUB_EMBEDDING_MODEL = "text-embedding-3-small";
-    private static final String DEFAULT_MOCK_OPENAI_EMBEDDING_MODEL = "nomic-embed-text";
-    private static final String DEFAULT_OLLAMA_EMBEDDING_MODEL = "nomic-embed-text";
-
     /** Model caches by provider ID */
     private static final Map<Integer, ChatModel> modelCache = new ConcurrentHashMap<>();
     private static final Map<Integer, StreamingChatModel> streamingModelCache = new ConcurrentHashMap<>();
     private static final Map<Integer, EmbeddingModel> embeddingModelCache = new ConcurrentHashMap<>();
+    /** What each cached model was built from: {@link #buildStamp(MAIProvider)} per cache and provider */
+    private static final Map<String, Object> builtFrom = new ConcurrentHashMap<>();
 
     /**
-     * Resolved (apiKey, modelName, baseUrl) passed to a provider's factory functions -
-     * the same 3 inputs every {@code createXxxModel} method below already took, just
-     * bundled so the registry can call any of them uniformly.
+     * What a model of this provider is built from: the provider row (Updated) and its settings document
+     * ({@code ai.provider}, CLD-3146). A cached model whose stamp differs is built again, so a change of either takes
+     * effect without a restart.
+     *
+     * @param config the provider
+     * @return a value that is equal for an unchanged provider
      */
-    private record ResolvedConfig(String apiKey, String modelName, String baseUrl, int thinkingBudget) {
-        ResolvedConfig(String apiKey, String modelName, String baseUrl) {
-            this(apiKey, modelName, baseUrl, 0);
+    public static Object buildStamp(MAIProvider config) {
+        return java.util.Arrays.asList(config.getUpdated(), config.getProviderSettings());
+    }
+
+    /** The cached model, built again when the provider or its settings changed */
+    private static <T> T cached(String cache, Map<Integer, T> models, MAIProvider config,
+            java.util.function.Function<Integer, T> create) {
+        int id = config.getAIG_Provider_ID();
+        Object stamp = buildStamp(config);
+        synchronized (models) {
+            if (!java.util.Objects.equals(builtFrom.put(cache + id, stamp), stamp)) {
+                models.remove(id);
+            }
+            return models.computeIfAbsent(id, create);
         }
     }
 
-    /** Tokens of the answer itself, on top of a thinking budget */
-    static final int ANSWER_MAX_TOKENS = 4096;
-
-    /** Anthropic's smallest thinking budget; a smaller one set on the provider is raised to it */
-    static final int MIN_THINKING_BUDGET = 1024;
-
     /**
-     * The thinking budget to request (ADR-033, CLD-3137): 0 = no thinking.
-     *
-     * @param configured AIG_Provider.ThinkingBudgetTokens
-     * @return 0 when not set, else at least {@link #MIN_THINKING_BUDGET}
+     * Resolved (apiKey, modelName, baseUrl) and the provider's settings (ai.provider, CLD-3146), passed to a
+     * provider's factory functions so the registry can call any of them uniformly.
      */
-    public static int thinkingBudget(int configured) {
-        return configured <= 0 ? 0 : Math.max(MIN_THINKING_BUDGET, configured);
+    private record ResolvedConfig(String apiKey, String modelName, String baseUrl, ProviderSettings settings) {
     }
 
     /**
@@ -155,35 +149,35 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     // but that needs live testing this pass didn't do.
     private static final Map<String, ProviderDefinition> PROVIDER_REGISTRY = Map.of(
         PROVIDER_AI_HUB, new ProviderDefinition(
-            rc -> createAIHubModel(rc.baseUrl(), rc.modelName(), rc.apiKey()),
-            rc -> createAIHubStreamingModel(rc.baseUrl(), rc.modelName(), rc.apiKey()),
-            rc -> createAIHubEmbeddingModel(rc.baseUrl(), rc.modelName(), rc.apiKey()),
+            LangChain4jProviderFactory::createAIHubModel,
+            LangChain4jProviderFactory::createAIHubStreamingModel,
+            LangChain4jProviderFactory::createAIHubEmbeddingModel,
             true, true, true, true
         ),
         PROVIDER_ANTHROPIC, new ProviderDefinition(
-            rc -> createAnthropicModel(rc.apiKey(), rc.modelName()),
-            rc -> createAnthropicStreamingModel(rc.apiKey(), rc.modelName(), rc.thinkingBudget()),
+            LangChain4jProviderFactory::createAnthropicModel,
+            LangChain4jProviderFactory::createAnthropicStreamingModel,
             // Anthropic has no embedding models of its own - falls back to AWS Bedrock
             // Titan. nativeEmbeddings=false reflects that fallback, not unavailability.
-            rc -> createBedrockEmbeddingModel(rc.modelName(), rc.apiKey()),
+            LangChain4jProviderFactory::createBedrockEmbeddingModel,
             false, true, true, true
         ),
         PROVIDER_BEDROCK, new ProviderDefinition(
-            rc -> createBedrockModel(rc.modelName(), rc.apiKey()),
-            rc -> createBedrockStreamingModel(rc.modelName(), rc.apiKey(), rc.thinkingBudget()),
-            rc -> createBedrockEmbeddingModel(rc.modelName(), rc.apiKey()),
+            LangChain4jProviderFactory::createBedrockModel,
+            LangChain4jProviderFactory::createBedrockStreamingModel,
+            LangChain4jProviderFactory::createBedrockEmbeddingModel,
             true, true, true, true
         ),
         PROVIDER_OLLAMA, new ProviderDefinition(
-            rc -> createOllamaModel(rc.baseUrl(), rc.modelName()),
-            rc -> createOllamaStreamingModel(rc.baseUrl(), rc.modelName()),
-            rc -> createOllamaEmbeddingModel(rc.baseUrl(), rc.modelName()),
+            LangChain4jProviderFactory::createOllamaModel,
+            LangChain4jProviderFactory::createOllamaStreamingModel,
+            LangChain4jProviderFactory::createOllamaEmbeddingModel,
             true, false, false, false
         ),
         PROVIDER_MOCK_OPENAI, new ProviderDefinition(
-            rc -> createMockOpenAiModel(rc.baseUrl(), rc.modelName(), rc.apiKey()),
-            rc -> createMockOpenAiStreamingModel(rc.baseUrl(), rc.modelName(), rc.apiKey()),
-            rc -> createMockOpenAiEmbeddingModel(rc.baseUrl(), rc.modelName(), rc.apiKey()),
+            LangChain4jProviderFactory::createMockOpenAiModel,
+            LangChain4jProviderFactory::createMockOpenAiStreamingModel,
+            LangChain4jProviderFactory::createMockOpenAiEmbeddingModel,
             true, true, true, true
         )
     );
@@ -255,8 +249,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
 
     @Override
     public ChatModel getOrCreateModel(MAIProvider config) {
-        return modelCache.computeIfAbsent(config.getAIG_Provider_ID(),
-            id -> createModel(config));
+        return cached("chat", modelCache, config, id -> createModel(config));
     }
 
     @Override
@@ -271,8 +264,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
 
     @Override
     public EmbeddingModel getOrCreateEmbedding(MAIProvider config) {
-        return embeddingModelCache.computeIfAbsent(config.getAIG_Provider_ID(),
-            id -> createEmbedding(config));
+        return cached("embedding", embeddingModelCache, config, id -> createEmbedding(config));
     }
 
     @Override
@@ -285,6 +277,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         modelCache.clear();
         streamingModelCache.clear();
         embeddingModelCache.clear();
+        builtFrom.clear();
         log.info("LangChain4j model caches cleared");
     }
 
@@ -333,7 +326,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
                 (modelName != null ? ", model: " + modelName : " (using default model)"));
 
         return requireDefinition(providerType, "Chat model")
-            .chatModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl));
+            .chatModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl, config.getProviderSettings()));
     }
 
     /**
@@ -364,21 +357,20 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
                 (modelName != null ? ", model: " + modelName : " (using default model)"));
 
         // Thinking only in streaming: the streaming chat shows it in the timeline, the other paths would pay for it unseen
-        int thinking = thinkingBudget(config.getThinkingBudgetTokens());
-        if (thinking > 0) {
+        ProviderSettings settings = config.getProviderSettings();
+        if (settings.thinking()) {
             log.warning("Streaming model for provider " + config.getAIG_Provider_ID() + " with thinking, budget "
-                + thinking + " tokens");
+                + settings.thinkingBudget() + " tokens");
         }
         return requireDefinition(providerType, "Streaming")
-            .streamingChatModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl, thinking));
+            .streamingChatModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl, settings));
     }
 
     /**
      * Get or create a cached ChatModel instance.
      */
     public static ChatModel getOrCreate(MAIProvider config) {
-        return modelCache.computeIfAbsent(config.getAIG_Provider_ID(),
-            id -> create(config));
+        return cached("chat", modelCache, config, id -> create(config));
     }
 
     /**
@@ -388,6 +380,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         modelCache.clear();
         streamingModelCache.clear();
         embeddingModelCache.clear();
+        builtFrom.clear();
         log.info("LangChain4j model cache cleared");
     }
 
@@ -440,15 +433,14 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         log.info("Creating LangChain4j embedding model for provider: " + providerType);
 
         return requireDefinition(providerType, "Embeddings")
-            .embeddingModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl));
+            .embeddingModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl, config.getProviderSettings()));
     }
 
     /**
      * Get or create a cached EmbeddingModel instance.
      */
     public static EmbeddingModel getOrCreateEmbeddingModel(MAIProvider config) {
-        return embeddingModelCache.computeIfAbsent(config.getAIG_Provider_ID(),
-            id -> createEmbeddingModel(config));
+        return cached("embedding", embeddingModelCache, config, id -> createEmbeddingModel(config));
     }
 
     /**
@@ -501,24 +493,30 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
      * @param apiKey Bearer token for AI Hub authentication
      * @return ChatModel proxying through AI Hub
      */
-    private static ChatModel createAIHubModel(String baseUrl, String modelName, String apiKey) {
-        if (baseUrl == null || baseUrl.isEmpty()) {
+    private static ChatModel createAIHubModel(ResolvedConfig rc) {
+        requireAIHub(rc);
+        ProviderSettings ps = rc.settings();
+        return OpenAiChatModel.builder()
+            .baseUrl(normalizeUrl(rc.baseUrl()))
+            .apiKey(rc.apiKey())
+            .modelName(orDefault(rc.modelName(), AIDefaults.AI_HUB_MODEL))
+            .temperature(ps.temperatureOrDefault())
+            .maxTokens(ps.answerMaxTokens())
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
+            .build();
+    }
+
+    private static void requireAIHub(ResolvedConfig rc) {
+        if (rc.baseUrl() == null || rc.baseUrl().isEmpty()) {
             throw new IllegalArgumentException(
                 "AI Hub URL not configured. Set URL in AIG_Provider (e.g., http://ai-hub:8080/v1).");
         }
-        if (apiKey == null || apiKey.isEmpty()) {
+        if (rc.apiKey() == null || rc.apiKey().isEmpty()) {
             throw new IllegalArgumentException(
                 "AI Hub API key not configured. Set APIKey (bearer token) in AIG_Provider.");
         }
-
-        return OpenAiChatModel.builder()
-            .baseUrl(normalizeUrl(baseUrl))
-            .apiKey(apiKey)
-            .modelName(modelName != null ? modelName : DEFAULT_AI_HUB_MODEL)
-            .temperature(0.7)
-            .logRequests(true)
-            .logResponses(true)
-            .build();
     }
 
     /**
@@ -546,48 +544,43 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             if (roleId   > 0) headers.put("X-iDempiere-Role-ID",   String.valueOf(roleId));
         }
 
+        ProviderSettings ps = config.getProviderSettings();
         return OpenAiStreamingChatModel.builder()
             .baseUrl(normalizeUrl(resolvedUrl))
             .apiKey(apiKey)
-            .modelName(resolvedModel != null ? resolvedModel : DEFAULT_AI_HUB_MODEL)
-            .temperature(0.7)
+            .modelName(orDefault(resolvedModel, AIDefaults.AI_HUB_MODEL))
+            .temperature(ps.temperatureOrDefault())
+            .maxTokens(ps.answerMaxTokens())
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             .customHeaders(headers)
             .build();
     }
 
-    private static StreamingChatModel createAIHubStreamingModel(String baseUrl, String modelName, String apiKey) {
-        if (baseUrl == null || baseUrl.isEmpty()) {
-            throw new IllegalArgumentException(
-                "AI Hub URL not configured. Set URL in AIG_Provider (e.g., http://ai-hub:8080/v1).");
-        }
-        if (apiKey == null || apiKey.isEmpty()) {
-            throw new IllegalArgumentException(
-                "AI Hub API key not configured. Set APIKey (bearer token) in AIG_Provider.");
-        }
-
+    private static StreamingChatModel createAIHubStreamingModel(ResolvedConfig rc) {
+        requireAIHub(rc);
+        ProviderSettings ps = rc.settings();
         return OpenAiStreamingChatModel.builder()
-            .baseUrl(normalizeUrl(baseUrl))
-            .apiKey(apiKey)
-            .modelName(modelName != null ? modelName : DEFAULT_AI_HUB_MODEL)
-            .temperature(0.7)
+            .baseUrl(normalizeUrl(rc.baseUrl()))
+            .apiKey(rc.apiKey())
+            .modelName(orDefault(rc.modelName(), AIDefaults.AI_HUB_MODEL))
+            .temperature(ps.temperatureOrDefault())
+            .maxTokens(ps.answerMaxTokens())
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             .build();
     }
 
-    private static EmbeddingModel createAIHubEmbeddingModel(String baseUrl, String modelName, String apiKey) {
-        if (baseUrl == null || baseUrl.isEmpty()) {
-            throw new IllegalArgumentException(
-                "AI Hub URL not configured. Set URL in AIG_Provider (e.g., http://ai-hub:8080/v1).");
-        }
-        if (apiKey == null || apiKey.isEmpty()) {
-            throw new IllegalArgumentException(
-                "AI Hub API key not configured. Set APIKey (bearer token) in AIG_Provider.");
-        }
-
+    private static EmbeddingModel createAIHubEmbeddingModel(ResolvedConfig rc) {
+        requireAIHub(rc);
         return OpenAiEmbeddingModel.builder()
-            .baseUrl(normalizeUrl(baseUrl))
-            .apiKey(apiKey)
-            .modelName(modelName != null ? modelName : DEFAULT_AI_HUB_EMBEDDING_MODEL)
+            .baseUrl(normalizeUrl(rc.baseUrl()))
+            .apiKey(rc.apiKey())
+            .modelName(embeddingModel(rc, AIDefaults.AI_HUB_EMBEDDING_MODEL))
             .dimensions(AIGEmbeddingStore.DEFAULT_DIMENSION)   // the size of AIG_Embedding.Embedding (CLD-3136)
+            .timeout(timeout(rc.settings()))
             .build();
     }
 
@@ -609,47 +602,56 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     // Anthropic (ANT) - Direct API
     // ========================================================================
 
-    private static ChatModel createAnthropicModel(String apiKey, String modelName) {
-        if (apiKey == null || apiKey.isEmpty()) {
-            throw new IllegalArgumentException("Anthropic API key is not configured. Please set the API Key in the AI Provider configuration.");
-        }
+    private static ChatModel createAnthropicModel(ResolvedConfig rc) {
+        requireAnthropicKey(rc);
+        ProviderSettings ps = rc.settings();
         return AnthropicChatModel.builder()
-            .apiKey(apiKey)
-            .modelName(modelName != null ? modelName : DEFAULT_ANTHROPIC_MODEL)
-            .maxTokens(4096)
-            .temperature(0.7)
-            .logRequests(true)
-            .logResponses(true)
+            .apiKey(rc.apiKey())
+            .modelName(orDefault(rc.modelName(), AIDefaults.ANTHROPIC_MODEL))
+            .maxTokens(ps.answerMaxTokens())
+            .temperature(ps.temperatureOrDefault())
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             // Prompt caching (ADR-013): pure cost optimization, no behavior change -
             // safe to enable unconditionally. System prompt + tool definitions are
             // identical across requests within a session, so this is a guaranteed win.
             .cacheSystemMessages(true)
             .cacheTools(true)
-            // Extended thinking (ADR-033) only in the streaming model, which shows it: createAnthropicStreamingModel
+            // Thinking (ADR-033, ADR-069) only in the streaming model, which shows it: createAnthropicStreamingModel
             .build();
     }
 
-    private static StreamingChatModel createAnthropicStreamingModel(String apiKey, String modelName, int thinkingBudget) {
-        if (apiKey == null || apiKey.isEmpty()) {
+    private static void requireAnthropicKey(ResolvedConfig rc) {
+        if (rc.apiKey() == null || rc.apiKey().isEmpty()) {
             throw new IllegalArgumentException("Anthropic API key is not configured. Please set the API Key in the AI Provider configuration.");
         }
+    }
+
+    private static StreamingChatModel createAnthropicStreamingModel(ResolvedConfig rc) {
+        requireAnthropicKey(rc);
+        ProviderSettings ps = rc.settings();
         AnthropicStreamingChatModel.AnthropicStreamingChatModelBuilder builder = AnthropicStreamingChatModel.builder()
-            .apiKey(apiKey)
-            .modelName(modelName != null ? modelName : DEFAULT_ANTHROPIC_MODEL)
+            .apiKey(rc.apiKey())
+            .modelName(orDefault(rc.modelName(), AIDefaults.ANTHROPIC_MODEL))
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             // Prompt caching (ADR-013) - see createAnthropicModel() for rationale.
             .cacheSystemMessages(true)
             .cacheTools(true);
-        if (thinkingBudget > 0) {
-            // Extended thinking (ADR-033, CLD-3137): streamed to the timeline. Anthropic requires temperature 1 and
+        int budget = ps.thinkingBudget();
+        if (budget > 0) {
+            // Thinking (ADR-033, ADR-069): streamed to the timeline. Anthropic requires temperature 1 and
             // max_tokens above the budget; thinking blocks go back with tool results (sendThinking) as the API asks
             builder.thinkingType("enabled")
-                .thinkingBudgetTokens(thinkingBudget)
+                .thinkingBudgetTokens(budget)
                 .returnThinking(true)
                 .sendThinking(true)
-                .maxTokens(thinkingBudget + ANSWER_MAX_TOKENS)
+                .maxTokens(budget + ps.answerMaxTokens())
                 .temperature(1.0);
         } else {
-            builder.maxTokens(ANSWER_MAX_TOKENS).temperature(0.7);
+            builder.maxTokens(ps.answerMaxTokens()).temperature(ps.temperatureOrDefault());
         }
         return builder.build();
     }
@@ -658,26 +660,35 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     // Ollama (OLL) - Local LLMs
     // ========================================================================
 
-    private static ChatModel createOllamaModel(String baseUrl, String modelName) {
+    private static ChatModel createOllamaModel(ResolvedConfig rc) {
+        ProviderSettings ps = rc.settings();
         return OllamaChatModel.builder()
-            .baseUrl(baseUrl != null ? baseUrl : DEFAULT_OLLAMA_URL)
-            .modelName(modelName != null ? modelName : DEFAULT_OLLAMA_MODEL)
-            .temperature(0.7)
+            .baseUrl(orDefault(rc.baseUrl(), AIDefaults.OLLAMA_URL))
+            .modelName(orDefault(rc.modelName(), AIDefaults.LOCAL_MODEL))
+            .temperature(ps.temperatureOrDefault())
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             .build();
     }
 
-    private static StreamingChatModel createOllamaStreamingModel(String baseUrl, String modelName) {
+    private static StreamingChatModel createOllamaStreamingModel(ResolvedConfig rc) {
+        ProviderSettings ps = rc.settings();
         return OllamaStreamingChatModel.builder()
-            .baseUrl(baseUrl != null ? baseUrl : DEFAULT_OLLAMA_URL)
-            .modelName(modelName != null ? modelName : DEFAULT_OLLAMA_MODEL)
-            .temperature(0.7)
+            .baseUrl(orDefault(rc.baseUrl(), AIDefaults.OLLAMA_URL))
+            .modelName(orDefault(rc.modelName(), AIDefaults.LOCAL_MODEL))
+            .temperature(ps.temperatureOrDefault())
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             .build();
     }
 
-    private static EmbeddingModel createOllamaEmbeddingModel(String baseUrl, String modelName) {
+    private static EmbeddingModel createOllamaEmbeddingModel(ResolvedConfig rc) {
         return OllamaEmbeddingModel.builder()
-            .baseUrl(baseUrl != null ? baseUrl : DEFAULT_OLLAMA_URL)
-            .modelName(modelName != null ? modelName : DEFAULT_OLLAMA_EMBEDDING_MODEL)
+            .baseUrl(orDefault(rc.baseUrl(), AIDefaults.OLLAMA_URL))
+            .modelName(embeddingModel(rc, AIDefaults.LOCAL_EMBEDDING_MODEL))
+            .timeout(timeout(rc.settings()))
             .build();
     }
 
@@ -685,31 +696,44 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     // Mock OpenAI (MOA) - Testing/Development
     // ========================================================================
 
-    private static ChatModel createMockOpenAiModel(String baseUrl, String modelName, String apiKey) {
+    private static String mockKey(ResolvedConfig rc) {
+        return rc.apiKey() != null && !rc.apiKey().isEmpty() ? rc.apiKey() : "test";
+    }
+
+    private static ChatModel createMockOpenAiModel(ResolvedConfig rc) {
+        ProviderSettings ps = rc.settings();
         return OpenAiChatModel.builder()
-            .baseUrl(baseUrl != null ? baseUrl : DEFAULT_MOCK_OPENAI_URL)
-            .apiKey(apiKey != null && !apiKey.isEmpty() ? apiKey : "test")
-            .modelName(modelName != null ? modelName : DEFAULT_MOCK_OPENAI_MODEL)
-            .temperature(0.7)
-            .logRequests(true)
-            .logResponses(true)
+            .baseUrl(orDefault(rc.baseUrl(), AIDefaults.MOCK_AI_HUB_URL))
+            .apiKey(mockKey(rc))
+            .modelName(orDefault(rc.modelName(), AIDefaults.LOCAL_MODEL))
+            .temperature(ps.temperatureOrDefault())
+            .maxTokens(ps.answerMaxTokens())
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             .build();
     }
 
-    private static StreamingChatModel createMockOpenAiStreamingModel(String baseUrl, String modelName, String apiKey) {
+    private static StreamingChatModel createMockOpenAiStreamingModel(ResolvedConfig rc) {
+        ProviderSettings ps = rc.settings();
         return OpenAiStreamingChatModel.builder()
-            .baseUrl(baseUrl != null ? baseUrl : DEFAULT_MOCK_OPENAI_URL)
-            .apiKey(apiKey != null && !apiKey.isEmpty() ? apiKey : "test")
-            .modelName(modelName != null ? modelName : DEFAULT_MOCK_OPENAI_MODEL)
-            .temperature(0.7)
+            .baseUrl(orDefault(rc.baseUrl(), AIDefaults.MOCK_AI_HUB_URL))
+            .apiKey(mockKey(rc))
+            .modelName(orDefault(rc.modelName(), AIDefaults.LOCAL_MODEL))
+            .temperature(ps.temperatureOrDefault())
+            .maxTokens(ps.answerMaxTokens())
+            .timeout(timeout(ps))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             .build();
     }
 
-    private static EmbeddingModel createMockOpenAiEmbeddingModel(String baseUrl, String modelName, String apiKey) {
+    private static EmbeddingModel createMockOpenAiEmbeddingModel(ResolvedConfig rc) {
         return OpenAiEmbeddingModel.builder()
-            .baseUrl(baseUrl != null ? baseUrl : DEFAULT_MOCK_OPENAI_URL)
-            .apiKey(apiKey != null && !apiKey.isEmpty() ? apiKey : "test")
-            .modelName(modelName != null ? modelName : DEFAULT_MOCK_OPENAI_EMBEDDING_MODEL)
+            .baseUrl(orDefault(rc.baseUrl(), AIDefaults.MOCK_AI_HUB_URL))
+            .apiKey(mockKey(rc))
+            .modelName(embeddingModel(rc, AIDefaults.LOCAL_EMBEDDING_MODEL))
+            .timeout(timeout(rc.settings()))
             .build();
     }
 
@@ -717,60 +741,78 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     // AWS Bedrock (ABE) - Direct API with OSGi workaround
     // ========================================================================
 
-    private static ChatModel createBedrockModel(String modelName, String apiKey) {
-        BedrockCredentials creds = parseBedrockCredentials(apiKey, "Bedrock");
+    private static ChatModel createBedrockModel(ResolvedConfig rc) {
+        ProviderSettings ps = rc.settings();
+        BedrockCredentials creds = parseBedrockCredentials(rc.apiKey(), ps.region(), "Bedrock");
         Region region = Region.of(creds.region);
-        AwsCredentialsProvider credentialsProvider = toCredentialsProvider(creds);
-
         return BedrockChatModel.builder()
-            .client(BedrockClients.createSyncClient(region, credentialsProvider))
+            .client(BedrockClients.createSyncClient(region, toCredentialsProvider(creds), ps.timeoutOrDefault()))
             .region(region)
-            .modelId(modelName != null ? modelName : DEFAULT_BEDROCK_MODEL)
+            .modelId(orDefault(rc.modelName(), AIDefaults.BEDROCK_MODEL))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests())
             .defaultRequestParameters(ChatRequestParameters.builder()
-                .maxOutputTokens(4096)
-                .temperature(0.7)
+                .maxOutputTokens(ps.answerMaxTokens())
+                .temperature(ps.temperatureOrDefault())
                 .build())
             .build();
     }
 
-    private static StreamingChatModel createBedrockStreamingModel(String modelName, String apiKey, int thinkingBudget) {
-        BedrockCredentials creds = parseBedrockCredentials(apiKey, "Bedrock streaming");
+    private static StreamingChatModel createBedrockStreamingModel(ResolvedConfig rc) {
+        ProviderSettings ps = rc.settings();
+        BedrockCredentials creds = parseBedrockCredentials(rc.apiKey(), ps.region(), "Bedrock streaming");
         Region region = Region.of(creds.region);
-        AwsCredentialsProvider credentialsProvider = toCredentialsProvider(creds);
-
         BedrockStreamingChatModel.Builder builder = BedrockStreamingChatModel.builder()
-            .client(BedrockClients.createAsyncClient(region, credentialsProvider))
+            .client(BedrockClients.createAsyncClient(region, toCredentialsProvider(creds), ps.timeoutOrDefault()))
             .region(region)
-            .modelId(modelName != null ? modelName : DEFAULT_BEDROCK_MODEL);
-        if (thinkingBudget > 0) {
-            // Extended thinking of Claude on Bedrock (ADR-033, CLD-3137): same rules as the Anthropic API
+            .modelId(orDefault(rc.modelName(), AIDefaults.BEDROCK_MODEL))
+            .logRequests(ps.logRequests())
+            .logResponses(ps.logRequests());
+        int budget = ps.thinkingBudget();
+        if (budget > 0) {
+            // Thinking of Claude on Bedrock (ADR-033, ADR-069): same rules as the Anthropic API
             builder.defaultRequestParameters(BedrockChatRequestParameters.builder()
-                    .enableReasoning(thinkingBudget)
-                    .maxOutputTokens(thinkingBudget + ANSWER_MAX_TOKENS)
+                    .enableReasoning(budget)
+                    .maxOutputTokens(budget + ps.answerMaxTokens())
                     .temperature(1.0)
                     .build())
                 .returnThinking(true)
                 .sendThinking(true);
         } else {
             builder.defaultRequestParameters(ChatRequestParameters.builder()
-                .maxOutputTokens(ANSWER_MAX_TOKENS)
-                .temperature(0.7)
+                .maxOutputTokens(ps.answerMaxTokens())
+                .temperature(ps.temperatureOrDefault())
                 .build());
         }
         return builder.build();
     }
 
-    private static EmbeddingModel createBedrockEmbeddingModel(String modelName, String apiKey) {
-        BedrockCredentials creds = parseBedrockCredentials(apiKey, "Bedrock embedding");
+    private static EmbeddingModel createBedrockEmbeddingModel(ResolvedConfig rc) {
+        ProviderSettings ps = rc.settings();
+        BedrockCredentials creds = parseBedrockCredentials(rc.apiKey(), ps.region(), "Bedrock embedding");
         Region region = Region.of(creds.region);
-        AwsCredentialsProvider credentialsProvider = toCredentialsProvider(creds);
-
         return BedrockTitanEmbeddingModel.builder()
-            .client(BedrockClients.createSyncClient(region, credentialsProvider))
+            .client(BedrockClients.createSyncClient(region, toCredentialsProvider(creds), ps.timeoutOrDefault()))
             .region(region)
-            .model(modelName != null ? modelName : DEFAULT_BEDROCK_EMBEDDING_MODEL)
+            .model(embeddingModel(rc, AIDefaults.BEDROCK_EMBEDDING_MODEL))
             .dimensions(AIGEmbeddingStore.DEFAULT_DIMENSION)   // the size of AIG_Embedding.Embedding (CLD-3136)
             .build();
+    }
+
+    private static String orDefault(String value, String fallback) {
+        return value != null ? value : fallback;
+    }
+
+    /** The embedding model: the caller's, else the provider's setting, else the fallback */
+    private static String embeddingModel(ResolvedConfig rc, String fallback) {
+        if (rc.modelName() != null) {
+            return rc.modelName();
+        }
+        return orDefault(rc.settings().embeddingModel(), fallback);
+    }
+
+    private static Duration timeout(ProviderSettings ps) {
+        return Duration.ofSeconds(ps.timeoutOrDefault());
     }
 
     private static AwsCredentialsProvider toCredentialsProvider(BedrockCredentials creds) {
@@ -782,11 +824,14 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     }
 
     /**
-     * Parse Bedrock credentials from API key format "accessKeyId:secretAccessKey:region".
+     * Parse Bedrock credentials from API key format "accessKeyId:secretAccessKey[:region]".
+     *
+     * <p>Region: the provider setting {@code region}, else the third part of the key (older providers), else
+     * {@link AIDefaults#BEDROCK_REGION}.
      */
-    private static BedrockCredentials parseBedrockCredentials(String apiKey, String context) {
+    static BedrockCredentials parseBedrockCredentials(String apiKey, String settingRegion, String context) {
         BedrockCredentials creds = new BedrockCredentials();
-        creds.region = DEFAULT_BEDROCK_REGION;
+        creds.region = AIDefaults.BEDROCK_REGION;
 
         if (apiKey != null && !apiKey.isEmpty()) {
             String[] parts = apiKey.split(":");
@@ -796,7 +841,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
                 if (parts.length >= 3 && !parts[2].isEmpty()) {
                     creds.region = parts[2];
                 }
-                log.info(context + ": Using explicit credentials, region: " + creds.region);
+                log.info(context + ": Using explicit credentials");
             } else {
                 log.warning(context + ": Invalid API key format. Expected 'accessKeyId:secretAccessKey:region'. Using default credentials.");
             }
@@ -804,11 +849,14 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             log.info(context + ": No API key configured, using default AWS credentials provider");
         }
 
+        if (settingRegion != null) {
+            creds.region = settingRegion;
+        }
         return creds;
     }
 
     /** Simple holder for parsed Bedrock credentials. */
-    private static class BedrockCredentials {
+    static class BedrockCredentials {
         String accessKeyId;
         String secretAccessKey;
         String region;

@@ -78,7 +78,7 @@
 |-----|-------|--------|
 | [031](adr/031-chat-panel-langchain4j-chatmodel-integration.md) | Chat Panel LangChain4j Integration | ✅ Implemented — `AIChatWidget.java:1519` → `AIService.chatStreamingWithContext` (`AIService.java:747`), `ThreadAwareChatMemory` (`AIService.java:588`), stop button (`AIChatWidget.java:186-201`), tests (`ThreadAwareChatMemoryTrimTest`, `AIServiceToolsTest`) |
 | [032](adr/032-testing-strategy.md) | Testing Strategy | 🚧 Partial — unit tier (825 tests on 2026-12-12) runs in CI on every PR and fails on a red test (`.github/workflows/ci.yml`, `run-unit-tests.sh --coverage`, CLD-3134); line coverage 14.5 % (2026-12-11, [TESTING.md](TESTING.md#coverage-baseline)); integration tests local only (Garden World DB + OSGi runtime); MCP: `McpServletTest` in the unit tier, `mcp-tests/run-all.sh` checks `/ai-mcp` on a running server (local only) |
-| [033](adr/033-streaming-thinking-timeline-ux.md) | Streaming + Thinking Timeline UX | ✅ Implemented — streaming and tool timeline (`AIService` `ERPStreamingAgent`; `AIChatWidget` → `AIChatStreamingMessage` with `StreamingMarkdownRenderer`); thinking per provider: `AIG_Provider.ThinkingBudgetTokens` (empty = off) turns on extended thinking of the Anthropic and Bedrock streaming models (`LangChain4jProviderFactory.createAnthropicStreamingModel`, `createBedrockStreamingModel`), `AIService` passes `onPartialThinking` to the timeline, masked line by line by the output guard (`GuardedStreamCallback.onThinking`) (CLD-3137) |
+| [033](adr/033-streaming-thinking-timeline-ux.md) | Streaming + Thinking Timeline UX | ✅ Implemented — streaming and tool timeline (`AIService` `ERPStreamingAgent`; `AIChatWidget` → `AIChatStreamingMessage` with `StreamingMarkdownRenderer`); thinking per provider: `thinking` in the provider's `ai.provider` document (ADR-069; off by default) turns on extended thinking of the Anthropic and Bedrock streaming models (`LangChain4jProviderFactory.createAnthropicStreamingModel`, `createBedrockStreamingModel`), `AIService` passes `onPartialThinking` to the timeline, masked line by line by the output guard (`GuardedStreamCallback.onThinking`) (CLD-3137) |
 | [034](adr/034-google-gemini-provider-integration.md) | Google Gemini Provider | 📋 Not started — no Gemini provider type, class or jar; the Java 11 / LangChain4j 0.35 blocker is gone |
 | [035](adr/035-java-version-strategy.md) | Java Version Strategy (11 → 17) | ✅ Implemented — every bundle is JavaSE-17 (e.g. `com.cloudempiere.ai.core/META-INF/MANIFEST.MF:7`), LangChain4j 1.20.0 embedded (`com.cloudempiere.ai.deps/META-INF/MANIFEST.MF:9`) |
 | [036](adr/036-chat-ownership-and-sharing-model.md) | Chat Ownership & Sharing | 🚧 Partial — private and global chats wired (`MAIChat.java:384`); sharing is a stub: `ChatAccessService` does not exist, `MAIChat` access methods are commented out (`MAIChat.java:25-27,266`), `AIChatWidget.java:96` always returns OWNER; `AIG_ChatOwnership` / `MAIChatOwnership` exist but are not called |
@@ -118,7 +118,7 @@
 
 ---
 
-## Schema, Prompts, Commands, Usage, RAG Store and Data Access (060–068)
+## Schema, Prompts, Commands, Usage, RAG Store, Data Access and Settings (060–069)
 
 | ADR | Title | Status (checked in code) |
 |-----|-------|--------|
@@ -131,6 +131,7 @@
 | [066](adr/066-rag-store-on-aig-embedding.md) | RAG Store on AIG_Embedding | ✅ Implemented (CLD-3136) — `AIGEmbeddingStore`, `RagAccess`, `UsageCountingEmbeddingModel`, process `RagIngest` |
 | [067](adr/067-ai-data-access-columns-and-violations.md) | AI Data Access by Column, Security Violation Log | ✅ Implemented — `ColumnAccessGuard` in `SecureDatabaseQueryExecutor`; role-filtered schema tools in `ERPTools`; `AIG_QUERY_DATABASE_ENABLED`; `SecurityViolationLog` → `AIG_SecurityViolation` (CLD-2546) |
 | [068](adr/068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | ✅ Implemented — `readTable` in `ERPTools` → `SecureDatabaseQueryExecutor.readTable` (core `Query` with the role's access filter, `StructuredRead` builds the WHERE clause with bind values, names of referenced records); `queryDatabase` only for sums, counts and grouping |
+| [069](adr/069-ai-settings-in-one-place.md) | AI Settings in One Place | ✅ Implemented — AD_Dataset documents `ai.provider` (AIG_Provider, schema `ai/provider-settings`) and `ai.settings` (AD_Role → AD_Org → AD_Client, schema `ai/settings`) resolved by core.base `DocumentResolver` through `AIDatasets` (tenant-filtered, cached); read by `ProviderSettings` and `AISettings`, defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; AI Provider tab and save check wait for iDempiereCLDE PR #7657 |
 
 ---
 
@@ -138,7 +139,7 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 28 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068 |
+| ✅ Implemented | 29 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069 |
 | 🚧 Partial / present, not called | 20 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |

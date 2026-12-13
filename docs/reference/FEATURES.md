@@ -94,7 +94,7 @@ This document tracks features, implementation status, and version compatibility 
 | **Business Object Shortcuts** | 0.9.0 | ✅ Done | getBusinessPartner, getProduct, getOrder |
 | **Conversation Memory** | 0.6.0 | ✅ Done | Session-based chat history (20 messages) |
 | **Streaming Responses** | 0.9.0 | ✅ Done | Real-time token streaming for better UX |
-| **Thinking in the Timeline** | vNext | ✅ Done | Anthropic and AWS Bedrock (Claude) stream the model's thinking into the chat when the provider's Thinking Budget Tokens is set; off by default (ADR-033, CLD-3137) |
+| **Thinking in the Timeline** | vNext | ✅ Done | Anthropic and AWS Bedrock (Claude) stream the model's thinking into the chat when the provider's settings (`ai.provider`) set `thinking` on; `effort` sets how much; off by default (ADR-033, ADR-069, CLD-3137, CLD-3146) |
 | **Zoom Link Support** | 0.22.0 | ✅ Done | Clickable record links in chat (ADR-039 Phase 1) |
 | **Table Cell Zoom Links** | 0.22.0 | ✅ Done | Zoom links work in markdown table cells |
 | **RAG (Context Retrieval)** | 0.10.0 | 🚧 In Progress | ADR-012: LangChain4j ContentRetriever with semantic search |
@@ -164,6 +164,13 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 - ❌ `IAIProvider` interface → Replaced by LangChain4j `ChatLanguageModel`
 
 ---
+
+### AI Settings
+
+| Feature | Version | Status | Description |
+|---------|---------|--------|-------------|
+| **AI settings in one place** | vNext | ✅ Done | Every AI setting is an AD_Dataset document described by a JSON schema: `ai.provider` per provider (thinking, effort, answer length, temperature, AWS region, timeout, embedding model, request logging), `ai.settings` per role, organization or tenant (free SQL, query and readTable limits, RAG, chat memory and streaming, MCP). Defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; changes apply without a restart (ADR-069, CLD-3146) |
+| **Settings form in the AI Provider window** | - | 🔜 Planned | The settings document shown as a form in its own tab; needs iDempiereCLDE PR #7657 (CLD-3146) |
 
 ### LangChain4j Agent Framework
 

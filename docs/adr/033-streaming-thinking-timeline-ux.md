@@ -4,7 +4,7 @@
 
 ## Status
 
-Implemented — streaming through `ERPStreamingAgent` and `StreamingMarkdownRenderer`; the Thinking Timeline is fed when a provider has a thinking budget (Update 2026-12-12, CLD-3137)
+Implemented — streaming through `ERPStreamingAgent` and `StreamingMarkdownRenderer`; the Thinking Timeline is fed when a provider has a thinking switched on (Update 2026-12-12, CLD-3137; settings per ADR-069)
 
 ## Date
 
@@ -61,6 +61,10 @@ The current `AIChatWidget` implementation waits for complete AI responses before
 
 ## Update 2026-12-12 (CLD-3137)
 
+> **Superseded in part by [ADR-069](069-ai-settings-in-one-place.md) (CLD-3146):** the column `ThinkingBudgetTokens` was
+> removed before release. Thinking is switched on with `thinking` and `effort` in the provider's settings
+> (AD_Dataset document `ai.provider`). The other points below still hold.
+
 The decision stands. How thinking is switched on, decided by Norbert Bede:
 
 - Per provider: `AIG_Provider.ThinkingBudgetTokens` (field "Thinking Budget Tokens" in the AI Provider window).
@@ -72,7 +76,7 @@ The decision stands. How thinking is switched on, decided by Norbert Bede:
 
 ### Rules for agents
 
-- DO read the budget through `LangChain4jProviderFactory.thinkingBudget(...)`.
+- DO read the thinking settings through `MAIProvider.getProviderSettings()` (ADR-069).
 - DON'T turn thinking on for the non-streaming models: nobody sees it there, but it is billed.
 - DON'T send thinking to the chat without `GuardedStreamCallback`.
 

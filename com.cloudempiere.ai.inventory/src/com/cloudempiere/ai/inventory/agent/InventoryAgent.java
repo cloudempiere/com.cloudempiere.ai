@@ -1,5 +1,6 @@
 package com.cloudempiere.ai.inventory.agent;
 
+import com.cloudempiere.ai.settings.AISettings;
 import java.util.List;
 import java.util.logging.Logger;
 
@@ -84,7 +85,7 @@ public class InventoryAgent extends AbstractDomainAgent {
             agent = AiServices.builder(InventoryAgentInterface.class)
                 .chatModel(model)
                 .tools(inventoryTools)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(20))
+                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(Env.getCtx()))))
                 .build();
 
             log.info("Inventory Agent initialized successfully");

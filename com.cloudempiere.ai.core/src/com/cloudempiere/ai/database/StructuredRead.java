@@ -48,10 +48,6 @@ import com.cloudempiere.ai.database.dto.ADTableMeta;
  */
 public final class StructuredRead {
 
-    /** Most rows one call returns */
-    public static final int MAX_ROWS = 500;
-    /** Rows when the model gives none */
-    public static final int DEFAULT_ROWS = 50;
     /** Most values of one {@code in} filter */
     public static final int MAX_IN_VALUES = 200;
 
@@ -117,13 +113,16 @@ public final class StructuredRead {
      * @param columns   columns to return; empty or null = every column the role may read
      * @param filters   filters, all of them must hold; may be null
      * @param order     {@code Column} or {@code Column DESC} items; may be null
-     * @param maxRows   rows to return; null or below 1 = {@value #DEFAULT_ROWS}, at most {@value #MAX_ROWS}
+     * @param maxRows   rows to return; null or below 1 = {@code defaultRows}, at most {@code rowCap}
+     * @param defaultRows rows when the model gives none (AI setting readTableDefaultRows)
+     * @param rowCap    most rows of one call (AI setting readTableMaxRows)
      * @return the query
      * @throws IllegalArgumentException for a request the model can correct
      * @throws SecurityException        for a column the role may not read
      */
     public static StructuredRead plan(ADTableMeta table, Collection<String> hidden, Collection<String> sensitive,
-            List<String> columns, List<Filter> filters, List<String> order, Integer maxRows) {
+            List<String> columns, List<Filter> filters, List<String> order, Integer maxRows, int defaultRows,
+            int rowCap) {
         Set<String> hiddenUpper = upper(hidden);
         Set<String> sensitiveUpper = upper(sensitive);
 
@@ -197,9 +196,16 @@ public final class StructuredRead {
                 redacted.add(c);
             }
         }
-        int rows = maxRows == null || maxRows < 1 ? DEFAULT_ROWS : Math.min(maxRows, MAX_ROWS);
+        int rows = rowLimit(maxRows, defaultRows, rowCap);
         return new StructuredRead(table.getTableName(), new ArrayList<>(select), where.toString(), params,
             String.join(", ", orderItems), rows, redacted);
+    }
+
+    /**
+     * @return the rows one call returns: {@code maxRows} up to {@code rowCap}, {@code defaultRows} when not given
+     */
+    public static int rowLimit(Integer maxRows, int defaultRows, int rowCap) {
+        return maxRows == null || maxRows < 1 ? Math.min(defaultRows, rowCap) : Math.min(maxRows, rowCap);
     }
 
     private static ADColumnMeta column(ADTableMeta table, String name, Set<String> hiddenUpper, String use) {

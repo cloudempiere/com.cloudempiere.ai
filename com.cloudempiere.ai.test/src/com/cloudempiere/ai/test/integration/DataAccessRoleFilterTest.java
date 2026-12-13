@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Properties;
 
 import org.compiere.model.MRole;
+import org.compiere.model.MTable;
 import org.compiere.model.MSysConfig;
 import org.compiere.model.Query;
 import org.compiere.model.X_AD_Column_Access;
@@ -43,6 +44,7 @@ import com.cloudempiere.ai.guardrails.SecurityViolationLog;
 import com.cloudempiere.ai.guardrails.dto.GuardResult;
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.langchain4j.ERPTools;
+import com.cloudempiere.ai.settings.AIDatasets;
 import com.cloudempiere.ai.test.categories.IntegrationTest;
 
 /**
@@ -107,8 +109,10 @@ class DataAccessRoleFilterTest extends AbstractTestCase {
                 new Object[] { columnAccessUU }, null);
             columnAccessUU = null;
         }
-        DB.executeUpdateEx("DELETE FROM AD_SysConfig WHERE Name=? AND AD_Client_ID=?",
-            new Object[] { ERPTools.SYSCONFIG_QUERY_DATABASE_ENABLED, Env.getAD_Client_ID(Env.getCtx()) }, null);
+        DB.executeUpdateEx("DELETE FROM AD_Dataset WHERE Value=? AND AD_Client_ID=? AND AD_Table_ID=? AND Record_ID=?",
+            new Object[] { AIDatasets.SETTINGS_DOCUMENT, Env.getAD_Client_ID(Env.getCtx()), MTable.getTable_ID("AD_Client"),
+                Env.getAD_Client_ID(Env.getCtx()) }, null);
+        AIDatasets.reset();
         if (start != null) {
             DB.executeUpdateEx("DELETE FROM AIG_SecurityViolation WHERE Created>=? AND AD_Role_ID=?",
                 new Object[] { start, ROLE }, null);
@@ -187,13 +191,16 @@ class DataAccessRoleFilterTest extends AbstractTestCase {
 
     @Test
     void aTenantCanSwitchFreeSqlOff() {
-        MSysConfig off = new MSysConfig(Env.getCtx(), 0, null);
-        off.setName(ERPTools.SYSCONFIG_QUERY_DATABASE_ENABLED);
-        off.setValue("N");
-        off.setConfigurationLevel(MSysConfig.CONFIGURATIONLEVEL_Client);
-        off.setAD_Org_ID(0); // a tenant setting: the lookup reads organization 0
-        off.saveEx();
-        CacheMgt.get().reset(MSysConfig.Table_Name);
+        // the tenant's AI settings document (CLD-3146), written outside the test transaction as a window save would
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        DB.executeUpdateEx("INSERT INTO AD_Dataset (AD_Dataset_ID,AD_Dataset_UU,AD_Client_ID,AD_Org_ID,IsActive,Created,"
+            + "CreatedBy,Updated,UpdatedBy,Value,Name,AD_Table_ID,Record_ID,AD_JsonSchema_ID,DatasetType,Revision,jsondata)"
+            + " SELECT ?,generate_uuid(),?,0,'Y',statement_timestamp(),100,statement_timestamp(),100,?,?,?,?,AD_JsonSchema_ID,"
+            + "'D',1,CAST(? AS JSONB) FROM AD_JsonSchema WHERE Value=? AND IsActive='Y'",
+            new Object[] { DB.getNextID(clientId, "AD_Dataset", null), clientId, AIDatasets.SETTINGS_DOCUMENT,
+                AIDatasets.SETTINGS_DOCUMENT, MTable.getTable_ID("AD_Client"), clientId,
+                "{\"" + ERPTools.SETTING_QUERY_DATABASE_ENABLED + "\":false}", AIDatasets.SETTINGS_SCHEMA }, null);
+        AIDatasets.reset();
 
         String answer = tools().queryDatabase("SELECT Name FROM " + TABLE, 5, "test");
         assertThat(new JSONObject(answer).getString("message")).contains("switched off");

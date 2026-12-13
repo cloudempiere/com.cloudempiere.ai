@@ -54,6 +54,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 | [065](065-usage-recording-per-request.md) | Usage Recording per Request | Accepted | 2026-12-12 |
 | [067](067-ai-data-access-columns-and-violations.md) | AI Data Access by Column and Security Violation Log | Accepted | 2026-12-12 |
 | [068](068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | Accepted | 2026-12-12 |
+| [069](069-ai-settings-in-one-place.md) | AI Settings in One Place: AD_Dataset Documents with JSON Schemas | Accepted | 2026-12-12 |
 | [014](014-guardrails-and-safety.md) | Guardrails and Safety | Accepted | 2025-12-01 |
 | [015](015-conversational-ux-patterns.md) | Conversational UX Patterns | Accepted | 2025-12-01 |
 | [048](048-comprehensive-security-strategy.md) | Comprehensive Security Strategy | Accepted (violation schema superseded by 067) | 2025-12-19 |
