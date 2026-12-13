@@ -75,6 +75,13 @@ public final class ModelPrices {
         if (m.contains("embed")) {
             // Bedrock Titan text embeddings v2, OpenAI text-embedding-3-small: input only (CLD-3136)
             return rates("0.02", "0");
+        } else if (m.contains("opus-5-5")) {
+            // Claude 5.5, Anthropic API list prices (CLD-3145); also matches Bedrock IDs such as global.anthropic.claude-opus-5-5
+            return rates("4", "20");
+        } else if (m.contains("sonnet-5-5")) {
+            return rates("2", "10");
+        } else if (m.contains("haiku-5-5")) {
+            return rates("0.10", "0.50");
         } else if (m.contains("opus")) {
             return rates("15", "75");
         } else if (m.contains("haiku")) {

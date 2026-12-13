@@ -16,18 +16,17 @@ public final class AIDefaults {
 
     // ---- models, when AIG_Provider.ModelName is empty ------------------------------------------------------------
 
-    /** Anthropic API (provider type ANT) */
-    public static final String ANTHROPIC_MODEL = "claude-sonnet-4-20250514";
-    /** AWS Bedrock (ABE) */
-    public static final String BEDROCK_MODEL = "anthropic.claude-3-5-sonnet-20241022-v2:0";
-    /** iDempiere AI Hub (SAT) */
-    public static final String AI_HUB_MODEL = "claude-sonnet-4-20250514";
+    /** Anthropic API (provider type ANT): Claude Opus 5.5 (CLD-3145) */
+    public static final String ANTHROPIC_MODEL = "claude-opus-5-5";
+    /** AWS Bedrock (ABE): the global inference profile of Claude Opus 5.5, served from any region (CLD-3145) */
+    public static final String BEDROCK_MODEL = "global.anthropic.claude-opus-5-5";
     /** Ollama (OLL) and the mock AI Hub (MCK) */
     public static final String LOCAL_MODEL = "llama3.2";
 
     /**
      * @param providerType AIG_Provider.AIGProviderType (ANT, ABE, SAT, OLL, MOA)
-     * @return the chat model used when the provider has no Model Name; "unknown" for another type
+     * @return the chat model used when the provider has no Model Name; "unknown" for another type and for the AI Hub
+     *         (SAT), which needs a Model Name: the plugin cannot know which backend the hub forwards to (CLD-3145)
      */
     public static String chatModel(String providerType) {
         if (providerType == null) {
@@ -36,7 +35,6 @@ public final class AIDefaults {
         return switch (providerType) {
             case "ANT" -> ANTHROPIC_MODEL;
             case "ABE" -> BEDROCK_MODEL;
-            case "SAT" -> AI_HUB_MODEL;
             case "OLL", "MOA" -> LOCAL_MODEL;
             default -> "unknown";
         };

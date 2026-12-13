@@ -95,7 +95,7 @@ public class ProviderSettingsTest {
     void defaultChatModelPerProviderType() {
         assertThat(AIDefaults.chatModel("ANT")).isEqualTo(AIDefaults.ANTHROPIC_MODEL);
         assertThat(AIDefaults.chatModel("ABE")).isEqualTo(AIDefaults.BEDROCK_MODEL);
-        assertThat(AIDefaults.chatModel("SAT")).isEqualTo(AIDefaults.AI_HUB_MODEL);
+        assertThat(AIDefaults.chatModel("SAT")).as("the AI Hub needs a Model Name").isEqualTo("unknown");
         assertThat(AIDefaults.chatModel("OLL")).isEqualTo(AIDefaults.LOCAL_MODEL);
         assertThat(AIDefaults.chatModel("XYZ")).isEqualTo("unknown");
         assertThat(AIDefaults.chatModel(null)).isEqualTo("unknown");
