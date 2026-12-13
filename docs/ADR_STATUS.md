@@ -25,7 +25,7 @@
 | [005](adr/005-intelligent-data-source-routing.md) | Intelligent Data Source Routing | ⚠️ Superseded (→ ADR-012) — the `routing/*` code was deleted (commit 2b2fd29) |
 | [006](adr/006-data-model-architecture.md) | Data Model | ✅ Implemented — `AIG_*` tables in `migration/postgresql`, chat on core `CM_Chat` (`MAIChat extends MChat`), models via `Activator.java:28`; `MAIModelPricing`, `MAIEmbedding`, `MAIIngestionMetadata`, `MAIProviderAccess` have no callers |
 | [007](adr/007-database-security-model.md) | DB Security — Dual Identity | ✅ Implemented — `SecureDatabaseQueryExecutor.java:139` (AI user), `:223` (`role.addAccessSQL`), `:821` (`AIG_QueryAudit`); live through `ERPTools.java:117` in chat and MCP; caller's own user (CLD-2546); column access and sensitive columns checked on the SQL (`ColumnAccessGuard`), schema tools show only what the role may read, free SQL switchable per tenant (AI setting `queryDatabaseEnabled` (ADR-069)) |
-| [008](adr/008-llm-instruction-following.md) | LLM Instruction Following | ✅ Implemented — every agent gets the system prompt and operator addendum: streaming through `systemMessageProvider`, batch, `execute` and cached agents through `AIService.agentBuilder` (CLD-3139, `AgentSystemPromptTest`); temperature 0.7 (`LangChain4jProviderFactory.java:487`) |
+| [008](adr/008-llm-instruction-following.md) | LLM Instruction Following | ✅ Implemented — every agent gets the system prompt and operator addendum: streaming through `systemMessageProvider`, batch, `execute` and cached agents through `AIService.agentBuilder` (CLD-3139, `AgentSystemPromptTest`); temperature only when the provider sets it (ADR-070) |
 
 ---
 
@@ -132,6 +132,7 @@
 | [067](adr/067-ai-data-access-columns-and-violations.md) | AI Data Access by Column, Security Violation Log | ✅ Implemented — `ColumnAccessGuard` in `SecureDatabaseQueryExecutor`; role-filtered schema tools in `ERPTools`; AI setting `queryDatabaseEnabled` (ADR-069); `SecurityViolationLog` → `AIG_SecurityViolation` (CLD-2546) |
 | [068](adr/068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | ✅ Implemented — `readTable` in `ERPTools` → `SecureDatabaseQueryExecutor.readTable` (core `Query` with the role's access filter, `StructuredRead` builds the WHERE clause with bind values, names of referenced records); `queryDatabase` only for sums, counts and grouping |
 | [069](adr/069-ai-settings-in-one-place.md) | AI Settings in One Place | ✅ Implemented — AD_Dataset documents `ai.provider` (AIG_Provider, schema `ai/provider-settings`) and `ai.settings` (AD_Role → AD_Org → AD_Client, schema `ai/settings`) resolved by core.base `DocumentResolver` through `AIDatasets` (tenant-filtered, cached); read by `ProviderSettings` and `AISettings`, defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; AI Provider tab and save check wait for iDempiereCLDE PR #7657 |
+| [070](adr/070-no-model-knowledge-in-the-plugin.md) | No Model Knowledge in the Plugin | ✅ Implemented — models, request settings and prices are data; `MessagesRequest`, `bedrockParameters`, `ModelPrices.matches` (CLD-3145, `ModelRequestTest`, `LiveModelTest`) |
 
 ---
 
