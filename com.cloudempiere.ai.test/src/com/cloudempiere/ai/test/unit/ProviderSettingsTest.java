@@ -75,7 +75,7 @@ public class ProviderSettingsTest {
 
     @Test
     void thinkingBudgetFollowsEffort() {
-        assertThat(ProviderSettings.parse("{\"thinking\":\"on\"}", "t").thinkingBudget()).isEqualTo(4096);
+        assertThat(ProviderSettings.parse("{\"thinking\":\"on\"}", "t").thinkingBudget()).isEqualTo(AIDefaults.THINKING_BUDGET);
         assertThat(ProviderSettings.parse("{\"thinking\":\"on\",\"effort\":\"low\"}", "t").thinkingBudget()).isEqualTo(2048);
         assertThat(ProviderSettings.parse("{\"thinking\":\"on\",\"effort\":\"max\"}", "t").thinkingBudget()).isEqualTo(32768);
         assertThat(ProviderSettings.parse("{\"thinking\":\"off\",\"effort\":\"max\"}", "t").thinkingBudget()).isZero();
@@ -107,6 +107,19 @@ public class ProviderSettingsTest {
         assertThat(schema.getString("$id")).isEqualTo(ProviderSettings.SCHEMA_URI);
         assertThat(schema.getBoolean("additionalProperties")).isFalse();
         assertThat(schema.getJSONObject("properties").keySet()).containsExactlyInAnyOrderElementsOf(ProviderSettings.KEYS);
+    }
+
+    @Test
+    void providerSchemaDefaultsAreTheBuiltInDefaults() throws Exception {
+        JSONObject p = new JSONObject(Files.readString(repoFile(SCHEMA), StandardCharsets.UTF_8)).getJSONObject("properties");
+        assertThat(p.getJSONObject("thinking").getString("default")).isEqualTo("off");
+        assertThat(p.getJSONObject("maxTokens").getInt("default")).isEqualTo(AIDefaults.MAX_TOKENS);
+        assertThat(p.getJSONObject("temperature").getDouble("default")).isEqualTo(AIDefaults.TEMPERATURE);
+        assertThat(p.getJSONObject("timeoutSeconds").getInt("default")).isEqualTo(AIDefaults.TIMEOUT_SECONDS);
+        assertThat(p.getJSONObject("logRequests").getBoolean("default")).isFalse();
+        java.util.List<String> efforts = new java.util.ArrayList<>();
+        p.getJSONObject("effort").getJSONArray("oneOf").forEach(o -> efforts.add(((JSONObject) o).getString("const")));
+        assertThat(efforts).containsExactlyInAnyOrderElementsOf(AIDefaults.THINKING_BUDGET_BY_EFFORT.keySet());
     }
 
     @Test
@@ -162,11 +175,4 @@ public class ProviderSettingsTest {
         assertThat(ProviderSettings.bedrockRegion(null, null)).isEqualTo(AIDefaults.BEDROCK_REGION);
     }
 
-    @Test
-    void thinkingBudgetFollowsTheEffort() {
-        assertThat(ProviderSettings.parse("{\"thinking\":\"on\",\"effort\":\"high\"}", "t").thinkingBudget())
-            .isEqualTo(AIDefaults.THINKING_BUDGET_BY_EFFORT.get("high"));
-        assertThat(ProviderSettings.parse("{\"thinking\":\"on\"}", "t").thinkingBudget())
-            .isEqualTo(AIDefaults.THINKING_BUDGET);
-    }
 }

@@ -184,9 +184,8 @@ public class ERPTools {
         JSONObject response = new JSONObject();
         response.put("table", meta.getTableName());
         response.put("rows", result.getRows());
-        int clientId = Env.getAD_Client_ID(ctx);
-        if (result.getRowCount() >= StructuredRead.rowLimit(maxRows, AISettings.readTableDefaultRows(clientId),
-                AISettings.readTableMaxRows(clientId))) {
+        if (result.getRowCount() >= StructuredRead.rowLimit(maxRows, AISettings.readTableDefaultRows(ctx),
+                AISettings.readTableMaxRows(ctx))) {
             response.put("more", "There may be more rows: add filters or raise maxRows.");
         }
         String resultStr = response.toString();
@@ -278,7 +277,7 @@ public class ERPTools {
      */
     private String handleQueryFailure(String toolName, String errorMsg, String sql) {
         queryFailureCount++;
-        int maxFailures = AISettings.queryMaxFailures(Env.getAD_Client_ID(ctx));
+        int maxFailures = AISettings.queryMaxFailures(ctx);
         log.warning("[QUERY-FAIL " + queryFailureCount + "/" + maxFailures + "] " + errorMsg);
 
         if (queryFailureCount >= maxFailures) {
@@ -1246,7 +1245,7 @@ public class ERPTools {
 
     /** The error answer when the tenant switched free SQL off ({@value #SETTING_QUERY_DATABASE_ENABLED} false); else null */
     private String freeSqlSwitchedOff(String toolName) {
-        if (AISettings.queryDatabaseEnabled(Env.getAD_Client_ID(ctx))) {
+        if (AISettings.queryDatabaseEnabled(ctx)) {
             return null;
         }
         String msg = "Free SQL queries are switched off for this role or tenant (AI setting "

@@ -150,7 +150,7 @@ public class McpServlet extends HttpServlet {
 
         @Override
         public boolean isEnabled(Properties ctx) {
-            return SERVER_ENABLED && AISettings.mcpServerEnabled(Env.getAD_Client_ID(ctx));
+            return SERVER_ENABLED && AISettings.mcpServerEnabled(ctx);
         }
 
         @Override
@@ -160,12 +160,12 @@ public class McpServlet extends HttpServlet {
 
         @Override
         public int maxRequestBytes(Properties ctx) {
-            return AISettings.mcpMaxRequestBytes(Env.getAD_Client_ID(ctx));
+            return AISettings.mcpMaxRequestBytes(ctx);
         }
 
         @Override
         public int maxEmbeddedKb(Properties ctx) {
-            return AISettings.mcpMaxEmbeddedKb(Env.getAD_Client_ID(ctx));
+            return AISettings.mcpMaxEmbeddedKb(ctx);
         }
 
         @Override

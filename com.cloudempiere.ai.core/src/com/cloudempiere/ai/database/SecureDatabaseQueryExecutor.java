@@ -261,7 +261,7 @@ public class SecureDatabaseQueryExecutor {
                 maxRows = request.getMaxRows();
             } else {
                 // Use default limit
-                maxRows = AISettings.queryMaxRows(Env.getAD_Client_ID(ctx));
+                maxRows = AISettings.queryMaxRows(ctx);
             }
             securedSQL = applyRowLimit(securedSQL, maxRows);
 
@@ -374,7 +374,7 @@ public class SecureDatabaseQueryExecutor {
             }
             StructuredRead read = StructuredRead.plan(table, ColumnAccessGuard.hiddenColumns(role, tableId),
                 ColumnAccessGuard.sensitiveColumns(tableId), columns, filters, order, maxRows,
-                AISettings.readTableDefaultRows(Env.getAD_Client_ID(ctx)), AISettings.readTableMaxRows(Env.getAD_Client_ID(ctx)));
+                AISettings.readTableDefaultRows(ctx), AISettings.readTableMaxRows(ctx));
             request.setSql(read.describe());
 
             Query query = new Query(ctx, MTable.get(ctx, tableId),
@@ -383,7 +383,7 @@ public class SecureDatabaseQueryExecutor {
                 .setApplyAccessFilter(true, false)
                 .selectColumns(read.getSelectColumns().toArray(new String[0]))
                 .setPageSize(read.getMaxRows())
-                .setQueryTimeout(AISettings.queryTimeoutSeconds(Env.getAD_Client_ID(ctx)));
+                .setQueryTimeout(AISettings.queryTimeoutSeconds(ctx));
             if (!read.getOrderBy().isEmpty()) {
                 query.setOrderBy(read.getOrderBy());
             }
@@ -498,7 +498,7 @@ public class SecureDatabaseQueryExecutor {
                 .setParameters(new ArrayList<Object>(ids))
                 .setApplyAccessFilter(true, false)
                 .selectColumns(select.toArray(new String[0]))
-                .setQueryTimeout(AISettings.queryTimeoutSeconds(Env.getAD_Client_ID(ctx)))
+                .setQueryTimeout(AISettings.queryTimeoutSeconds(ctx))
                 .list();
             Map<Integer, String> names = new HashMap<>();
             for (PO po : referenced) {
@@ -1112,6 +1112,6 @@ public class SecureDatabaseQueryExecutor {
 
     /** Milliseconds one AI query may run: the AI setting queryTimeoutSeconds of the caller's tenant */
     private static int timeoutMs(Properties ctx) {
-        return AISettings.queryTimeoutSeconds(Env.getAD_Client_ID(ctx)) * 1000;
+        return AISettings.queryTimeoutSeconds(ctx) * 1000;
     }
 }

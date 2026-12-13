@@ -162,9 +162,8 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 	/** AI service (LangChain4j) */
 	private AIService langchainService;
 
-	/** Flag indicating if streaming mode is enabled (ADR-033) */
 	/** The answer shows while it is written: chatStreaming of the AI settings (CLD-3146; was the JVM property ai.chat.streaming) */
-	private final boolean useStreaming = AISettings.chatStreaming(Env.getAD_Client_ID(Env.getCtx()));
+	private final boolean useStreaming = AISettings.chatStreaming(Env.getCtx());
 
 	/** Maximum messages to display (for performance) */
 	private static final int MAX_MESSAGES_DISPLAY = 100;

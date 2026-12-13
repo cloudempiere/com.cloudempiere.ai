@@ -116,7 +116,7 @@ public class KbAgent extends AbstractDomainAgent {
             agent = AiServices.builder(KbAgentInterface.class)
                 .chatModel(model)
                 .tools(kbTools)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(Env.getCtx()))))
+                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getCtx())))
                 .build();
 
             log.info("Knowledge Base Agent initialized successfully");

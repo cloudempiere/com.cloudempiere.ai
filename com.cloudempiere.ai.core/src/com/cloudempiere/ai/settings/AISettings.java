@@ -1,6 +1,7 @@
 package com.cloudempiere.ai.settings;
 
 import java.util.LinkedHashMap;
+import java.util.Properties;
 
 import org.compiere.model.MSysConfig;
 import org.compiere.util.Env;
@@ -28,9 +29,21 @@ public final class AISettings {
     private AISettings() {
     }
 
+    // Each setting has two forms. With the caller's context (preferred): its tenant, role and organization count,
+    // also on a thread whose own context is another one (LangChain4j callbacks, HTTP client threads). With a tenant:
+    // its document, plus role and organization of the thread's context when that is logged in to the same tenant.
+
     /** Fails closed: when the settings cannot be read, free SQL stays off (a tenant may have switched it off) */
+    public static boolean queryDatabaseEnabled(Properties ctx) {
+        return queryDatabaseEnabled(ctx, Env.getAD_Client_ID(ctx));
+    }
+
     public static boolean queryDatabaseEnabled(int clientId) {
-        AIDatasets.Resolved r = resolve(clientId, true);
+        return queryDatabaseEnabled(Env.getCtx(), clientId);
+    }
+
+    private static boolean queryDatabaseEnabled(Properties ctx, int clientId) {
+        AIDatasets.Resolved r = resolve(ctx, clientId, true);
         if (r.failed()) {
             return false;
         }
@@ -38,44 +51,87 @@ public final class AISettings {
         return v instanceof Boolean b ? b : AIDefaults.QUERY_DATABASE_ENABLED;
     }
 
+    public static int queryMaxRows(Properties ctx) {
+        return integer(ctx, Env.getAD_Client_ID(ctx), "queryMaxRows", AIDefaults.QUERY_MAX_ROWS);
+    }
+
     public static int queryMaxRows(int clientId) {
-        return integer(clientId, "queryMaxRows", AIDefaults.QUERY_MAX_ROWS);
+        return integer(Env.getCtx(), clientId, "queryMaxRows", AIDefaults.QUERY_MAX_ROWS);
+    }
+
+    public static int queryTimeoutSeconds(Properties ctx) {
+        return integer(ctx, Env.getAD_Client_ID(ctx), "queryTimeoutSeconds", AIDefaults.QUERY_TIMEOUT_SECONDS);
     }
 
     public static int queryTimeoutSeconds(int clientId) {
-        return integer(clientId, "queryTimeoutSeconds", AIDefaults.QUERY_TIMEOUT_SECONDS);
+        return integer(Env.getCtx(), clientId, "queryTimeoutSeconds", AIDefaults.QUERY_TIMEOUT_SECONDS);
+    }
+
+    public static int queryMaxFailures(Properties ctx) {
+        return integer(ctx, Env.getAD_Client_ID(ctx), "queryMaxFailures", AIDefaults.QUERY_MAX_FAILURES);
     }
 
     public static int queryMaxFailures(int clientId) {
-        return integer(clientId, "queryMaxFailures", AIDefaults.QUERY_MAX_FAILURES);
+        return integer(Env.getCtx(), clientId, "queryMaxFailures", AIDefaults.QUERY_MAX_FAILURES);
     }
 
-    /** Never more than {@link #readTableMaxRows(int)} */
+    /** Never more than {@link #readTableMaxRows(Properties)} */
+    public static int readTableDefaultRows(Properties ctx) {
+        return readTableDefaultRows(ctx, Env.getAD_Client_ID(ctx));
+    }
+
     public static int readTableDefaultRows(int clientId) {
-        return Math.min(integer(clientId, "readTableDefaultRows", AIDefaults.READTABLE_DEFAULT_ROWS),
-            readTableMaxRows(clientId));
+        return readTableDefaultRows(Env.getCtx(), clientId);
+    }
+
+    private static int readTableDefaultRows(Properties ctx, int clientId) {
+        return Math.min(integer(ctx, clientId, "readTableDefaultRows", AIDefaults.READTABLE_DEFAULT_ROWS),
+            integer(ctx, clientId, "readTableMaxRows", AIDefaults.READTABLE_MAX_ROWS));
+    }
+
+    public static int readTableMaxRows(Properties ctx) {
+        return integer(ctx, Env.getAD_Client_ID(ctx), "readTableMaxRows", AIDefaults.READTABLE_MAX_ROWS);
     }
 
     public static int readTableMaxRows(int clientId) {
-        return integer(clientId, "readTableMaxRows", AIDefaults.READTABLE_MAX_ROWS);
+        return integer(Env.getCtx(), clientId, "readTableMaxRows", AIDefaults.READTABLE_MAX_ROWS);
+    }
+
+    public static double ragMinScore(Properties ctx) {
+        return ragMinScore(ctx, Env.getAD_Client_ID(ctx));
     }
 
     public static double ragMinScore(int clientId) {
-        Object v = value(clientId, "ragMinScore");
+        return ragMinScore(Env.getCtx(), clientId);
+    }
+
+    private static double ragMinScore(Properties ctx, int clientId) {
+        Object v = value(ctx, clientId, "ragMinScore", true);
         return v instanceof Number n ? n.doubleValue() : AIDefaults.RAG_MIN_SCORE;
     }
 
+    public static int ragMaxResults(Properties ctx) {
+        return integer(ctx, Env.getAD_Client_ID(ctx), "ragMaxResults", AIDefaults.RAG_MAX_RESULTS);
+    }
+
     public static int ragMaxResults(int clientId) {
-        return integer(clientId, "ragMaxResults", AIDefaults.RAG_MAX_RESULTS);
+        return integer(Env.getCtx(), clientId, "ragMaxResults", AIDefaults.RAG_MAX_RESULTS);
+    }
+
+    public static int chatMemoryMessages(Properties ctx) {
+        return integer(ctx, Env.getAD_Client_ID(ctx), "chatMemoryMessages", AIDefaults.CHAT_MEMORY_MESSAGES);
     }
 
     public static int chatMemoryMessages(int clientId) {
-        return integer(clientId, "chatMemoryMessages", AIDefaults.CHAT_MEMORY_MESSAGES);
+        return integer(Env.getCtx(), clientId, "chatMemoryMessages", AIDefaults.CHAT_MEMORY_MESSAGES);
+    }
+
+    public static boolean chatStreaming(Properties ctx) {
+        return bool(ctx, Env.getAD_Client_ID(ctx), "chatStreaming", AIDefaults.CHAT_STREAMING);
     }
 
     public static boolean chatStreaming(int clientId) {
-        Object v = value(clientId, "chatStreaming");
-        return v instanceof Boolean b ? b : AIDefaults.CHAT_STREAMING;
+        return bool(Env.getCtx(), clientId, "chatStreaming", AIDefaults.CHAT_STREAMING);
     }
 
     /**
@@ -85,16 +141,19 @@ public final class AISettings {
      * @return the JSON array of external MCP servers, "" when none
      */
     public static String mcpServers(int clientId) {
-        Object v = value(clientId, "mcpServers", false);
+        Object v = value(Env.getCtx(), clientId, "mcpServers", false);
         if (v instanceof JSONArray a) {
             return a.isEmpty() ? "" : a.toString();
         }
         return "";
     }
 
+    public static boolean mcpServerEnabled(Properties ctx) {
+        return bool(ctx, Env.getAD_Client_ID(ctx), "mcpServerEnabled", AIDefaults.MCP_SERVER_ENABLED);
+    }
+
     public static boolean mcpServerEnabled(int clientId) {
-        Object v = value(clientId, "mcpServerEnabled");
-        return v instanceof Boolean b ? b : AIDefaults.MCP_SERVER_ENABLED;
+        return bool(Env.getCtx(), clientId, "mcpServerEnabled", AIDefaults.MCP_SERVER_ENABLED);
     }
 
     /** System-wide: the origin is checked before the caller's tenant is known */
@@ -102,27 +161,30 @@ public final class AISettings {
         return MSysConfig.getValue(MCP_ALLOWED_ORIGINS, "");
     }
 
+    public static int mcpMaxRequestBytes(Properties ctx) {
+        return integer(ctx, Env.getAD_Client_ID(ctx), "mcpMaxRequestBytes", AIDefaults.MCP_MAX_REQUEST_BYTES);
+    }
+
     public static int mcpMaxRequestBytes(int clientId) {
-        Object v = value(clientId, "mcpMaxRequestBytes");
-        return v instanceof Number n ? n.intValue() : AIDefaults.MCP_MAX_REQUEST_BYTES;
+        return integer(Env.getCtx(), clientId, "mcpMaxRequestBytes", AIDefaults.MCP_MAX_REQUEST_BYTES);
+    }
+
+    public static int mcpMaxEmbeddedKb(Properties ctx) {
+        return integer(ctx, Env.getAD_Client_ID(ctx), "mcpMaxEmbeddedKb", AIDefaults.MCP_MAX_EMBEDDED_KB);
     }
 
     public static int mcpMaxEmbeddedKb(int clientId) {
-        Object v = value(clientId, "mcpMaxEmbeddedKb");
-        return v instanceof Number n ? n.intValue() : AIDefaults.MCP_MAX_EMBEDDED_KB;
+        return integer(Env.getCtx(), clientId, "mcpMaxEmbeddedKb", AIDefaults.MCP_MAX_EMBEDDED_KB);
     }
 
     /**
-     * The value a document on the user's role, organization or tenant sets; null when none does. The role and
-     * organization count only when the current context is logged in to that tenant.
+     * The value a document on the role, organization or tenant of {@code ctx} sets; null when none does. The role and
+     * organization count only when {@code ctx} is logged in to {@code clientId}.
+     *
+     * @param roleAndOrg whether the role and organization count, besides the tenant
      */
-    private static Object value(int clientId, String key) {
-        return value(clientId, key, true);
-    }
-
-    /** @param roleAndOrg whether the user's role and organization count, besides the tenant */
-    private static Object value(int clientId, String key, boolean roleAndOrg) {
-        return valueOf(resolve(clientId, roleAndOrg), key);
+    private static Object value(Properties ctx, int clientId, String key, boolean roleAndOrg) {
+        return valueOf(resolve(ctx, clientId, roleAndOrg), key);
     }
 
     private static Object valueOf(AIDatasets.Resolved r, String key) {
@@ -132,18 +194,23 @@ public final class AISettings {
         return new JSONObject(r.valuesJson()).opt(key);
     }
 
-    private static AIDatasets.Resolved resolve(int clientId, boolean roleAndOrg) {
+    private static AIDatasets.Resolved resolve(Properties ctx, int clientId, boolean roleAndOrg) {
         LinkedHashMap<String, Integer> anchors = new LinkedHashMap<>();
-        if (roleAndOrg && Env.getAD_Client_ID(Env.getCtx()) == clientId) {
-            anchors.put("AD_Role", Env.getAD_Role_ID(Env.getCtx()));
-            anchors.put("AD_Org", Env.getAD_Org_ID(Env.getCtx()));
+        if (roleAndOrg && ctx != null && Env.getAD_Client_ID(ctx) == clientId) {
+            anchors.put("AD_Role", Env.getAD_Role_ID(ctx));
+            anchors.put("AD_Org", Env.getAD_Org_ID(ctx));
         }
         anchors.put("AD_Client", clientId);
         return AIDatasets.resolve(clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA, anchors);
     }
 
-    private static int integer(int clientId, String key, int fallback) {
-        Object v = value(clientId, key);
+    private static int integer(Properties ctx, int clientId, String key, int fallback) {
+        Object v = value(ctx, clientId, key, true);
         return v instanceof Number n ? n.intValue() : fallback;
+    }
+
+    private static boolean bool(Properties ctx, int clientId, String key, boolean fallback) {
+        Object v = value(ctx, clientId, key, true);
+        return v instanceof Boolean b ? b : fallback;
     }
 }

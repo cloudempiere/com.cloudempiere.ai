@@ -149,7 +149,7 @@ public class RagService implements IRagService {
             EmbeddingSearchRequest request = EmbeddingSearchRequest.builder()
                 .queryEmbedding(queryEmbedding)
                 .maxResults(maxResults * ROLE_FILTER_HEADROOM)
-                .minScore(AISettings.ragMinScore(Env.getAD_Client_ID(ctx)))
+                .minScore(AISettings.ragMinScore(ctx))
                 .filter(filter)
                 .build();
 
@@ -278,7 +278,7 @@ public class RagService implements IRagService {
         }
 
         // through search(), so the tenant filter and the role check apply (CLD-3136)
-        return query -> search(ctx, query.text(), null, AISettings.ragMaxResults(Env.getAD_Client_ID(ctx))).stream()
+        return query -> search(ctx, query.text(), null, AISettings.ragMaxResults(ctx)).stream()
             .map(r -> Content.from(TextSegment.from(r.getContent(), r.getMetadata() == null ? new Metadata() : Metadata.from(r.getMetadata()))))
             .toList();
     }

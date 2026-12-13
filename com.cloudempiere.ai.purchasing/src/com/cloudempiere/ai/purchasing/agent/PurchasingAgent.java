@@ -118,7 +118,7 @@ public class PurchasingAgent extends AbstractDomainAgent {
             agent = AiServices.builder(PurchasingAgentInterface.class)
                 .chatModel(model)
                 .tools(purchasingTools)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(Env.getCtx()))))
+                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getCtx())))
                 .build();
 
             log.info("Purchasing Agent initialized successfully");

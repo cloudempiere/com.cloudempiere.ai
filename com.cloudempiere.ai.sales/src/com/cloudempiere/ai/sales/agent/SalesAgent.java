@@ -132,7 +132,7 @@ public class SalesAgent extends AbstractDomainAgent {
             agent = AiServices.builder(SalesAgentInterface.class)
                 .chatModel(model)
                 .tools(salesTools)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(Env.getCtx()))))
+                .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getCtx())))
                 .build();
 
             log.info("Sales Agent initialized successfully");

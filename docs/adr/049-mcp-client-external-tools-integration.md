@@ -8,6 +8,10 @@
 
 ---
 
+> **Superseded in part by [ADR-069](069-ai-settings-in-one-place.md) (CLD-3146):** the server list is no longer the
+> System Configurator entry `AIG_MCP_SERVERS` but the key `mcpServers` of the tenant's AI settings document
+> (`ai.settings` on AD_Client). The migration moved the entries. The JSON format below is unchanged.
+
 ## Implementation Update 2026-11-04 (CLD-2540, CLD-2543)
 
 The MCP client is built **without** the `AIG_MCPServer`, `AIG_MCPServer_Role` and `AIG_MCPToolAudit` tables

@@ -1883,7 +1883,7 @@ public class AIService implements IAIService {
                 // refuses an agent without memory: give each call a fresh one (CLD-3139)
                 AiServices<ERPAgent> executeAgentBuilder = agentBuilder(ERPAgent.class, model,
                         buildSystemPromptWithLanguage(ctx, 0, true, provider.getAIG_Provider_ID()))
-                    .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(ctx))))
+                    .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(ctx)))
                     .tools(toolsList)
                     .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER);
                 ToolProvider mcpToolProviderExecute = MCPToolProviderFactory.forCaller(ctx, provider);
@@ -1900,7 +1900,7 @@ public class AIService implements IAIService {
 
                 SimpleAgent agent = agentBuilder(SimpleAgent.class, model,
                         buildSystemPromptWithLanguage(ctx, 0, false, provider.getAIG_Provider_ID()))
-                    .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(ctx))))
+                    .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(ctx)))
                     .build();
 
                 response = agent.execute(processedGoal);
@@ -1939,7 +1939,7 @@ public class AIService implements IAIService {
     private ERPAgent getOrCreateAgent(MAIProvider provider, Properties ctx, String sessionId, ChatModel model) {
         // Get or create memory for this session
         MessageWindowChatMemory memory = memoryCache.computeIfAbsent(sessionId,
-            id -> MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(Env.getAD_Client_ID(ctx))));
+            id -> MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(ctx)));
 
         // Create agent (agents are stateless, memory is per-session); the model counts this request's tokens
 

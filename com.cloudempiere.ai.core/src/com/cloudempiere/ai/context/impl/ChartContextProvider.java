@@ -106,7 +106,7 @@ public class ChartContextProvider implements IAIContextProvider {
 
                 // 4. Execute query and capture results
                 if (parsedSQL != null && parsedSQL.length() > 0) {
-                    addQueryResults(context, ctx, parsedSQL, AISettings.queryMaxRows(Env.getAD_Client_ID(ctx)));
+                    addQueryResults(context, ctx, parsedSQL, AISettings.queryMaxRows(ctx));
                 }
             }
 

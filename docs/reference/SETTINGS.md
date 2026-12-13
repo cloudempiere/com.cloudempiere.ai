@@ -20,7 +20,10 @@ needed: a key no document sets takes the schema default, which equals `AIDefault
 skipped with a warning in the server log, and the next level applies. The plugin reads only documents of the anchor
 record's own tenant. A change takes effect without a restart: at once after a save in the
 Dataset window, within 5 minutes otherwise; a provider's cached chat and embedding models are built again when its
-row or its `ai.provider` document changes.
+row or its `ai.provider` document changes. Two settings are read when something is opened: `chatStreaming` when a
+chat window opens, `chatMemoryMessages` when a conversation or a domain agent starts; a change applies to the next one.
+The migration copies `AIG_MCP_SERVERS` as it is; a value that starts with `[` but is not JSON stops it with an error:
+correct the entry and run it again (the script can run more than once).
 
 | Document (Value) | Anchor (Table, Record) | Schema | Levels, most specific first |
 |---|---|---|---|
