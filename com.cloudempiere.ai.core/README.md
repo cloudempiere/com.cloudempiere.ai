@@ -286,21 +286,11 @@ mvn clean install
 - `target/com.cloudempiere.ai.core-0.32.0-SNAPSHOT.jar`
 - 74 source files compiled, 0 errors
 
-## Future-Phase Features (Disabled)
+## Feature Status
 
-The following features are temporarily disabled (Week 4 focused on infrastructure):
-
-| Feature | Status | Files | ADR | Re-enable |
-|---------|--------|-------|-----|-----------|
-| **Metrics/Observability** | Done | `UsageCountingChatModel`, `UsageRecorder`, `ModelPrices` | ADR-013, ADR-065 | CLD-3135 |
-| **Chat Access Control** | Commented out | `ChatAccessService` | ADR-036 | Phase 3 |
-| **Language Detection** | Commented out | `LanguageDetectionService` | ADR-037 | Phase 3 |
-| **RAG Service** | Disabled | `RagTools.java.disabled` | ADR-012 | Phase 3 |
-| **Guardrails** | Disabled | `AIService.java.disabled` | ADR-014 | Phase 3 |
-| **Knowledge Base** | Disabled | `KnowledgeBaseContextProvider.java.disabled` | ADR-016 | Phase 4 |
-| **Chat UI** | Disabled | `AIChatWidget.java.disabled` | ADR-033 | Phase 3 |
-
-**Re-enabling:** Remove `.disabled` suffix and uncomment imports when dependent services are implemented.
+What is wired into the live chat and MCP path, and what is not, is kept in one place:
+[docs/ADR_STATUS.md](../docs/ADR_STATUS.md) (checked against the code). The old `.disabled` source files were removed
+(CLD-3132).
 
 ## Testing
 

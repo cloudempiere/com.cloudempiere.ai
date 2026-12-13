@@ -14,6 +14,8 @@
 package com.cloudempiere.ai.test.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.Properties;
 
@@ -28,36 +30,42 @@ import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.model.MAIProviderAccess;
+import com.cloudempiere.ai.provider.langchain4j.AIAccessDeniedException;
+import com.cloudempiere.ai.provider.langchain4j.AIService;
 import com.cloudempiere.ai.test.categories.IntegrationTest;
 
 /**
  * ADR-058 access on the backend (CLD-2541): {@link MAIProvider#isAccessible}, which {@code AIService} calls at every
- * entry point, against the database: an allowed role, a blocked role and a role that needs a grant.
+ * entry point, against the database: an allowed role, a blocked role and a role that needs a grant; and
+ * {@code AIService} itself refusing a blocked role.
  *
- * <p>The access level is read from the cached role, so the role's AIAccessLevel is changed outside the test
- * transaction, the role reloaded, and the original value restored after each test.
+ * <p>The access level is read from the session's role ({@code MRole.getDefault}), so the test sets it on that object
+ * in memory and restores it after each test: nothing is written to the seed role.
  */
 @IntegrationTest
 @DisplayName("AI provider access by role (ADR-058) in the database")
 class ProviderAccessDbTest extends AbstractTestCase {
 
     private int roleId;
-    private String originalLevel;
+    private MRole role;
+    private Object originalLevel;
 
     @BeforeEach
     void rememberRoleLevel() {
-        roleId = Env.getAD_Role_ID(Env.getCtx());
-        originalLevel = DB.getSQLValueStringEx(null, "SELECT AIAccessLevel FROM AD_Role WHERE AD_Role_ID=?", roleId);
+        role = MRole.getDefault(Env.getCtx(), false);
+        roleId = role.getAD_Role_ID();
+        originalLevel = role.get_Value(MAIProvider.COLUMNNAME_AIAccessLevel);
     }
 
     @AfterEach
     void restoreRoleLevel() {
-        setRoleLevel(originalLevel);
+        role.set_ValueNoCheck(MAIProvider.COLUMNNAME_AIAccessLevel, originalLevel);
     }
 
     private void setRoleLevel(String level) {
-        DB.executeUpdateEx("UPDATE AD_Role SET AIAccessLevel=? WHERE AD_Role_ID=?", new Object[] { level, roleId }, null);
-        MRole.getDefault(Env.getCtx(), true);
+        role.set_ValueNoCheck(MAIProvider.COLUMNNAME_AIAccessLevel, level);
+        assertThat(MRole.getDefault(Env.getCtx(), false).get_Value(MAIProvider.COLUMNNAME_AIAccessLevel))
+            .as("the session's role carries the level").isEqualTo(level);
     }
 
     private MAIProvider provider(int clientId) {
@@ -110,7 +118,7 @@ class ProviderAccessDbTest extends AbstractTestCase {
         setRoleLevel(MAIProvider.AIACCESSLEVEL_All);
         int otherClient = DB.getSQLValueEx(null,
             "SELECT MIN(AD_Client_ID) FROM AD_Client WHERE AD_Client_ID NOT IN (0,?)", Env.getAD_Client_ID(Env.getCtx()));
-        assertThat(otherClient).isPositive();
+        assumeTrue(otherClient > 0, "needs a second tenant besides System and the login tenant");
         assertThat(MAIProvider.isAccessible(Env.getCtx(), provider(otherClient), getTrxName())).isFalse();
     }
 
@@ -121,5 +129,14 @@ class ProviderAccessDbTest extends AbstractTestCase {
         provider.setIsActive(false);
         provider.saveEx();
         assertThat(MAIProvider.isAccessible(Env.getCtx(), provider, getTrxName())).isFalse();
+    }
+
+    @Test
+    void aiServiceRefusesABlockedRole() {
+        setRoleLevel(MAIProvider.AIACCESSLEVEL_None);
+        MAIProvider provider = provider(Env.getAD_Client_ID(Env.getCtx()));
+        // the access check is the first statement: no model or API call is made
+        assertThatThrownBy(() -> AIService.getInstance().execute(provider, Env.getCtx(), "x"))
+            .isInstanceOf(AIAccessDeniedException.class);
     }
 }

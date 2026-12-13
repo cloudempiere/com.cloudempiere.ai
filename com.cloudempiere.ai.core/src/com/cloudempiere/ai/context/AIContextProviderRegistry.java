@@ -97,8 +97,6 @@ public class AIContextProviderRegistry {
             // Register window provider
             register(new WindowContextProvider());
 
-            // Register knowledge base provider
-
             // Additional providers can be registered here as they are implemented:
             // register(new ProcessContextProvider());
             // register(new ReportContextProvider());
