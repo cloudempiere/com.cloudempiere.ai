@@ -40,7 +40,7 @@ public class SalesTools {
      * @return business partner details as JSON
      */
     @Tool("Get business partner information including name, address, credit limit, and sales representative")
-    public String getBusinessPartner(@P("C_BPartner_ID") int partnerId) {
+    public String getBusinessPartner(@P(name = "partnerId", value = "C_BPartner_ID") int partnerId) {
         SalesDomainBoundary.validateReadTable("C_BPartner");
 
         String sql =
@@ -67,7 +67,7 @@ public class SalesTools {
      * @return order details including lines as JSON
      */
     @Tool("Get sales order details including header, lines, products, quantities, and amounts")
-    public String getSalesOrder(@P("C_Order_ID") int orderId) {
+    public String getSalesOrder(@P(name = "orderId", value = "C_Order_ID") int orderId) {
         SalesDomainBoundary.validateReadTable("C_Order");
         SalesDomainBoundary.validateReadTable("C_OrderLine");
 
@@ -102,9 +102,9 @@ public class SalesTools {
      */
     @Tool("Search sales opportunities with optional filters for business partner, status, and sales representative")
     public String searchOpportunities(
-        @P("C_BPartner_ID (optional)") Integer partnerId,
-        @P("Opportunity status (optional): Prospecting, Qualification, Needs Analysis, Value Proposition, Proposal, Negotiation, Closed Won, Closed Lost") String status,
-        @P("SalesRep_ID (optional)") Integer salesRepId
+        @P(name = "partnerId", value = "C_BPartner_ID (optional)") Integer partnerId,
+        @P(name = "status", value = "Opportunity status (optional): Prospecting, Qualification, Needs Analysis, Value Proposition, Proposal, Negotiation, Closed Won, Closed Lost") String status,
+        @P(name = "salesRepId", value = "SalesRep_ID (optional)") Integer salesRepId
     ) {
         SalesDomainBoundary.validateReadTable("C_Opportunity");
 
@@ -155,7 +155,7 @@ public class SalesTools {
      * @return opportunity details with lines as JSON
      */
     @Tool("Get sales opportunity details including opportunity lines with products and amounts")
-    public String getOpportunity(@P("C_Opportunity_ID") int opportunityId) {
+    public String getOpportunity(@P(name = "opportunityId", value = "C_Opportunity_ID") int opportunityId) {
         SalesDomainBoundary.validateReadTable("C_Opportunity");
         SalesDomainBoundary.validateReadTable("C_OpportunityLine");
 
@@ -190,7 +190,7 @@ public class SalesTools {
      * @return product details as JSON
      */
     @Tool("Get product information including name, category, price, and availability")
-    public String getProduct(@P("M_Product_ID") int productId) {
+    public String getProduct(@P(name = "productId", value = "M_Product_ID") int productId) {
         SalesDomainBoundary.validateReadTable("M_Product");
 
         String sql =
@@ -217,7 +217,7 @@ public class SalesTools {
      * @return sales summary as JSON
      */
     @Tool("Get sales performance summary for a business partner including total orders, revenue, and outstanding balance")
-    public String getPartnerSalesSummary(@P("C_BPartner_ID") int partnerId) {
+    public String getPartnerSalesSummary(@P(name = "partnerId", value = "C_BPartner_ID") int partnerId) {
         SalesDomainBoundary.validateReadTable("C_BPartner");
         SalesDomainBoundary.validateReadTable("C_Order");
         SalesDomainBoundary.validateReadTable("C_Invoice");

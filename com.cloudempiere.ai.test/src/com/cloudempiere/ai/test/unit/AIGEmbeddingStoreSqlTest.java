@@ -23,6 +23,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.cloudempiere.ai.rag.RagService;
 import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
 import com.cloudempiere.ai.test.categories.UnitTest;
 
@@ -97,5 +98,19 @@ class AIGEmbeddingStoreSqlTest {
     void removeAllWithoutAFilterIsRefused() {
         assertThatThrownBy(() -> new AIGEmbeddingStore(3, null).removeAll())
             .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void theFallbackSearchLeavesTheUsersLanguageOutButKeepsRowsWithoutOne() {
+        // RagService: first the user's language, then the others (CLD-3132, ADR-071)
+        List<Object> mine = new ArrayList<>();
+        assertThat(AIGEmbeddingStore.toSql(RagService.languageFilter(metadataKey("ad_client_id").isIn("11", "0"),
+            "sk_SK", true), mine)).endsWith("AND AD_Language = ?)");
+        assertThat(mine).containsExactly("11", "0", "sk_SK");
+
+        List<Object> others = new ArrayList<>();
+        assertThat(AIGEmbeddingStore.toSql(RagService.languageFilter(metadataKey("ad_client_id").isIn("11", "0"),
+            "sk_SK", false), others)).endsWith("AND (AD_Language IS NULL OR AD_Language <> ?))");
+        assertThat(others).containsExactly("11", "0", "sk_SK");
     }
 }

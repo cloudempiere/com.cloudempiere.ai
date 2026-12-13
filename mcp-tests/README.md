@@ -54,8 +54,8 @@ Exit code 0 means every check passed. Each request and reply is logged in `mcp-t
 Each refused query also writes an `AIG_SecurityViolation` row, which the AI Provider window shows in its
 "AI Security Violation" tab.
 
-The tool parameters are called `arg0`, `arg1`, ...: the bundles are compiled without `-parameters`, so LangChain4j
-cannot see the Java names. The descriptions in `tools/list` say what each one is.
+Every tool parameter has a name (`@P(name = ...)`), e.g. `queryDatabase` takes `sql`, `maxRows` and `purpose`; until
+CLD-3132 the older tools showed `arg0`, `arg1`, .... The descriptions in `tools/list` say what each one is.
 
 ## Other MCP clients
 

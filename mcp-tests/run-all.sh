@@ -128,27 +128,29 @@ echo "Tools"
 post '{"jsonrpc":"2.0","id":5,"method":"tools/list"}'
 [ "$STATUS" = 200 ] && has '[.result.tools[].name] as $n | ($n | index("listTables")) and ($n | index("getTableMetadata")) and ($n | index("queryDatabase")) and ($n | index("readTable"))'
 check "tools/list has listTables, getTableMetadata, queryDatabase, readTable" $?
-# readTable names its parameters (CLD-3143); the older tools are still arg0, arg1, ...
+# every tool names its parameters (readTable since CLD-3143, the others since CLD-3132)
 has '.result.tools[] | select(.name == "readTable") | .inputSchema.properties | has("tableName") and has("filters")'
 check "readTable takes tableName, columns, filters, orderBy, maxRows" $?
 has 'all(.result.tools[]; .inputSchema.type == "object")'
 check "every tool has an object input schema" $?
+has '[.result.tools[].inputSchema.properties // {} | keys[]] | all(test("^arg[0-9]+$") | not)'
+check "no tool parameter is called arg0, arg1, ..." $?
 
-# Parameter names: the bundles are compiled without -parameters, so LangChain4j names them arg0, arg1, ...
-call_tool 6 listTables "{\"arg0\":\"$MCP_TABLE\"}"
+# Parameter names come from @P(name = ...) (CLD-3132; before: arg0, arg1, ...)
+call_tool 6 listTables "{\"namePattern\":\"$MCP_TABLE\"}"
 [ "$STATUS" = 200 ] && has '.result.isError == false' && tool_text | grep -q "$MCP_TABLE"
 check "listTables finds $MCP_TABLE" $?
 
-call_tool 7 getTableMetadata "{\"arg0\":\"$MCP_TABLE\"}"
+call_tool 7 getTableMetadata "{\"tableName\":\"$MCP_TABLE\"}"
 [ "$STATUS" = 200 ] && tool_text | grep -q "${MCP_TABLE}_ID"
 check "getTableMetadata lists ${MCP_TABLE}_ID" $?
 
-call_tool 8 queryDatabase "{\"arg0\":\"SELECT COUNT(*) AS n FROM $MCP_TABLE\",\"arg1\":1,\"arg2\":\"mcp-tests\"}"
+call_tool 8 queryDatabase "{\"sql\":\"SELECT COUNT(*) AS n FROM $MCP_TABLE\",\"maxRows\":1,\"purpose\":\"mcp-tests\"}"
 [ "$STATUS" = 200 ] && has '.result.isError == false' && ! tool_text | grep -qi 'error'
 check "queryDatabase runs a count" $?
 
 echo "Refusals (each refused query writes an AIG_SecurityViolation row)"
-call_tool 9 queryDatabase "{\"arg0\":\"SELECT row_to_json(t) FROM $MCP_TABLE t\",\"arg1\":1,\"arg2\":\"mcp-tests refusal\"}"
+call_tool 9 queryDatabase "{\"sql\":\"SELECT row_to_json(t) FROM $MCP_TABLE t\",\"maxRows\":1,\"purpose\":\"mcp-tests refusal\"}"
 [ "$STATUS" = 200 ] && tool_text | grep -qi 'whole row'
 check "queryDatabase refuses a whole row" $?
 
@@ -161,7 +163,7 @@ call_tool 21 readTable "{\"tableName\":\"$MCP_TABLE\",\"orderBy\":[\"${MCP_TABLE
 check "readTable refuses an order item that is not a column" $?
 
 # WHERE 1=0: even if both guards (validator, read-only connection) broke, nothing would be deleted
-call_tool 10 queryDatabase '{"arg0":"DELETE FROM AD_User WHERE 1=0","arg1":1,"arg2":"mcp-tests refusal"}'
+call_tool 10 queryDatabase '{"sql":"DELETE FROM AD_User WHERE 1=0","maxRows":1,"purpose":"mcp-tests refusal"}'
 [ "$STATUS" = 200 ] && tool_text | grep -q 'Only SELECT queries are allowed'
 check "queryDatabase refuses a DELETE" $?
 

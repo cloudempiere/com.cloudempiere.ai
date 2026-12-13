@@ -40,7 +40,7 @@ public class SupportTools {
      * @return ticket details as JSON
      */
     @Tool("Get support ticket details including status, priority, category, description, and history")
-    public String getTicket(@P("R_Request_ID") int requestId) {
+    public String getTicket(@P(name = "requestId", value = "R_Request_ID") int requestId) {
         SupportDomainBoundary.validateReadTable("R_Request");
 
         String sql =
@@ -82,10 +82,10 @@ public class SupportTools {
      */
     @Tool("Search support tickets with optional filters for customer, status, priority, and assigned representative")
     public String searchTickets(
-        @P("C_BPartner_ID (optional)") Integer partnerId,
-        @P("Status name (optional)") String status,
-        @P("Priority (optional): 1=High, 5=Medium, 9=Low") String priority,
-        @P("SalesRep_ID (assigned user, optional)") Integer assignedTo
+        @P(name = "partnerId", value = "C_BPartner_ID (optional)") Integer partnerId,
+        @P(name = "status", value = "Status name (optional)") String status,
+        @P(name = "priority", value = "Priority (optional): 1=High, 5=Medium, 9=Low") String priority,
+        @P(name = "assignedTo", value = "SalesRep_ID (assigned user, optional)") Integer assignedTo
     ) {
         SupportDomainBoundary.validateReadTable("R_Request");
 
@@ -142,7 +142,7 @@ public class SupportTools {
      * @return ticket actions/history as JSON
      */
     @Tool("Get ticket history including all actions, updates, and comments")
-    public String getTicketHistory(@P("R_Request_ID") int requestId) {
+    public String getTicketHistory(@P(name = "requestId", value = "R_Request_ID") int requestId) {
         SupportDomainBoundary.validateReadTable("R_RequestAction");
 
         String sql =
@@ -171,7 +171,7 @@ public class SupportTools {
      * @return customer details as JSON
      */
     @Tool("Get customer information including contact details and support history")
-    public String getCustomer(@P("C_BPartner_ID") int partnerId) {
+    public String getCustomer(@P(name = "partnerId", value = "C_BPartner_ID") int partnerId) {
         SupportDomainBoundary.validateReadTable("C_BPartner");
 
         String sql =

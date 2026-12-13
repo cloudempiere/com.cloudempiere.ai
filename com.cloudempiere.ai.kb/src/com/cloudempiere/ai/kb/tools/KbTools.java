@@ -40,7 +40,7 @@ public class KbTools {
      * @return list of matching articles as JSON
      */
     @Tool("Search knowledge base articles by keyword or phrase in title, summary, or description")
-    public String searchArticles(@P("search keyword or phrase") String searchTerm) {
+    public String searchArticles(@P(name = "searchTerm", value = "search keyword or phrase") String searchTerm) {
         KbDomainBoundary.validateReadTable("K_Entry");
 
         String sql =
@@ -77,7 +77,7 @@ public class KbTools {
      * @return article details as JSON
      */
     @Tool("Get knowledge base article details including full content, metadata, and comments")
-    public String getArticle(@P("K_Entry_ID") int entryId) {
+    public String getArticle(@P(name = "entryId", value = "K_Entry_ID") int entryId) {
         KbDomainBoundary.validateReadTable("K_Entry");
 
         String sql =
@@ -111,7 +111,7 @@ public class KbTools {
      * @return list of comments as JSON
      */
     @Tool("Get all comments for a knowledge base article")
-    public String getArticleComments(@P("K_Entry_ID") int entryId) {
+    public String getArticleComments(@P(name = "entryId", value = "K_Entry_ID") int entryId) {
         KbDomainBoundary.validateReadTable("K_Comment");
 
         String sql =
@@ -140,8 +140,8 @@ public class KbTools {
      */
     @Tool("Get related knowledge base articles based on category or keywords")
     public String getRelatedArticles(
-        @P("K_Entry_ID") int entryId,
-        @P("K_Category_ID (optional)") Integer categoryId
+        @P(name = "entryId", value = "K_Entry_ID") int entryId,
+        @P(name = "categoryId", value = "K_Category_ID (optional)") Integer categoryId
     ) {
         KbDomainBoundary.validateReadTable("K_Entry");
 
@@ -211,7 +211,7 @@ public class KbTools {
      * @return list of top-rated articles as JSON
      */
     @Tool("Get top-rated knowledge base articles based on user ratings")
-    public String getTopRatedArticles(@P("limit (max 50)") Integer limit) {
+    public String getTopRatedArticles(@P(name = "limit", value = "limit (max 50)") Integer limit) {
         KbDomainBoundary.validateReadTable("K_Entry");
 
         int resultLimit = (limit != null && limit > 0 && limit <= 50) ? limit : 10;
