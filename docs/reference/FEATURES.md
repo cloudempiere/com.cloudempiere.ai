@@ -211,7 +211,7 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 - ✅ Automatic AD_Client_ID, AD_Org_ID filtering
 - ✅ Role column access on the AI's SQL; sensitive columns redacted and not usable in filters (CLD-2546)
 - ✅ Schema tools show only tables and columns the role may read (CLD-2546)
-- ✅ Free SQL can be switched off per tenant: `AIG_QUERY_DATABASE_ENABLED`=N (CLD-2546)
+- ✅ Free SQL can be switched off per role, organization or tenant: AI setting `queryDatabaseEnabled` false (CLD-2546, CLD-3146)
 - ✅ SQL injection prevention
 - ✅ Audit logging (AIG_QueryAudit table)
 - ✅ Security violations (AIG_SecurityViolation, tab in AI Provider window): every guardrail refusal and refused query (CLD-2546, ADR-048)

@@ -67,10 +67,10 @@ public class MAIBudget extends X_AIG_Budget {
     public static final int DEFAULT_MONTHLY_LIMIT_CENTS = 50000;
 
     /** Default token limit per request */
-    public static final int DEFAULT_TOKEN_LIMIT = 4000;
+    public static final int DEFAULT_TOKEN_LIMIT = com.cloudempiere.ai.settings.AIDefaults.BUDGET_TOKENS_PER_REQUEST;
 
     /** Default requests per minute */
-    public static final int DEFAULT_REQUESTS_PER_MINUTE = 20;
+    public static final int DEFAULT_REQUESTS_PER_MINUTE = com.cloudempiere.ai.settings.AIDefaults.BUDGET_REQUESTS_PER_MINUTE;
 
     // ========================================================================
     // Cache

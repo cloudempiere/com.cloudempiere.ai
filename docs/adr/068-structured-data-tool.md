@@ -64,7 +64,7 @@ aliases, so the model can use the vocabulary it knows.
 
 `queryDatabase` stays as the fallback for what `readTable` cannot do: sums, counts, grouping. The system prompt and
 the tool descriptions tell the model to use `readTable` first. A tenant switches free SQL off with
-`AIG_QUERY_DATABASE_ENABLED=N` (ADR-067); `readTable` keeps working then.
+the AI setting `queryDatabaseEnabled` false (ADR-067, ADR-069); `readTable` keeps working then.
 
 ### Consequences
 

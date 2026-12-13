@@ -42,7 +42,7 @@ Every request goes through these checks, in this order:
 | Bearer token resolves to an iDempiere context (`RequestContextService`, the same as GraphQL) | 401 |
 | The server is switched on (POC: `McpServlet.SERVER_ENABLED`, hardcoded `true`) | 404 |
 | The role has AI access: `AD_Role.AIAccessLevel` and `AIG_Provider_Access` (ADR-058) | 403 |
-| Body ≤ `AI_MCP_MAX_REQUEST_BYTES` (default 1 MB) | 413 |
+| Body ≤ AI setting `mcpMaxRequestBytes` (default 1 MB, ADR-069) | 413 |
 
 ## Setup
 
@@ -280,8 +280,8 @@ return "Invoice 1000012 created, see the attached PDF.";
   runs. MCP `tools/call` does this. The AI chat does not collect files yet, so there `add` drops the file (FINE log).
   The tool's text result must make sense without the file.
 
-MCP puts each file in the `tools/call` result as an embedded resource. Files up to AD_SysConfig `AI_MCP_MAX_EMBEDDED_KB`
-(default 2048 KB, set per client) are embedded. Above the limit MCP returns a **text line** saying the file was not
+MCP puts each file in the `tools/call` result as an embedded resource. Files up to the AI setting `mcpMaxEmbeddedKb`
+(default 2048 KB, set per tenant, role or organization; ADR-069) are embedded. Above the limit MCP returns a **text line** saying the file was not
 embedded, not a `resource_link` (there is no download endpoint yet). So return the key facts in your own text too.
 
 ### 6. Name clashes

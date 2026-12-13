@@ -67,6 +67,11 @@ public final class AIDefaults {
     /** Connecting to the model's endpoint */
     public static final int CONNECT_TIMEOUT_SECONDS = 30;
 
+    /** Budget default for a new AIG_Budget row: largest answer of one request, in tokens */
+    public static final int BUDGET_TOKENS_PER_REQUEST = 4000;
+    /** Budget default for a new AIG_Budget row: requests per minute and user */
+    public static final int BUDGET_REQUESTS_PER_MINUTE = 20;
+
     /** Temperature while the model thinks: Anthropic and Bedrock accept only 1 with extended thinking */
     public static final double THINKING_TEMPERATURE = 1.0;
     /** Thinking budget in tokens when thinking is on and no effort is set */

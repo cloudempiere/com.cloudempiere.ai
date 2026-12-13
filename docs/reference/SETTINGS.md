@@ -57,7 +57,10 @@ Example: `{"thinking": "on", "effort": "high", "region": "eu-central-1"}`
 
 Schema: `com.cloudempiere.ai.core/schema/settings.v1.schema.json`, read through `AISettings`. Migration
 `202612121600_CLD-3146` moved the former System Configurator entries (column "Was") into one document per tenant:
-the tenant's entry, else the System entry when it differs from the default; then it deleted them.
+the tenant's entry, else the System entry when it differs from the default; then it deleted the entries it moved.
+Only tenants that exist at that time get the System value: a tenant created later starts from the defaults (free SQL
+on). Entries the migration could not move stay, no longer read: organization-level ones, values that are not valid,
+and those of a tenant that already had a document. Move them into the documents by hand.
 
 | Group | Key | Default | Was | Effect |
 |---|---|---|---|---|
@@ -111,7 +114,7 @@ They protect the server or follow from the database or a protocol; changing them
 | `MCPClientCache.RETRY_INTERVAL_MS`, `McpServiceToken.*` | 5 min, 1 min | Reconnect and token refresh timing |
 | `EmbeddingStoreProvider.RECHECK_MILLIS` | 60 s | How often a missing pgvector is checked again |
 | `AIService.MAX_CACHE_SIZE`, `AIChatWidget.MAX_MESSAGES_DISPLAY`, `THREAD_DROPDOWN_LIMIT` | 100, 100, 20 | Memory and screen limits |
-| `CostGuard.*`, `MAIBudget.DEFAULT_*` | 20 requests/min, 4000 tokens | Defaults of a new `AIG_Budget` row |
+| `AIDefaults.BUDGET_*` (used by `CostGuard`, `MAIBudget`) | 20 requests/min, 4000 tokens | Defaults of a new `AIG_Budget` row |
 | `AIDefaults.CONNECT_TIMEOUT_SECONDS` | 30 | Connecting to a model endpoint |
 | `AIDefaults.THINKING_TEMPERATURE` | 1.0 | Anthropic and Bedrock accept only 1 while the model thinks |
 | `AIDefaults.THINKING_BUDGET`, `THINKING_BUDGET_BY_EFFORT` | 4096; low 2048 … max 32768 | Thinking tokens for models that think within a budget, from `effort` (until CLD-3145) |

@@ -19,6 +19,7 @@ and this project adheres to [Conventional Commits](https://conventionalcommits.o
   - The migration turns a set Thinking Budget Tokens into `{"thinking":"on","effort":…}` in the provider's `ai.provider` document before it drops the column.
   - `mcpServers` is copied as it is; a wrong entry is skipped with a warning when the servers are connected, the others still work.
   - If the settings cannot be read (database error), free SQL stays off and the read is retried on the next request.
+  - The migration moves tenant-level and System entries only. A System entry is copied to the tenants that exist when it runs; a tenant created later starts from the defaults (free SQL on), so set its `ai.settings` document if needed. Entries it cannot move (organization-level, invalid value, tenant that already had a document) stay in the System Configurator, are no longer read, and can be moved by hand. The script can run again.
 
 **Changed:**
 - Request logging of the AI models is off unless a provider sets `logRequests` (it wrote prompts and answers with ERP data to the server log). The JVM property `ai.chat.streaming` is replaced by the setting `chatStreaming`. AWS Bedrock region can be set in the provider's settings (`region`); a region at the end of the API key still works (CLD-3146)

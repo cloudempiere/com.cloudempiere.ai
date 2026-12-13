@@ -583,7 +583,11 @@ INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsA
 
 -- Move the former System Configurator entries into AI settings documents (ai.settings on AD_Client): one document
 -- per tenant, from its own entry or else the System entry; a System value equal to the default is not copied.
--- A tenant that already has an ai.settings document on its AD_Client record is left as it is. Then the entries go.
+-- A tenant that already has an ai.settings document on its AD_Client record is left as it is.
+-- Then the entries that were moved go: System entries, and tenant entries whose value is now in the document.
+-- Entries the move skips stay, no longer read, for an administrator to move by hand: an organization entry, a value
+-- that is not valid, a tenant entry of a tenant whose document existed before. A System entry applies only to the
+-- tenants that exist now; a tenant created later starts from the defaults.
 -- AI_MCP_ALLOWED_ORIGINS stays: the origin is checked before the tenant is known.
 INSERT INTO AD_Dataset (AD_Dataset_ID,AD_Dataset_UU,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,Name,AD_Table_ID,Record_ID,AD_JsonSchema_ID,DatasetType,Revision,jsondata)
 WITH legacy AS (SELECT s.AD_Client_ID,
@@ -592,7 +596,7 @@ WITH legacy AS (SELECT s.AD_Client_ID,
     CASE WHEN s.Name='AIG_QUERY_DATABASE_ENABLED' THEN CASE WHEN UPPER(TRIM(s.Value)) IN ('Y','YES','TRUE') THEN 'true' ELSE 'false' END
       ELSE TRIM(s.Value) END AS v
   FROM AD_SysConfig s
-  WHERE s.IsActive='Y' AND (s.Name='AIG_QUERY_DATABASE_ENABLED'
+  WHERE s.IsActive='Y' AND s.AD_Org_ID=0 AND (s.Name='AIG_QUERY_DATABASE_ENABLED'
     OR (s.Name IN ('AI_MCP_MAX_REQUEST_BYTES','AI_MCP_MAX_EMBEDDED_KB') AND TRIM(s.Value) ~ '^[0-9]+$' AND TRIM(s.Value)<>'0')
     OR (s.Name='AIG_MCP_SERVERS' AND TRIM(s.Value) LIKE '[%' AND TRIM(s.Value)<>'[]'))),
 eff AS (SELECT c.AD_Client_ID, l.k, l.v FROM AD_Client c JOIN legacy l ON l.AD_Client_ID=c.AD_Client_ID
@@ -608,5 +612,8 @@ SELECT nextidfunc(CAST((SELECT AD_Sequence_ID FROM AD_Sequence WHERE Name='AD_Da
 FROM doc
 ;
 
-DELETE FROM AD_SysConfig WHERE Name IN ('AIG_QUERY_DATABASE_ENABLED','AIG_MCP_SERVERS','AI_MCP_MAX_REQUEST_BYTES','AI_MCP_MAX_EMBEDDED_KB')
+DELETE FROM AD_SysConfig s WHERE s.Name IN ('AIG_QUERY_DATABASE_ENABLED','AIG_MCP_SERVERS','AI_MCP_MAX_REQUEST_BYTES','AI_MCP_MAX_EMBEDDED_KB')
+  AND s.IsActive='Y' AND s.AD_Org_ID=0 AND (s.Name='AIG_QUERY_DATABASE_ENABLED' OR (s.Name IN ('AI_MCP_MAX_REQUEST_BYTES','AI_MCP_MAX_EMBEDDED_KB') AND TRIM(s.Value) ~ '^[0-9]+$' AND TRIM(s.Value)<>'0') OR (s.Name='AIG_MCP_SERVERS' AND TRIM(s.Value) LIKE '[%' AND TRIM(s.Value)<>'[]'))
+  AND (s.AD_Client_ID=0 OR EXISTS (SELECT 1 FROM AD_Dataset d WHERE d.Value='ai.settings' AND d.Record_ID=s.AD_Client_ID
+    AND d.AD_Client_ID=s.AD_Client_ID AND d.AD_Table_ID=(SELECT AD_Table_ID FROM AD_Table WHERE TableName='AD_Client') AND ((s.Name='AIG_QUERY_DATABASE_ENABLED' AND d.jsondata ? 'queryDatabaseEnabled') OR (s.Name='AIG_MCP_SERVERS' AND d.jsondata ? 'mcpServers') OR (s.Name='AI_MCP_MAX_REQUEST_BYTES' AND d.jsondata ? 'mcpMaxRequestBytes') OR (s.Name='AI_MCP_MAX_EMBEDDED_KB' AND d.jsondata ? 'mcpMaxEmbeddedKb'))))
 ;
