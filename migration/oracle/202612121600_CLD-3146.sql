@@ -64,528 +64,165 @@ DELETE FROM AD_Element_Trl WHERE AD_Element_ID=801336
 DELETE FROM AD_Element WHERE AD_Element_ID=801336
 ;
 
--- Labels of the schema keys (x-label)
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801280,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_Thinking','Thinking','On: the model thinks before it answers, and the chat shows the thinking in the timeline. Only the streaming chat uses it, with Anthropic and AWS Bedrock (Claude). Thinking is billed as output and the answer starts later. Default: off.','I','MM02','c60b2f61-607d-4154-a64d-0f377e222e5d' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801280 OR Value='AIG_Setting_Thinking')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801280,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Premýšľanie','On: the model thinks before it answers, and the chat shows the thinking in the timeline. Only the streaming chat uses it, with Anthropic and AWS Bedrock (Claude). Thinking is billed as output and the answer starts later. Default: off.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801280 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801280,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Přemýšlení','On: the model thinks before it answers, and the chat shows the thinking in the timeline. Only the streaming chat uses it, with Anthropic and AWS Bedrock (Claude). Thinking is billed as output and the answer starts later. Default: off.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801280 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801280,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Gondolkodás','On: the model thinks before it answers, and the chat shows the thinking in the timeline. Only the streaming chat uses it, with Anthropic and AWS Bedrock (Claude). Thinking is billed as output and the answer starts later. Default: off.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801280 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801280,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Razonamiento','On: the model thinks before it answers, and the chat shows the thinking in the timeline. Only the streaming chat uses it, with Anthropic and AWS Bedrock (Claude). Thinking is billed as output and the answer starts later. Default: off.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801280 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801280 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801281,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_Effort','Effort','How much the model thinks and works on an answer: low for short lookups, high for analysis. Higher effort costs more and takes longer. Empty: the model''s default.','I','MM02','5f1c08ee-bc58-41ff-bf16-387b64ac0088' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801281 OR Value='AIG_Setting_Effort')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801281,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Úsilie','How much the model thinks and works on an answer: low for short lookups, high for analysis. Higher effort costs more and takes longer. Empty: the model''s default.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801281 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801281,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Úsilí','How much the model thinks and works on an answer: low for short lookups, high for analysis. Higher effort costs more and takes longer. Empty: the model''s default.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801281 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801281,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Erőfeszítés','How much the model thinks and works on an answer: low for short lookups, high for analysis. Higher effort costs more and takes longer. Empty: the model''s default.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801281 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801281,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Esfuerzo','How much the model thinks and works on an answer: low for short lookups, high for analysis. Higher effort costs more and takes longer. Empty: the model''s default.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801281 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801281 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801282,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_MaxTokens','Answer length (tokens)','The longest answer in tokens (about 0.75 words each). With thinking on, the thinking comes on top. Default: 4096.','I','MM02','35e135aa-b024-490b-814a-56693d82d795' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801282 OR Value='AIG_Setting_MaxTokens')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801282,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Dĺžka odpovede (tokeny)','The longest answer in tokens (about 0.75 words each). With thinking on, the thinking comes on top. Default: 4096.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801282 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801282,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Délka odpovědi (tokeny)','The longest answer in tokens (about 0.75 words each). With thinking on, the thinking comes on top. Default: 4096.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801282 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801282,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Válasz hossza (token)','The longest answer in tokens (about 0.75 words each). With thinking on, the thinking comes on top. Default: 4096.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801282 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801282,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Longitud de la respuesta (tokens)','The longest answer in tokens (about 0.75 words each). With thinking on, the thinking comes on top. Default: 4096.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801282 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801282 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801283,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_Temperature','Temperature','Randomness of the answer, 0 to 1: lower is more predictable. Used only by models that accept it; with thinking on it is 1. Default: 0.7.','I','MM02','5ff8ff48-0f41-45c4-89a4-baf0c33b292d' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801283 OR Value='AIG_Setting_Temperature')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801283,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Teplota','Randomness of the answer, 0 to 1: lower is more predictable. Used only by models that accept it; with thinking on it is 1. Default: 0.7.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801283 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801283,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Teplota','Randomness of the answer, 0 to 1: lower is more predictable. Used only by models that accept it; with thinking on it is 1. Default: 0.7.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801283 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801283,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Hőmérséklet','Randomness of the answer, 0 to 1: lower is more predictable. Used only by models that accept it; with thinking on it is 1. Default: 0.7.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801283 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801283,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Temperatura','Randomness of the answer, 0 to 1: lower is more predictable. Used only by models that accept it; with thinking on it is 1. Default: 0.7.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801283 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801283 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801284,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_Region','AWS region','AWS Bedrock region, e.g. eu-central-1. Overrides a region at the end of the API key (accessKeyId:secretAccessKey:region). Default: the region in the API key, else us-east-1.','I','MM02','a3219025-87fa-4254-9353-b9a85423a8e8' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801284 OR Value='AIG_Setting_Region')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801284,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Región AWS','AWS Bedrock region, e.g. eu-central-1. Overrides a region at the end of the API key (accessKeyId:secretAccessKey:region). Default: the region in the API key, else us-east-1.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801284 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801284,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Region AWS','AWS Bedrock region, e.g. eu-central-1. Overrides a region at the end of the API key (accessKeyId:secretAccessKey:region). Default: the region in the API key, else us-east-1.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801284 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801284,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'AWS régió','AWS Bedrock region, e.g. eu-central-1. Overrides a region at the end of the API key (accessKeyId:secretAccessKey:region). Default: the region in the API key, else us-east-1.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801284 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801284,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Región de AWS','AWS Bedrock region, e.g. eu-central-1. Overrides a region at the end of the API key (accessKeyId:secretAccessKey:region). Default: the region in the API key, else us-east-1.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801284 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801284 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801285,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_TimeoutSeconds','Timeout (seconds)','How long this server waits for the model''s answer before it gives up. Raise it for long answers with thinking. Default: 300.','I','MM02','701397c8-a369-4c80-bbe8-e62e3606de1b' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801285 OR Value='AIG_Setting_TimeoutSeconds')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801285,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Časový limit (sekundy)','How long this server waits for the model''s answer before it gives up. Raise it for long answers with thinking. Default: 300.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801285 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801285,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Časový limit (sekundy)','How long this server waits for the model''s answer before it gives up. Raise it for long answers with thinking. Default: 300.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801285 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801285,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Időkorlát (másodperc)','How long this server waits for the model''s answer before it gives up. Raise it for long answers with thinking. Default: 300.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801285 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801285,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Tiempo de espera (segundos)','How long this server waits for the model''s answer before it gives up. Raise it for long answers with thinking. Default: 300.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801285 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801285 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801286,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_EmbeddingModel','Embedding model','Model that turns text into vectors for the knowledge search (RAG). It must give 1024 dimensions. Default: amazon.titan-embed-text-v2:0 (AWS Bedrock and Anthropic), text-embedding-3-small (AI Hub), nomic-embed-text (Ollama).','I','MM02','e04bac75-ddec-4986-9143-039c93caf9f3' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801286 OR Value='AIG_Setting_EmbeddingModel')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801286,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Model pre vektory','Model that turns text into vectors for the knowledge search (RAG). It must give 1024 dimensions. Default: amazon.titan-embed-text-v2:0 (AWS Bedrock and Anthropic), text-embedding-3-small (AI Hub), nomic-embed-text (Ollama).','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801286 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801286,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Model pro vektory','Model that turns text into vectors for the knowledge search (RAG). It must give 1024 dimensions. Default: amazon.titan-embed-text-v2:0 (AWS Bedrock and Anthropic), text-embedding-3-small (AI Hub), nomic-embed-text (Ollama).','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801286 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801286,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Vektorizáló modell','Model that turns text into vectors for the knowledge search (RAG). It must give 1024 dimensions. Default: amazon.titan-embed-text-v2:0 (AWS Bedrock and Anthropic), text-embedding-3-small (AI Hub), nomic-embed-text (Ollama).','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801286 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801286,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Modelo de embeddings','Model that turns text into vectors for the knowledge search (RAG). It must give 1024 dimensions. Default: amazon.titan-embed-text-v2:0 (AWS Bedrock and Anthropic), text-embedding-3-small (AI Hub), nomic-embed-text (Ollama).','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801286 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801286 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801287,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_LogRequests','Log requests','Writes each request and answer, prompts and ERP data included, to the server log. For troubleshooting only; turn it off again. Default: off.','I','MM02','fadafdfd-fd90-4ba1-abe2-cb92b94aca77' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801287 OR Value='AIG_Setting_LogRequests')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801287,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Zapisovať požiadavky do logu','Writes each request and answer, prompts and ERP data included, to the server log. For troubleshooting only; turn it off again. Default: off.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801287 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801287,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Zapisovat požadavky do logu','Writes each request and answer, prompts and ERP data included, to the server log. For troubleshooting only; turn it off again. Default: off.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801287 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801287,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Kérések naplózása','Writes each request and answer, prompts and ERP data included, to the server log. For troubleshooting only; turn it off again. Default: off.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801287 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801287,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Registrar solicitudes','Writes each request and answer, prompts and ERP data included, to the server log. For troubleshooting only; turn it off again. Default: off.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801287 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801287 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801309,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_QueryDatabaseEnabled','Free SQL','Lets the AI write its own SQL (queryDatabase, searchRecords) for sums, counts and grouping. Off: the AI reads data only through readTable. Was System Configurator AIG_QUERY_DATABASE_ENABLED. Default: on.','I','MM02','85a53466-e1d5-5b6d-8ee7-eb2dc944d533' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801309 OR Value='AIG_Setting_QueryDatabaseEnabled')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801309,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Voľné SQL','Lets the AI write its own SQL (queryDatabase, searchRecords) for sums, counts and grouping. Off: the AI reads data only through readTable. Was System Configurator AIG_QUERY_DATABASE_ENABLED. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801309 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801309,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Volné SQL','Lets the AI write its own SQL (queryDatabase, searchRecords) for sums, counts and grouping. Off: the AI reads data only through readTable. Was System Configurator AIG_QUERY_DATABASE_ENABLED. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801309 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801309,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Szabad SQL','Lets the AI write its own SQL (queryDatabase, searchRecords) for sums, counts and grouping. Off: the AI reads data only through readTable. Was System Configurator AIG_QUERY_DATABASE_ENABLED. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801309 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801309,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'SQL libre','Lets the AI write its own SQL (queryDatabase, searchRecords) for sums, counts and grouping. Off: the AI reads data only through readTable. Was System Configurator AIG_QUERY_DATABASE_ENABLED. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801309 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801309 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801310,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_QueryMaxRows','Rows per query','Most rows one free SQL query or a chart context returns to the AI. Default: 100.','I','MM02','99a5a41a-ee7c-543d-b33d-1c0e86d54925' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801310 OR Value='AIG_Setting_QueryMaxRows')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801310,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Riadky na dopyt','Most rows one free SQL query or a chart context returns to the AI. Default: 100.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801310 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801310,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Řádky na dotaz','Most rows one free SQL query or a chart context returns to the AI. Default: 100.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801310 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801310,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Sorok lekérdezésenként','Most rows one free SQL query or a chart context returns to the AI. Default: 100.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801310 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801310,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Filas por consulta','Most rows one free SQL query or a chart context returns to the AI. Default: 100.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801310 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801310 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801311,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_QueryTimeoutSeconds','Query timeout (seconds)','How long one database query of the AI may run before it is stopped. Default: 5.','I','MM02','af6da899-5fd1-5406-a5f7-ec2db2ac051c' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801311 OR Value='AIG_Setting_QueryTimeoutSeconds')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801311,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Časový limit dopytu (sekundy)','How long one database query of the AI may run before it is stopped. Default: 5.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801311 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801311,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Časový limit dotazu (sekundy)','How long one database query of the AI may run before it is stopped. Default: 5.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801311 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801311,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Lekérdezés időkorlátja (másodperc)','How long one database query of the AI may run before it is stopped. Default: 5.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801311 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801311,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Tiempo máximo de consulta (segundos)','How long one database query of the AI may run before it is stopped. Default: 5.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801311 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801311 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801312,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_QueryMaxFailures','Failed queries before stop','Failed data tool calls in a row before the AI stops and tells the user. Default: 6.','I','MM02','4e276bfc-b504-5a15-aed0-4bfe78435471' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801312 OR Value='AIG_Setting_QueryMaxFailures')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801312,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Neúspešné dopyty pred zastavením','Failed data tool calls in a row before the AI stops and tells the user. Default: 6.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801312 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801312,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Neúspěšné dotazy před zastavením','Failed data tool calls in a row before the AI stops and tells the user. Default: 6.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801312 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801312,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Sikertelen lekérdezések leállás előtt','Failed data tool calls in a row before the AI stops and tells the user. Default: 6.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801312 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801312,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Consultas fallidas antes de detenerse','Failed data tool calls in a row before the AI stops and tells the user. Default: 6.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801312 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801312 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801313,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_ReadTableDefaultRows','readTable rows','Rows the readTable tool returns when the AI asks for no number. Default: 50.','I','MM02','e2c77ff1-8d64-51eb-b4a4-b56df85c0027' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801313 OR Value='AIG_Setting_ReadTableDefaultRows')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801313,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Riadky readTable','Rows the readTable tool returns when the AI asks for no number. Default: 50.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801313 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801313,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Řádky readTable','Rows the readTable tool returns when the AI asks for no number. Default: 50.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801313 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801313,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'readTable sorok','Rows the readTable tool returns when the AI asks for no number. Default: 50.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801313 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801313,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Filas de readTable','Rows the readTable tool returns when the AI asks for no number. Default: 50.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801313 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801313 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801314,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_ReadTableMaxRows','readTable row limit','Most rows of one readTable call, whatever the AI asks for. Default: 500.','I','MM02','0062093e-2204-5613-9b7d-718e3d0e1a53' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801314 OR Value='AIG_Setting_ReadTableMaxRows')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801314,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Limit riadkov readTable','Most rows of one readTable call, whatever the AI asks for. Default: 500.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801314 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801314,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Limit řádků readTable','Most rows of one readTable call, whatever the AI asks for. Default: 500.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801314 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801314,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'readTable sorkorlát','Most rows of one readTable call, whatever the AI asks for. Default: 500.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801314 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801314,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Límite de filas de readTable','Most rows of one readTable call, whatever the AI asks for. Default: 500.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801314 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801314 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801315,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_RagMinScore','Lowest match score','How similar (0 to 1) a knowledge text must be to the question to be used. Lower finds more, but less relevant texts. Default: 0.7.','I','MM02','a1ac3711-80ae-53e0-ab10-677f06037204' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801315 OR Value='AIG_Setting_RagMinScore')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801315,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Najnižšia zhoda','How similar (0 to 1) a knowledge text must be to the question to be used. Lower finds more, but less relevant texts. Default: 0.7.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801315 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801315,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Nejnižší shoda','How similar (0 to 1) a knowledge text must be to the question to be used. Lower finds more, but less relevant texts. Default: 0.7.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801315 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801315,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Legkisebb egyezés','How similar (0 to 1) a knowledge text must be to the question to be used. Lower finds more, but less relevant texts. Default: 0.7.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801315 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801315,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Puntuación mínima','How similar (0 to 1) a knowledge text must be to the question to be used. Lower finds more, but less relevant texts. Default: 0.7.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801315 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801315 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801316,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_RagMaxResults','Knowledge hits','Knowledge texts one search gives the AI. More gives more context and costs more tokens. Default: 5.','I','MM02','228c736b-2b54-5ee9-987b-0248aaeb1fed' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801316 OR Value='AIG_Setting_RagMaxResults')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801316,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Nájdené texty','Knowledge texts one search gives the AI. More gives more context and costs more tokens. Default: 5.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801316 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801316,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Nalezené texty','Knowledge texts one search gives the AI. More gives more context and costs more tokens. Default: 5.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801316 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801316,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Találatok','Knowledge texts one search gives the AI. More gives more context and costs more tokens. Default: 5.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801316 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801316,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Resultados de conocimiento','Knowledge texts one search gives the AI. More gives more context and costs more tokens. Default: 5.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801316 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801316 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801317,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_ChatMemoryMessages','Conversation memory (messages)','Messages of a conversation the AI sees with each question. More remembers more and costs more tokens. Default: 20.','I','MM02','983bd385-30fb-5891-afa8-00e203353816' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801317 OR Value='AIG_Setting_ChatMemoryMessages')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801317,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Pamäť konverzácie (správy)','Messages of a conversation the AI sees with each question. More remembers more and costs more tokens. Default: 20.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801317 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801317,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Paměť konverzace (zprávy)','Messages of a conversation the AI sees with each question. More remembers more and costs more tokens. Default: 20.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801317 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801317,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Beszélgetés memóriája (üzenetek)','Messages of a conversation the AI sees with each question. More remembers more and costs more tokens. Default: 20.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801317 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801317,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Memoria de la conversación (mensajes)','Messages of a conversation the AI sees with each question. More remembers more and costs more tokens. Default: 20.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801317 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801317 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801318,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_ChatStreaming','Show the answer while it is written','On: the chat shows the answer and the tool steps as they arrive. Off: the answer appears when it is complete. Default: on.','I','MM02','b5b1e5d5-d98b-552b-9158-976b1004f987' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801318 OR Value='AIG_Setting_ChatStreaming')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801318,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Zobrazovať odpoveď počas písania','On: the chat shows the answer and the tool steps as they arrive. Off: the answer appears when it is complete. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801318 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801318,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Zobrazovat odpověď během psaní','On: the chat shows the answer and the tool steps as they arrive. Off: the answer appears when it is complete. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801318 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801318,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Válasz megjelenítése írás közben','On: the chat shows the answer and the tool steps as they arrive. Off: the answer appears when it is complete. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801318 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801318,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Mostrar la respuesta mientras se escribe','On: the chat shows the answer and the tool steps as they arrive. Off: the answer appears when it is complete. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801318 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801318 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801319,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_McpServers','External MCP servers','External MCP servers whose tools the AI may use, with name, transport (stdio or http), command or url, and roles (ADR-049). Tenant only: which roles may use a server is its roles list. Was System Configurator AIG_MCP_SERVERS. Default: none.','I','MM02','67fd9fa6-5a4a-5608-b0a4-b236f921a2f1' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801319 OR Value='AIG_Setting_McpServers')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801319,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Externé MCP servery','External MCP servers whose tools the AI may use, with name, transport (stdio or http), command or url, and roles (ADR-049). Tenant only: which roles may use a server is its roles list. Was System Configurator AIG_MCP_SERVERS. Default: none.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801319 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801319,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Externí MCP servery','External MCP servers whose tools the AI may use, with name, transport (stdio or http), command or url, and roles (ADR-049). Tenant only: which roles may use a server is its roles list. Was System Configurator AIG_MCP_SERVERS. Default: none.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801319 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801319,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Külső MCP szerverek','External MCP servers whose tools the AI may use, with name, transport (stdio or http), command or url, and roles (ADR-049). Tenant only: which roles may use a server is its roles list. Was System Configurator AIG_MCP_SERVERS. Default: none.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801319 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801319,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Servidores MCP externos','External MCP servers whose tools the AI may use, with name, transport (stdio or http), command or url, and roles (ADR-049). Tenant only: which roles may use a server is its roles list. Was System Configurator AIG_MCP_SERVERS. Default: none.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801319 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801319 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801320,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_McpServerEnabled','MCP endpoint /ai-mcp','On: outside MCP clients (with a valid token and a role with AI access) may use this AI''s tools through /ai-mcp. Default: on.','I','MM02','02810190-e15d-5d34-9099-d35848aaade0' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801320 OR Value='AIG_Setting_McpServerEnabled')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801320,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'MCP endpoint /ai-mcp','On: outside MCP clients (with a valid token and a role with AI access) may use this AI''s tools through /ai-mcp. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801320 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801320,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'MCP endpoint /ai-mcp','On: outside MCP clients (with a valid token and a role with AI access) may use this AI''s tools through /ai-mcp. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801320 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801320,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'MCP végpont /ai-mcp','On: outside MCP clients (with a valid token and a role with AI access) may use this AI''s tools through /ai-mcp. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801320 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801320,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Endpoint MCP /ai-mcp','On: outside MCP clients (with a valid token and a role with AI access) may use this AI''s tools through /ai-mcp. Default: on.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801320 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801320 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801321,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_McpMaxRequestBytes','Largest MCP request (bytes)','Largest request /ai-mcp accepts. Was System Configurator AI_MCP_MAX_REQUEST_BYTES. Default: 1048576 (1 MB).','I','MM02','106d855a-f3b3-5adf-affa-afd9f85a2120' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801321 OR Value='AIG_Setting_McpMaxRequestBytes')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801321,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Najväčšia MCP požiadavka (bajty)','Largest request /ai-mcp accepts. Was System Configurator AI_MCP_MAX_REQUEST_BYTES. Default: 1048576 (1 MB).','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801321 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801321,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Největší MCP požadavek (bajty)','Largest request /ai-mcp accepts. Was System Configurator AI_MCP_MAX_REQUEST_BYTES. Default: 1048576 (1 MB).','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801321 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801321,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Legnagyobb MCP kérés (bájt)','Largest request /ai-mcp accepts. Was System Configurator AI_MCP_MAX_REQUEST_BYTES. Default: 1048576 (1 MB).','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801321 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801321,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Solicitud MCP máxima (bytes)','Largest request /ai-mcp accepts. Was System Configurator AI_MCP_MAX_REQUEST_BYTES. Default: 1048576 (1 MB).','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801321 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801321 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801322,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_Setting_McpMaxEmbeddedKb','Largest inline file (KB)','Largest file /ai-mcp returns inside the answer; larger files are only linked. Was System Configurator AI_MCP_MAX_EMBEDDED_KB. Default: 2048.','I','MM02','fda17ae0-43e7-5aa4-861d-6766e86747d9' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801322 OR Value='AIG_Setting_McpMaxEmbeddedKb')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801322,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Najväčší vložený súbor (KB)','Largest file /ai-mcp returns inside the answer; larger files are only linked. Was System Configurator AI_MCP_MAX_EMBEDDED_KB. Default: 2048.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801322 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801322,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Největší vložený soubor (KB)','Largest file /ai-mcp returns inside the answer; larger files are only linked. Was System Configurator AI_MCP_MAX_EMBEDDED_KB. Default: 2048.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801322 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801322,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Legnagyobb beágyazott fájl (KB)','Largest file /ai-mcp returns inside the answer; larger files are only linked. Was System Configurator AI_MCP_MAX_EMBEDDED_KB. Default: 2048.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801322 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801322,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Archivo incrustado máximo (KB)','Largest file /ai-mcp returns inside the answer; larger files are only linked. Was System Configurator AI_MCP_MAX_EMBEDDED_KB. Default: 2048.','N',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801322 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801322 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
--- Titles of the setting groups (x-field-group)
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801288,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_SettingGroup_Model','Model',NULL,'I','MM02','691e1675-4955-4788-ba80-901d00f4190b' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801288 OR Value='AIG_SettingGroup_Model')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801288,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Model',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801288 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801288,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Model',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801288 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801288,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Modell',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801288 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801288,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Modelo',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801288 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801288 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801289,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_SettingGroup_AWS','AWS Bedrock',NULL,'I','MM02','7a5d2197-1dd5-40f1-a357-77a5311182e8' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801289 OR Value='AIG_SettingGroup_AWS')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801289,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'AWS Bedrock',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801289 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801289,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'AWS Bedrock',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801289 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801289,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'AWS Bedrock',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801289 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801289,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'AWS Bedrock',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801289 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801289 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801290,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_SettingGroup_Local','Local behaviour',NULL,'I','MM02','4e32be84-b63f-4629-a82a-f6f0eb19922f' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801290 OR Value='AIG_SettingGroup_Local')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801290,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Správanie servera',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801290 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801290,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Chování serveru',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801290 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801290,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Szerver működése',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801290 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801290,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Comportamiento del servidor',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801290 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801290 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801323,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_SettingGroup_Queries','Data queries',NULL,'I','MM02','0ece6f09-4b22-5bae-b1e0-33df295de807' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801323 OR Value='AIG_SettingGroup_Queries')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801323,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Dopyty na dáta',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801323 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801323,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Dotazy na data',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801323 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801323,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Adatlekérdezések',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801323 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801323,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Consultas de datos',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801323 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801323 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801324,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_SettingGroup_Knowledge','Knowledge search',NULL,'I','MM02','c3319089-6643-5c91-a96f-8a93fe94805f' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801324 OR Value='AIG_SettingGroup_Knowledge')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801324,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Vyhľadávanie znalostí',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801324 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801324,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Vyhledávání znalostí',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801324 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801324,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Tudáskeresés',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801324 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801324,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Búsqueda de conocimiento',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801324 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801324 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801325,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_SettingGroup_Chat','Chat',NULL,'I','MM02','1b4b0ce1-2f9c-597a-81f2-dc2d0bd8fda8' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801325 OR Value='AIG_SettingGroup_Chat')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801325,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Chat',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801325 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801325,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Chat',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801325 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801325,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Csevegés',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801325 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801325,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'Chat',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801325 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801325 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU) SELECT 801326,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),'AIG_SettingGroup_Mcp','MCP',NULL,'I','MM02','c0f8593e-5298-5b19-b5d4-a2f1f84276f9' FROM dual WHERE NOT EXISTS (SELECT 1 FROM AD_Message WHERE AD_Message_ID=801326 OR Value='AIG_SettingGroup_Mcp')
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801326,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'MCP',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='sk_SK' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801326 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801326,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'MCP',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='cs_CZ' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801326 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801326,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'MCP',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='hu_HU' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801326 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT 801326,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,'MCP',NULL,'Y',generate_uuid() FROM AD_Language l WHERE l.AD_Language='es_CO' AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=801326 AND t.AD_Language=l.AD_Language)
-;
-
-INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU) SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,m.MsgText,m.MsgTip,'N',generate_uuid() FROM AD_Language l, AD_Message m WHERE m.AD_Message_ID=801326 AND l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N' AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
+-- Labels of the schema keys (x-label) and titles of the setting groups (x-field-group): one AD_Message each, then
+-- one translation per system language: sk_SK, cs_CZ, hu_HU and es_CO from the list, other languages a copy of the
+-- English text. The help text (MsgTip) stays English, so label translations are marked not translated.
+INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU)
+SELECT v.id,0,0,'Y',TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-12 16:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),v.val,v.txt,v.tip,'I','MM02',v.uu FROM (SELECT 801280 AS id,'AIG_Setting_Thinking' AS val,'Thinking' AS txt,'On: the model thinks before it answers, and the chat shows the thinking in the timeline. Only the streaming chat uses it, with Anthropic and AWS Bedrock (Claude). Thinking is billed as output and the answer starts later. Default: off.' AS tip,'c60b2f61-607d-4154-a64d-0f377e222e5d' AS uu FROM dual
+  UNION ALL SELECT 801281 AS id,'AIG_Setting_Effort' AS val,'Effort' AS txt,'How much the model thinks and works on an answer: low for short lookups, high for analysis. Higher effort costs more and takes longer. Empty: the model''s default.' AS tip,'5f1c08ee-bc58-41ff-bf16-387b64ac0088' AS uu FROM dual
+  UNION ALL SELECT 801282 AS id,'AIG_Setting_MaxTokens' AS val,'Answer length (tokens)' AS txt,'The longest answer in tokens (about 0.75 words each). With thinking on, the thinking comes on top. Default: 4096.' AS tip,'35e135aa-b024-490b-814a-56693d82d795' AS uu FROM dual
+  UNION ALL SELECT 801283 AS id,'AIG_Setting_Temperature' AS val,'Temperature' AS txt,'Randomness of the answer, 0 to 1: lower is more predictable. Used only by models that accept it; with thinking on it is 1. Default: 0.7.' AS tip,'5ff8ff48-0f41-45c4-89a4-baf0c33b292d' AS uu FROM dual
+  UNION ALL SELECT 801284 AS id,'AIG_Setting_Region' AS val,'AWS region' AS txt,'AWS Bedrock region, e.g. eu-central-1. Overrides a region at the end of the API key (accessKeyId:secretAccessKey:region). Default: the region in the API key, else us-east-1.' AS tip,'a3219025-87fa-4254-9353-b9a85423a8e8' AS uu FROM dual
+  UNION ALL SELECT 801285 AS id,'AIG_Setting_TimeoutSeconds' AS val,'Timeout (seconds)' AS txt,'How long this server waits for the model''s answer before it gives up. Raise it for long answers with thinking. Default: 300.' AS tip,'701397c8-a369-4c80-bbe8-e62e3606de1b' AS uu FROM dual
+  UNION ALL SELECT 801286 AS id,'AIG_Setting_EmbeddingModel' AS val,'Embedding model' AS txt,'Model that turns text into vectors for the knowledge search (RAG). It must give 1024 dimensions. Default: amazon.titan-embed-text-v2:0 (AWS Bedrock and Anthropic), text-embedding-3-small (AI Hub), nomic-embed-text (Ollama).' AS tip,'e04bac75-ddec-4986-9143-039c93caf9f3' AS uu FROM dual
+  UNION ALL SELECT 801287 AS id,'AIG_Setting_LogRequests' AS val,'Log requests' AS txt,'Writes each request and answer, prompts and ERP data included, to the server log. For troubleshooting only; turn it off again. Default: off.' AS tip,'fadafdfd-fd90-4ba1-abe2-cb92b94aca77' AS uu FROM dual
+  UNION ALL SELECT 801309 AS id,'AIG_Setting_QueryDatabaseEnabled' AS val,'Free SQL' AS txt,'Lets the AI write its own SQL (queryDatabase, searchRecords) for sums, counts and grouping. Off: the AI reads data only through readTable. Was System Configurator AIG_QUERY_DATABASE_ENABLED. Default: on.' AS tip,'85a53466-e1d5-5b6d-8ee7-eb2dc944d533' AS uu FROM dual
+  UNION ALL SELECT 801310 AS id,'AIG_Setting_QueryMaxRows' AS val,'Rows per query' AS txt,'Most rows one free SQL query or a chart context returns to the AI. Default: 100.' AS tip,'99a5a41a-ee7c-543d-b33d-1c0e86d54925' AS uu FROM dual
+  UNION ALL SELECT 801311 AS id,'AIG_Setting_QueryTimeoutSeconds' AS val,'Query timeout (seconds)' AS txt,'How long one database query of the AI may run before it is stopped. Default: 5.' AS tip,'af6da899-5fd1-5406-a5f7-ec2db2ac051c' AS uu FROM dual
+  UNION ALL SELECT 801312 AS id,'AIG_Setting_QueryMaxFailures' AS val,'Failed queries before stop' AS txt,'Failed data tool calls in a row before the AI stops and tells the user. Default: 6.' AS tip,'4e276bfc-b504-5a15-aed0-4bfe78435471' AS uu FROM dual
+  UNION ALL SELECT 801313 AS id,'AIG_Setting_ReadTableDefaultRows' AS val,'readTable rows' AS txt,'Rows the readTable tool returns when the AI asks for no number. Default: 50.' AS tip,'e2c77ff1-8d64-51eb-b4a4-b56df85c0027' AS uu FROM dual
+  UNION ALL SELECT 801314 AS id,'AIG_Setting_ReadTableMaxRows' AS val,'readTable row limit' AS txt,'Most rows of one readTable call, whatever the AI asks for. Default: 500.' AS tip,'0062093e-2204-5613-9b7d-718e3d0e1a53' AS uu FROM dual
+  UNION ALL SELECT 801315 AS id,'AIG_Setting_RagMinScore' AS val,'Lowest match score' AS txt,'How similar (0 to 1) a knowledge text must be to the question to be used. Lower finds more, but less relevant texts. Default: 0.7.' AS tip,'a1ac3711-80ae-53e0-ab10-677f06037204' AS uu FROM dual
+  UNION ALL SELECT 801316 AS id,'AIG_Setting_RagMaxResults' AS val,'Knowledge hits' AS txt,'Knowledge texts one search gives the AI. More gives more context and costs more tokens. Default: 5.' AS tip,'228c736b-2b54-5ee9-987b-0248aaeb1fed' AS uu FROM dual
+  UNION ALL SELECT 801317 AS id,'AIG_Setting_ChatMemoryMessages' AS val,'Conversation memory (messages)' AS txt,'Messages of a conversation the AI sees with each question. More remembers more and costs more tokens. Default: 20.' AS tip,'983bd385-30fb-5891-afa8-00e203353816' AS uu FROM dual
+  UNION ALL SELECT 801318 AS id,'AIG_Setting_ChatStreaming' AS val,'Show the answer while it is written' AS txt,'On: the chat shows the answer and the tool steps as they arrive. Off: the answer appears when it is complete. Default: on.' AS tip,'b5b1e5d5-d98b-552b-9158-976b1004f987' AS uu FROM dual
+  UNION ALL SELECT 801319 AS id,'AIG_Setting_McpServers' AS val,'External MCP servers' AS txt,'External MCP servers whose tools the AI may use, with name, transport (stdio or http), command or url, and roles (ADR-049). Tenant only: which roles may use a server is its roles list. Was System Configurator AIG_MCP_SERVERS. Default: none.' AS tip,'67fd9fa6-5a4a-5608-b0a4-b236f921a2f1' AS uu FROM dual
+  UNION ALL SELECT 801320 AS id,'AIG_Setting_McpServerEnabled' AS val,'MCP endpoint /ai-mcp' AS txt,'On: outside MCP clients (with a valid token and a role with AI access) may use this AI''s tools through /ai-mcp. Default: on.' AS tip,'02810190-e15d-5d34-9099-d35848aaade0' AS uu FROM dual
+  UNION ALL SELECT 801321 AS id,'AIG_Setting_McpMaxRequestBytes' AS val,'Largest MCP request (bytes)' AS txt,'Largest request /ai-mcp accepts. Was System Configurator AI_MCP_MAX_REQUEST_BYTES. Default: 1048576 (1 MB).' AS tip,'106d855a-f3b3-5adf-affa-afd9f85a2120' AS uu FROM dual
+  UNION ALL SELECT 801322 AS id,'AIG_Setting_McpMaxEmbeddedKb' AS val,'Largest inline file (KB)' AS txt,'Largest file /ai-mcp returns inside the answer; larger files are only linked. Was System Configurator AI_MCP_MAX_EMBEDDED_KB. Default: 2048.' AS tip,'fda17ae0-43e7-5aa4-861d-6766e86747d9' AS uu FROM dual
+  UNION ALL SELECT 801288 AS id,'AIG_SettingGroup_Model' AS val,'Model' AS txt,NULL AS tip,'691e1675-4955-4788-ba80-901d00f4190b' AS uu FROM dual
+  UNION ALL SELECT 801289 AS id,'AIG_SettingGroup_AWS' AS val,'AWS Bedrock' AS txt,NULL AS tip,'7a5d2197-1dd5-40f1-a357-77a5311182e8' AS uu FROM dual
+  UNION ALL SELECT 801290 AS id,'AIG_SettingGroup_Local' AS val,'Local behaviour' AS txt,NULL AS tip,'4e32be84-b63f-4629-a82a-f6f0eb19922f' AS uu FROM dual
+  UNION ALL SELECT 801323 AS id,'AIG_SettingGroup_Queries' AS val,'Data queries' AS txt,NULL AS tip,'0ece6f09-4b22-5bae-b1e0-33df295de807' AS uu FROM dual
+  UNION ALL SELECT 801324 AS id,'AIG_SettingGroup_Knowledge' AS val,'Knowledge search' AS txt,NULL AS tip,'c3319089-6643-5c91-a96f-8a93fe94805f' AS uu FROM dual
+  UNION ALL SELECT 801325 AS id,'AIG_SettingGroup_Chat' AS val,'Chat' AS txt,NULL AS tip,'1b4b0ce1-2f9c-597a-81f2-dc2d0bd8fda8' AS uu FROM dual
+  UNION ALL SELECT 801326 AS id,'AIG_SettingGroup_Mcp' AS val,'MCP' AS txt,NULL AS tip,'c0f8593e-5298-5b19-b5d4-a2f1f84276f9' AS uu FROM dual) v
+WHERE NOT EXISTS (SELECT 1 FROM AD_Message m WHERE m.AD_Message_ID=v.id OR m.Value=v.val)
+;
+
+INSERT INTO AD_Message_Trl (AD_Message_ID,AD_Language,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,MsgText,MsgTip,IsTranslated,AD_Message_Trl_UU)
+SELECT m.AD_Message_ID,l.AD_Language,0,0,'Y',SYSDATE,100,SYSDATE,100,COALESCE(v.txt,m.MsgText),m.MsgTip,
+  CASE WHEN v.txt IS NOT NULL AND m.MsgTip IS NULL THEN 'Y' ELSE 'N' END,generate_uuid()
+FROM AD_Message m JOIN AD_Language l ON l.IsActive='Y' AND l.IsSystemLanguage='Y' AND l.IsBaseLanguage='N'
+LEFT JOIN (SELECT 801280 AS id,'sk_SK' AS lang,'Premýšľanie' AS txt FROM dual
+  UNION ALL SELECT 801280 AS id,'cs_CZ' AS lang,'Přemýšlení' AS txt FROM dual
+  UNION ALL SELECT 801280 AS id,'hu_HU' AS lang,'Gondolkodás' AS txt FROM dual
+  UNION ALL SELECT 801280 AS id,'es_CO' AS lang,'Razonamiento' AS txt FROM dual
+  UNION ALL SELECT 801281 AS id,'sk_SK' AS lang,'Úsilie' AS txt FROM dual
+  UNION ALL SELECT 801281 AS id,'cs_CZ' AS lang,'Úsilí' AS txt FROM dual
+  UNION ALL SELECT 801281 AS id,'hu_HU' AS lang,'Erőfeszítés' AS txt FROM dual
+  UNION ALL SELECT 801281 AS id,'es_CO' AS lang,'Esfuerzo' AS txt FROM dual
+  UNION ALL SELECT 801282 AS id,'sk_SK' AS lang,'Dĺžka odpovede (tokeny)' AS txt FROM dual
+  UNION ALL SELECT 801282 AS id,'cs_CZ' AS lang,'Délka odpovědi (tokeny)' AS txt FROM dual
+  UNION ALL SELECT 801282 AS id,'hu_HU' AS lang,'Válasz hossza (token)' AS txt FROM dual
+  UNION ALL SELECT 801282 AS id,'es_CO' AS lang,'Longitud de la respuesta (tokens)' AS txt FROM dual
+  UNION ALL SELECT 801283 AS id,'sk_SK' AS lang,'Teplota' AS txt FROM dual
+  UNION ALL SELECT 801283 AS id,'cs_CZ' AS lang,'Teplota' AS txt FROM dual
+  UNION ALL SELECT 801283 AS id,'hu_HU' AS lang,'Hőmérséklet' AS txt FROM dual
+  UNION ALL SELECT 801283 AS id,'es_CO' AS lang,'Temperatura' AS txt FROM dual
+  UNION ALL SELECT 801284 AS id,'sk_SK' AS lang,'Región AWS' AS txt FROM dual
+  UNION ALL SELECT 801284 AS id,'cs_CZ' AS lang,'Region AWS' AS txt FROM dual
+  UNION ALL SELECT 801284 AS id,'hu_HU' AS lang,'AWS régió' AS txt FROM dual
+  UNION ALL SELECT 801284 AS id,'es_CO' AS lang,'Región de AWS' AS txt FROM dual
+  UNION ALL SELECT 801285 AS id,'sk_SK' AS lang,'Časový limit (sekundy)' AS txt FROM dual
+  UNION ALL SELECT 801285 AS id,'cs_CZ' AS lang,'Časový limit (sekundy)' AS txt FROM dual
+  UNION ALL SELECT 801285 AS id,'hu_HU' AS lang,'Időkorlát (másodperc)' AS txt FROM dual
+  UNION ALL SELECT 801285 AS id,'es_CO' AS lang,'Tiempo de espera (segundos)' AS txt FROM dual
+  UNION ALL SELECT 801286 AS id,'sk_SK' AS lang,'Model pre vektory' AS txt FROM dual
+  UNION ALL SELECT 801286 AS id,'cs_CZ' AS lang,'Model pro vektory' AS txt FROM dual
+  UNION ALL SELECT 801286 AS id,'hu_HU' AS lang,'Vektorizáló modell' AS txt FROM dual
+  UNION ALL SELECT 801286 AS id,'es_CO' AS lang,'Modelo de embeddings' AS txt FROM dual
+  UNION ALL SELECT 801287 AS id,'sk_SK' AS lang,'Zapisovať požiadavky do logu' AS txt FROM dual
+  UNION ALL SELECT 801287 AS id,'cs_CZ' AS lang,'Zapisovat požadavky do logu' AS txt FROM dual
+  UNION ALL SELECT 801287 AS id,'hu_HU' AS lang,'Kérések naplózása' AS txt FROM dual
+  UNION ALL SELECT 801287 AS id,'es_CO' AS lang,'Registrar solicitudes' AS txt FROM dual
+  UNION ALL SELECT 801309 AS id,'sk_SK' AS lang,'Voľné SQL' AS txt FROM dual
+  UNION ALL SELECT 801309 AS id,'cs_CZ' AS lang,'Volné SQL' AS txt FROM dual
+  UNION ALL SELECT 801309 AS id,'hu_HU' AS lang,'Szabad SQL' AS txt FROM dual
+  UNION ALL SELECT 801309 AS id,'es_CO' AS lang,'SQL libre' AS txt FROM dual
+  UNION ALL SELECT 801310 AS id,'sk_SK' AS lang,'Riadky na dopyt' AS txt FROM dual
+  UNION ALL SELECT 801310 AS id,'cs_CZ' AS lang,'Řádky na dotaz' AS txt FROM dual
+  UNION ALL SELECT 801310 AS id,'hu_HU' AS lang,'Sorok lekérdezésenként' AS txt FROM dual
+  UNION ALL SELECT 801310 AS id,'es_CO' AS lang,'Filas por consulta' AS txt FROM dual
+  UNION ALL SELECT 801311 AS id,'sk_SK' AS lang,'Časový limit dopytu (sekundy)' AS txt FROM dual
+  UNION ALL SELECT 801311 AS id,'cs_CZ' AS lang,'Časový limit dotazu (sekundy)' AS txt FROM dual
+  UNION ALL SELECT 801311 AS id,'hu_HU' AS lang,'Lekérdezés időkorlátja (másodperc)' AS txt FROM dual
+  UNION ALL SELECT 801311 AS id,'es_CO' AS lang,'Tiempo máximo de consulta (segundos)' AS txt FROM dual
+  UNION ALL SELECT 801312 AS id,'sk_SK' AS lang,'Neúspešné dopyty pred zastavením' AS txt FROM dual
+  UNION ALL SELECT 801312 AS id,'cs_CZ' AS lang,'Neúspěšné dotazy před zastavením' AS txt FROM dual
+  UNION ALL SELECT 801312 AS id,'hu_HU' AS lang,'Sikertelen lekérdezések leállás előtt' AS txt FROM dual
+  UNION ALL SELECT 801312 AS id,'es_CO' AS lang,'Consultas fallidas antes de detenerse' AS txt FROM dual
+  UNION ALL SELECT 801313 AS id,'sk_SK' AS lang,'Riadky readTable' AS txt FROM dual
+  UNION ALL SELECT 801313 AS id,'cs_CZ' AS lang,'Řádky readTable' AS txt FROM dual
+  UNION ALL SELECT 801313 AS id,'hu_HU' AS lang,'readTable sorok' AS txt FROM dual
+  UNION ALL SELECT 801313 AS id,'es_CO' AS lang,'Filas de readTable' AS txt FROM dual
+  UNION ALL SELECT 801314 AS id,'sk_SK' AS lang,'Limit riadkov readTable' AS txt FROM dual
+  UNION ALL SELECT 801314 AS id,'cs_CZ' AS lang,'Limit řádků readTable' AS txt FROM dual
+  UNION ALL SELECT 801314 AS id,'hu_HU' AS lang,'readTable sorkorlát' AS txt FROM dual
+  UNION ALL SELECT 801314 AS id,'es_CO' AS lang,'Límite de filas de readTable' AS txt FROM dual
+  UNION ALL SELECT 801315 AS id,'sk_SK' AS lang,'Najnižšia zhoda' AS txt FROM dual
+  UNION ALL SELECT 801315 AS id,'cs_CZ' AS lang,'Nejnižší shoda' AS txt FROM dual
+  UNION ALL SELECT 801315 AS id,'hu_HU' AS lang,'Legkisebb egyezés' AS txt FROM dual
+  UNION ALL SELECT 801315 AS id,'es_CO' AS lang,'Puntuación mínima' AS txt FROM dual
+  UNION ALL SELECT 801316 AS id,'sk_SK' AS lang,'Nájdené texty' AS txt FROM dual
+  UNION ALL SELECT 801316 AS id,'cs_CZ' AS lang,'Nalezené texty' AS txt FROM dual
+  UNION ALL SELECT 801316 AS id,'hu_HU' AS lang,'Találatok' AS txt FROM dual
+  UNION ALL SELECT 801316 AS id,'es_CO' AS lang,'Resultados de conocimiento' AS txt FROM dual
+  UNION ALL SELECT 801317 AS id,'sk_SK' AS lang,'Pamäť konverzácie (správy)' AS txt FROM dual
+  UNION ALL SELECT 801317 AS id,'cs_CZ' AS lang,'Paměť konverzace (zprávy)' AS txt FROM dual
+  UNION ALL SELECT 801317 AS id,'hu_HU' AS lang,'Beszélgetés memóriája (üzenetek)' AS txt FROM dual
+  UNION ALL SELECT 801317 AS id,'es_CO' AS lang,'Memoria de la conversación (mensajes)' AS txt FROM dual
+  UNION ALL SELECT 801318 AS id,'sk_SK' AS lang,'Zobrazovať odpoveď počas písania' AS txt FROM dual
+  UNION ALL SELECT 801318 AS id,'cs_CZ' AS lang,'Zobrazovat odpověď během psaní' AS txt FROM dual
+  UNION ALL SELECT 801318 AS id,'hu_HU' AS lang,'Válasz megjelenítése írás közben' AS txt FROM dual
+  UNION ALL SELECT 801318 AS id,'es_CO' AS lang,'Mostrar la respuesta mientras se escribe' AS txt FROM dual
+  UNION ALL SELECT 801319 AS id,'sk_SK' AS lang,'Externé MCP servery' AS txt FROM dual
+  UNION ALL SELECT 801319 AS id,'cs_CZ' AS lang,'Externí MCP servery' AS txt FROM dual
+  UNION ALL SELECT 801319 AS id,'hu_HU' AS lang,'Külső MCP szerverek' AS txt FROM dual
+  UNION ALL SELECT 801319 AS id,'es_CO' AS lang,'Servidores MCP externos' AS txt FROM dual
+  UNION ALL SELECT 801320 AS id,'sk_SK' AS lang,'MCP endpoint /ai-mcp' AS txt FROM dual
+  UNION ALL SELECT 801320 AS id,'cs_CZ' AS lang,'MCP endpoint /ai-mcp' AS txt FROM dual
+  UNION ALL SELECT 801320 AS id,'hu_HU' AS lang,'MCP végpont /ai-mcp' AS txt FROM dual
+  UNION ALL SELECT 801320 AS id,'es_CO' AS lang,'Endpoint MCP /ai-mcp' AS txt FROM dual
+  UNION ALL SELECT 801321 AS id,'sk_SK' AS lang,'Najväčšia MCP požiadavka (bajty)' AS txt FROM dual
+  UNION ALL SELECT 801321 AS id,'cs_CZ' AS lang,'Největší MCP požadavek (bajty)' AS txt FROM dual
+  UNION ALL SELECT 801321 AS id,'hu_HU' AS lang,'Legnagyobb MCP kérés (bájt)' AS txt FROM dual
+  UNION ALL SELECT 801321 AS id,'es_CO' AS lang,'Solicitud MCP máxima (bytes)' AS txt FROM dual
+  UNION ALL SELECT 801322 AS id,'sk_SK' AS lang,'Najväčší vložený súbor (KB)' AS txt FROM dual
+  UNION ALL SELECT 801322 AS id,'cs_CZ' AS lang,'Největší vložený soubor (KB)' AS txt FROM dual
+  UNION ALL SELECT 801322 AS id,'hu_HU' AS lang,'Legnagyobb beágyazott fájl (KB)' AS txt FROM dual
+  UNION ALL SELECT 801322 AS id,'es_CO' AS lang,'Archivo incrustado máximo (KB)' AS txt FROM dual
+  UNION ALL SELECT 801288 AS id,'sk_SK' AS lang,'Model' AS txt FROM dual
+  UNION ALL SELECT 801288 AS id,'cs_CZ' AS lang,'Model' AS txt FROM dual
+  UNION ALL SELECT 801288 AS id,'hu_HU' AS lang,'Modell' AS txt FROM dual
+  UNION ALL SELECT 801288 AS id,'es_CO' AS lang,'Modelo' AS txt FROM dual
+  UNION ALL SELECT 801289 AS id,'sk_SK' AS lang,'AWS Bedrock' AS txt FROM dual
+  UNION ALL SELECT 801289 AS id,'cs_CZ' AS lang,'AWS Bedrock' AS txt FROM dual
+  UNION ALL SELECT 801289 AS id,'hu_HU' AS lang,'AWS Bedrock' AS txt FROM dual
+  UNION ALL SELECT 801289 AS id,'es_CO' AS lang,'AWS Bedrock' AS txt FROM dual
+  UNION ALL SELECT 801290 AS id,'sk_SK' AS lang,'Správanie servera' AS txt FROM dual
+  UNION ALL SELECT 801290 AS id,'cs_CZ' AS lang,'Chování serveru' AS txt FROM dual
+  UNION ALL SELECT 801290 AS id,'hu_HU' AS lang,'Szerver működése' AS txt FROM dual
+  UNION ALL SELECT 801290 AS id,'es_CO' AS lang,'Comportamiento del servidor' AS txt FROM dual
+  UNION ALL SELECT 801323 AS id,'sk_SK' AS lang,'Dopyty na dáta' AS txt FROM dual
+  UNION ALL SELECT 801323 AS id,'cs_CZ' AS lang,'Dotazy na data' AS txt FROM dual
+  UNION ALL SELECT 801323 AS id,'hu_HU' AS lang,'Adatlekérdezések' AS txt FROM dual
+  UNION ALL SELECT 801323 AS id,'es_CO' AS lang,'Consultas de datos' AS txt FROM dual
+  UNION ALL SELECT 801324 AS id,'sk_SK' AS lang,'Vyhľadávanie znalostí' AS txt FROM dual
+  UNION ALL SELECT 801324 AS id,'cs_CZ' AS lang,'Vyhledávání znalostí' AS txt FROM dual
+  UNION ALL SELECT 801324 AS id,'hu_HU' AS lang,'Tudáskeresés' AS txt FROM dual
+  UNION ALL SELECT 801324 AS id,'es_CO' AS lang,'Búsqueda de conocimiento' AS txt FROM dual
+  UNION ALL SELECT 801325 AS id,'sk_SK' AS lang,'Chat' AS txt FROM dual
+  UNION ALL SELECT 801325 AS id,'cs_CZ' AS lang,'Chat' AS txt FROM dual
+  UNION ALL SELECT 801325 AS id,'hu_HU' AS lang,'Csevegés' AS txt FROM dual
+  UNION ALL SELECT 801325 AS id,'es_CO' AS lang,'Chat' AS txt FROM dual
+  UNION ALL SELECT 801326 AS id,'sk_SK' AS lang,'MCP' AS txt FROM dual
+  UNION ALL SELECT 801326 AS id,'cs_CZ' AS lang,'MCP' AS txt FROM dual
+  UNION ALL SELECT 801326 AS id,'hu_HU' AS lang,'MCP' AS txt FROM dual
+  UNION ALL SELECT 801326 AS id,'es_CO' AS lang,'MCP' AS txt FROM dual) v
+  ON v.id=m.AD_Message_ID AND v.lang=l.AD_Language
+WHERE m.AD_Message_ID IN (801280,801281,801282,801283,801284,801285,801286,801287,801309,801310,801311,801312,801313,801314,801315,801316,801317,801318,801319,801320,801321,801322,801288,801289,801290,801323,801324,801325,801326)
+AND NOT EXISTS (SELECT 1 FROM AD_Message_Trl t WHERE t.AD_Message_ID=m.AD_Message_ID AND t.AD_Language=l.AD_Language)
 ;
 
 -- Move the former System Configurator entries into AI settings documents (ai.settings on AD_Client): one document
