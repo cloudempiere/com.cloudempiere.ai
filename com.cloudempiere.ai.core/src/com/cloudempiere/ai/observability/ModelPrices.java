@@ -19,6 +19,8 @@ import java.sql.Timestamp;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.compiere.model.Query;
 import org.compiere.util.CLogger;
@@ -28,12 +30,13 @@ import com.cloudempiere.ai.model.I_AIG_ModelPricing;
 import com.cloudempiere.ai.model.MAIModelPricing;
 
 /**
- * Token prices of AI models (ADR-013, CLD-3135): from {@code AIG_ModelPricing} when a row matches, else built-in
- * list prices. Costs are in microdollars (1 USD = 1,000,000), as {@code AIG_UsageMetrics.CostAmt} stores them.
+ * Token prices of AI models (ADR-013, CLD-3135): from {@code AIG_ModelPricing} only; the plugin holds no prices
+ * (CLD-3145, ADR-070). A model without a row costs 0, with a warning, and budgets do not count it. Costs are in
+ * microdollars (1 USD = 1,000,000), as {@code AIG_UsageMetrics.CostAmt} stores them.
  *
  * <p>Matching a pricing row: active, of the tenant or System (the tenant's wins on a tie), {@code ValidFrom} not in the future, the provider empty
- * or equal, and {@code ModelName} equal to the model or a prefix of it ({@code claude-sonnet-4} prices
- * {@code claude-sonnet-4-20250514}). The longest name, then the latest {@code ValidFrom}, wins. Prices are taken as
+ * or equal, and {@code ModelName} contained in the model ID, case ignored ({@code claude-sonnet-4} prices
+ * {@code claude-sonnet-4-20250514} and {@code eu.anthropic.claude-sonnet-4-5-20250929-v1:0}). The longest name, then the latest {@code ValidFrom}, wins. Prices are taken as
  * USD per million tokens; {@code C_Currency_ID} is not converted.
  */
 public final class ModelPrices {
@@ -66,40 +69,14 @@ public final class ModelPrices {
         return cost.setScale(0, RoundingMode.CEILING).longValueExact();
     }
 
-    /**
-     * Built-in list prices (USD per million tokens) for when no {@code AIG_ModelPricing} row matches; the values
-     * {@code AIService} had hard-coded before CLD-3135.
-     */
-    public static Rates defaultRates(String modelName) {
-        String m = modelName == null ? "" : modelName.toLowerCase(Locale.ROOT);
-        if (m.contains("embed")) {
-            // Bedrock Titan text embeddings v2, OpenAI text-embedding-3-small: input only (CLD-3136)
-            return rates("0.02", "0");
-        } else if (m.contains("opus-5-5")) {
-            // Claude 5.5, Anthropic API list prices (CLD-3145); also matches Bedrock IDs such as global.anthropic.claude-opus-5-5
-            return rates("4", "20");
-        } else if (m.contains("sonnet-5-5")) {
-            return rates("2", "10");
-        } else if (m.contains("haiku-5-5")) {
-            return rates("0.10", "0.50");
-        } else if (m.contains("opus")) {
-            return rates("15", "75");
-        } else if (m.contains("haiku")) {
-            return rates("0.25", "1.25");
-        } else if (m.contains("sonnet") || m.contains("claude")) {
-            return rates("3", "15");
-        } else if (m.contains("gpt-4o-mini")) {
-            return rates("0.15", "0.6");
-        } else if (m.contains("gpt-4")) {
-            return rates("5", "15");
-        } else if (m.contains("llama") || m.contains("mistral") || m.contains("ollama")) {
-            return rates("0", "0");
-        }
-        return rates("3", "15");
-    }
+    /** No price: the model has no AIG_ModelPricing row */
+    public static final String NO_PRICE = "no AIG_ModelPricing row";
+
+    /** Models already reported without a price, so the log says it once per model */
+    private static final Set<String> unpriced = ConcurrentHashMap.newKeySet();
 
     /**
-     * Rates for a model: the best matching {@code AIG_ModelPricing} row, else {@link #defaultRates(String)}.
+     * Rates for a model: the best matching {@code AIG_ModelPricing} row, else 0 ({@link #NO_PRICE}).
      */
     public static Rates forModel(Properties ctx, int providerId, String modelName, String trxName) {
         if (modelName != null && !modelName.isEmpty()) {
@@ -113,7 +90,23 @@ public final class ModelPrices {
                 log.warning("AIG_ModelPricing lookup failed for " + modelName + ": " + e.getMessage());
             }
         }
-        return defaultRates(modelName);
+        if (modelName != null && unpriced.add(modelName)) {
+            log.warning("No AIG_ModelPricing row matches model " + modelName + ": its tokens cost 0 and budgets do not"
+                + " count them. Add a row in the AI Model Pricing window.");
+        }
+        return new Rates(BigDecimal.ZERO, BigDecimal.ZERO, NO_PRICE);
+    }
+
+    /**
+     * @param rowName   {@code AIG_ModelPricing.ModelName}
+     * @param modelName the model ID used
+     * @return whether the row prices the model: its name is part of the ID, case ignored
+     */
+    public static boolean matches(String rowName, String modelName) {
+        if (rowName == null || rowName.isBlank() || modelName == null) {
+            return false;
+        }
+        return modelName.toLowerCase(Locale.ROOT).contains(rowName.trim().toLowerCase(Locale.ROOT));
     }
 
     private static MAIModelPricing bestMatch(Properties ctx, int providerId, String modelName, String trxName) {
@@ -122,11 +115,9 @@ public final class ModelPrices {
                 + " AND (COALESCE(AIG_Provider_ID,0)=0 OR AIG_Provider_ID=?)", trxName)
             .setParameters(Env.getAD_Client_ID(ctx), new Timestamp(System.currentTimeMillis()), providerId)
             .list();
-        String model = modelName.toLowerCase(Locale.ROOT);
         MAIModelPricing best = null;
         for (MAIModelPricing row : rows) {
-            String name = row.getModelName() == null ? "" : row.getModelName().toLowerCase(Locale.ROOT);
-            if (name.isEmpty() || !model.startsWith(name)) {
+            if (!matches(row.getModelName(), modelName)) {
                 continue;
             }
             if (best == null || isBetter(row, best)) {
@@ -148,10 +139,6 @@ public final class ModelPrices {
         Timestamp va = a.getValidFrom();
         Timestamp vb = b.getValidFrom();
         return va != null && (vb == null || va.after(vb));
-    }
-
-    private static Rates rates(String in, String out) {
-        return new Rates(new BigDecimal(in), new BigDecimal(out), "built-in");
     }
 
     /** Microdollars to whole cents, rounded up; budgets count in cents. */

@@ -2153,7 +2153,7 @@ public class AIService implements IAIService {
         if (modelName != null && !modelName.isBlank()) {
             return modelName.trim();
         }
-        return AIDefaults.chatModel(provider.getAIGProviderType());
+        return "unknown";   // no model: the provider cannot build one either (ADR-070)
     }
 
     // ========================================================================

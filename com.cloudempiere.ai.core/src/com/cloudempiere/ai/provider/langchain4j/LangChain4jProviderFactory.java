@@ -2,7 +2,6 @@ package com.cloudempiere.ai.provider.langchain4j;
 
 import java.time.Duration;
 import com.cloudempiere.ai.settings.AIDefaults;
-import com.cloudempiere.ai.settings.ModelRules;
 import com.cloudempiere.ai.settings.ProviderSettings;
 import java.util.HashMap;
 import java.util.Map;
@@ -322,9 +321,9 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         if (baseUrl == null) {
             baseUrl = resolveBaseUrl(config);
         }
+        requireModel(config, modelName);
 
-        log.info("Creating LangChain4j model for provider: " + providerType +
-                (modelName != null ? ", model: " + modelName : " (using default model)"));
+        log.info("Creating LangChain4j model for provider: " + providerType + ", model: " + modelName);
 
         return requireDefinition(providerType, "Chat model")
             .chatModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl, config.getProviderSettings()));
@@ -353,15 +352,15 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         if (baseUrl == null) {
             baseUrl = resolveBaseUrl(config);
         }
+        requireModel(config, modelName);
 
-        log.info("Creating LangChain4j streaming model for provider: " + providerType +
-                (modelName != null ? ", model: " + modelName : " (using default model)"));
+        log.info("Creating LangChain4j streaming model for provider: " + providerType + ", model: " + modelName);
 
         // Thinking only in streaming: the streaming chat shows it in the timeline, the other paths would pay for it unseen
         ProviderSettings settings = config.getProviderSettings();
-        if (settings.thinking()) {
-            log.warning("Streaming model for provider " + config.getAIG_Provider_ID() + " with thinking, budget "
-                + settings.thinkingBudget() + " tokens");
+        if (settings.thinks()) {
+            log.warning("Streaming model for provider " + config.getAIG_Provider_ID() + " with thinking "
+                + settings.thinking() + ", up to " + settings.thinkingTokens() + " thinking tokens");
         }
         return requireDefinition(providerType, "Streaming")
             .streamingChatModel().apply(new ResolvedConfig(apiKey, modelName, baseUrl, settings));
@@ -459,6 +458,17 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     /**
      * Resolve model name from config, returning null if empty.
      */
+    /**
+     * Every provider names its model (CLD-3145, ADR-070): the plugin holds no model names, as it cannot know which
+     * models a provider, a hub or a region offers.
+     */
+    static void requireModel(MAIProvider config, String modelName) {
+        if (modelName == null || modelName.isBlank()) {
+            throw new IllegalArgumentException("AI provider " + config.getAIG_Provider_ID() + " (" + config.getName()
+                + ") has no model. Set Model Name in the AI Provider window to a model ID the provider accepts.");
+        }
+    }
+
     private static String resolveModelName(MAIProvider config) {
         String modelName = config.getModelName();
         if (modelName != null && modelName.trim().isEmpty()) {
@@ -501,7 +511,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             .baseUrl(normalizeUrl(rc.baseUrl()))
             .apiKey(rc.apiKey())
             .modelName(rc.modelName())
-            .temperature(temperature(rc.modelName(), ps))
+            .temperature(ps.temperature())
             .maxTokens(ps.answerMaxTokens())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
@@ -518,18 +528,6 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             throw new IllegalArgumentException(
                 "AI Hub API key not configured. Set APIKey (bearer token) in AIG_Provider.");
         }
-        requireAIHubModel(rc.modelName());
-    }
-
-    /**
-     * The AI Hub has no default model (CLD-3145): it forwards the name to its backend (Anthropic, Bedrock, ...), whose
-     * IDs differ, so the provider must name one, e.g. eu.anthropic.claude-opus-5-5 for a hub in front of Bedrock.
-     */
-    private static void requireAIHubModel(String modelName) {
-        if (modelName == null || modelName.isBlank()) {
-            throw new IllegalArgumentException("AI Hub model not configured. Set Model Name in AIG_Provider to a model"
-                + " the hub's backend accepts (e.g. eu.anthropic.claude-opus-5-5 for AWS Bedrock).");
-        }
     }
 
     /**
@@ -544,7 +542,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         String resolvedUrl   = baseUrl   != null ? baseUrl   : resolveBaseUrl(config);
         String resolvedModel = modelName != null ? modelName : resolveModelName(config);
         String apiKey        = config.getAPIKey();
-        requireAIHubModel(resolvedModel);
+        requireModel(config, resolvedModel);
 
         Map<String, String> headers = new HashMap<>();
         if (ctx != null) {
@@ -563,7 +561,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             .baseUrl(normalizeUrl(resolvedUrl))
             .apiKey(apiKey)
             .modelName(resolvedModel)
-            .temperature(temperature(resolvedModel, ps))
+            .temperature(ps.temperature())
             .maxTokens(ps.answerMaxTokens())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
@@ -579,7 +577,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             .baseUrl(normalizeUrl(rc.baseUrl()))
             .apiKey(rc.apiKey())
             .modelName(rc.modelName())
-            .temperature(temperature(rc.modelName(), ps))
+            .temperature(ps.temperature())
             .maxTokens(ps.answerMaxTokens())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
@@ -592,7 +590,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         return OpenAiEmbeddingModel.builder()
             .baseUrl(normalizeUrl(rc.baseUrl()))
             .apiKey(rc.apiKey())
-            .modelName(embeddingModel(rc, AIDefaults.AI_HUB_EMBEDDING_MODEL))
+            .modelName(embeddingModel(rc))
             .dimensions(AIGEmbeddingStore.DEFAULT_DIMENSION)   // the size of AIG_Embedding.Embedding (CLD-3136)
             .timeout(timeout(rc.settings()))
             .build();
@@ -619,11 +617,12 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     private static ChatModel createAnthropicModel(ResolvedConfig rc) {
         requireAnthropicKey(rc);
         ProviderSettings ps = rc.settings();
-        String model = orDefault(rc.modelName(), AIDefaults.ANTHROPIC_MODEL);
-        ModelRules rules = ModelRules.of(model);
+        // Thinking only in the streaming model, which shows it (ADR-033, ADR-069); a model that thinks anyway sends its
+        // blocks back with tool results
+        MessagesRequest r = MessagesRequest.of(ps.withoutThinking(), false);
         AnthropicChatModel.AnthropicChatModelBuilder builder = AnthropicChatModel.builder()
             .apiKey(rc.apiKey())
-            .modelName(model)
+            .modelName(rc.modelName())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
             .logResponses(ps.logRequests())
@@ -631,35 +630,45 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
             // safe to enable unconditionally. System prompt + tool definitions are
             // identical across requests within a session, so this is a guaranteed win.
             .cacheSystemMessages(true)
-            .cacheTools(true);
-        if (rules.adaptiveThinking()) {
-            // Current models (ADR-070): adaptive thinking and effort. The thinking is not shown in this model (only the
-            // streaming one shows it), but its blocks go back with tool results, as the API asks
-            if (ps.thinking()) {
-                builder.thinkingType("adaptive");
-            }
-            Map<String, Object> effort = anthropicEffort(ps);
-            if (effort != null) {
-                builder.customParameters(effort);
-            }
-            builder.returnThinking(true).sendThinking(true)
-                .maxTokens(ps.answerMaxTokens() + ps.thinkingBudget())
-                .temperature(ps.thinking() ? null : temperature(model, ps));
-        } else {
-            // Thinking of older models only in the streaming model, which shows it: createAnthropicStreamingModel
-            builder.maxTokens(ps.answerMaxTokens()).temperature(temperature(model, ps));
+            .cacheTools(true)
+            .returnThinking(true)
+            .sendThinking(true)
+            .maxTokens(r.maxTokens())
+            .temperature(r.temperature());
+        if (r.customParameters() != null) {
+            builder.customParameters(r.customParameters());
         }
         return builder.build();
     }
 
-    /** output_config.effort of the Anthropic API, null when the provider sets no effort */
-    public static Map<String, Object> anthropicEffort(ProviderSettings ps) {
-        return ps.effort() == null ? null : Map.of("output_config", Map.of("effort", ps.effort()));
-    }
+    /**
+     * What a request to the Anthropic Messages API carries, from the provider's settings alone (CLD-3145, ADR-070):
+     * no model is looked at, a value that is not set is not sent.
+     *
+     * @param thinkingType     {@code thinking.type}: enabled (budget), adaptive, or null (not sent)
+     * @param budgetTokens     {@code thinking.budget_tokens} with budget thinking, else null
+     * @param thinkingDisplay  {@code thinking.display}: summarized for adaptive thinking that is shown, else null
+     * @param maxTokens        {@code max_tokens}: the answer plus the thinking
+     * @param temperature      {@code temperature}, null = not sent
+     * @param customParameters {@code output_config.effort}, null = not sent
+     */
+    public record MessagesRequest(String thinkingType, Integer budgetTokens, String thinkingDisplay, int maxTokens,
+            Double temperature, Map<String, Object> customParameters) {
 
-    /** The provider's temperature, or null (left out) when the model rejects one (ADR-070) */
-    public static Double temperature(String model, ProviderSettings ps) {
-        return ModelRules.of(model).acceptsTemperature() ? ps.temperatureOrDefault() : null;
+        /**
+         * @param ps    the provider's settings
+         * @param shown whether the thinking is shown (the streaming chat); adaptive thinking is then summarized, as
+         *              current models leave it empty by default
+         */
+        public static MessagesRequest of(ProviderSettings ps, boolean shown) {
+            String type = ps.budgetThinking() ? "enabled" : ps.adaptiveThinking() ? "adaptive" : null;
+            return new MessagesRequest(type,
+                ps.budgetThinking() ? ps.thinkingBudget() : null,
+                ps.adaptiveThinking() && shown ? "summarized" : null,
+                ps.outputMaxTokens(),
+                ps.messagesTemperature(),
+                ps.outputEffort() == null ? null : Map.of("output_config", Map.of("effort", ps.outputEffort())));
+        }
     }
 
     private static void requireAnthropicKey(ResolvedConfig rc) {
@@ -671,42 +680,30 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     private static StreamingChatModel createAnthropicStreamingModel(ResolvedConfig rc) {
         requireAnthropicKey(rc);
         ProviderSettings ps = rc.settings();
-        String model = orDefault(rc.modelName(), AIDefaults.ANTHROPIC_MODEL);
-        ModelRules rules = ModelRules.of(model);
         AnthropicStreamingChatModel.AnthropicStreamingChatModelBuilder builder = AnthropicStreamingChatModel.builder()
             .apiKey(rc.apiKey())
-            .modelName(model)
+            .modelName(rc.modelName())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
             .logResponses(ps.logRequests())
             // Prompt caching (ADR-013) - see createAnthropicModel() for rationale.
             .cacheSystemMessages(true)
             .cacheTools(true);
-        int budget = ps.thinkingBudget();
-        if (rules.adaptiveThinking()) {
-            // Current models (ADR-070): adaptive thinking, shown as a summary in the timeline (the default display
-            // is "omitted", an empty block); effort instead of a budget; blocks go back with tool results
-            if (ps.thinking()) {
-                builder.thinkingType("adaptive").thinkingDisplay("summarized");
-            }
-            Map<String, Object> effort = anthropicEffort(ps);
-            if (effort != null) {
-                builder.customParameters(effort);
-            }
-            builder.returnThinking(true).sendThinking(true)
-                .maxTokens(ps.answerMaxTokens() + budget)
-                .temperature(ps.thinking() ? null : temperature(model, ps));
-        } else if (budget > 0) {
-            // Thinking (ADR-033, ADR-069): streamed to the timeline. Anthropic requires temperature 1 and
-            // max_tokens above the budget; thinking blocks go back with tool results (sendThinking) as the API asks
-            builder.thinkingType("enabled")
-                .thinkingBudgetTokens(budget)
-                .returnThinking(true)
-                .sendThinking(true)
-                .maxTokens(budget + ps.answerMaxTokens())
-                .temperature(AIDefaults.THINKING_TEMPERATURE);
-        } else {
-            builder.maxTokens(ps.answerMaxTokens()).temperature(temperature(model, ps));
+        // Thinking as the provider sets it (ADR-033, ADR-069, ADR-070), streamed to the timeline; thinking blocks go
+        // back with tool results (sendThinking), as the API asks
+        MessagesRequest r = MessagesRequest.of(ps, true);
+        builder.returnThinking(true).sendThinking(true).maxTokens(r.maxTokens()).temperature(r.temperature());
+        if (r.thinkingType() != null) {
+            builder.thinkingType(r.thinkingType());
+        }
+        if (r.budgetTokens() != null) {
+            builder.thinkingBudgetTokens(r.budgetTokens());
+        }
+        if (r.thinkingDisplay() != null) {
+            builder.thinkingDisplay(r.thinkingDisplay());
+        }
+        if (r.customParameters() != null) {
+            builder.customParameters(r.customParameters());
         }
         return builder.build();
     }
@@ -719,8 +716,8 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         ProviderSettings ps = rc.settings();
         return OllamaChatModel.builder()
             .baseUrl(orDefault(rc.baseUrl(), AIDefaults.OLLAMA_URL))
-            .modelName(orDefault(rc.modelName(), AIDefaults.LOCAL_MODEL))
-            .temperature(ps.temperatureOrDefault())
+            .modelName(rc.modelName())
+            .temperature(ps.temperature())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
             .logResponses(ps.logRequests())
@@ -731,8 +728,8 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         ProviderSettings ps = rc.settings();
         return OllamaStreamingChatModel.builder()
             .baseUrl(orDefault(rc.baseUrl(), AIDefaults.OLLAMA_URL))
-            .modelName(orDefault(rc.modelName(), AIDefaults.LOCAL_MODEL))
-            .temperature(ps.temperatureOrDefault())
+            .modelName(rc.modelName())
+            .temperature(ps.temperature())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
             .logResponses(ps.logRequests())
@@ -742,7 +739,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
     private static EmbeddingModel createOllamaEmbeddingModel(ResolvedConfig rc) {
         return OllamaEmbeddingModel.builder()
             .baseUrl(orDefault(rc.baseUrl(), AIDefaults.OLLAMA_URL))
-            .modelName(embeddingModel(rc, AIDefaults.LOCAL_EMBEDDING_MODEL))
+            .modelName(embeddingModel(rc))
             .timeout(timeout(rc.settings()))
             .build();
     }
@@ -760,8 +757,8 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         return OpenAiChatModel.builder()
             .baseUrl(orDefault(rc.baseUrl(), AIDefaults.MOCK_AI_HUB_URL))
             .apiKey(mockKey(rc))
-            .modelName(orDefault(rc.modelName(), AIDefaults.LOCAL_MODEL))
-            .temperature(ps.temperatureOrDefault())
+            .modelName(rc.modelName())
+            .temperature(ps.temperature())
             .maxTokens(ps.answerMaxTokens())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
@@ -774,8 +771,8 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         return OpenAiStreamingChatModel.builder()
             .baseUrl(orDefault(rc.baseUrl(), AIDefaults.MOCK_AI_HUB_URL))
             .apiKey(mockKey(rc))
-            .modelName(orDefault(rc.modelName(), AIDefaults.LOCAL_MODEL))
-            .temperature(ps.temperatureOrDefault())
+            .modelName(rc.modelName())
+            .temperature(ps.temperature())
             .maxTokens(ps.answerMaxTokens())
             .timeout(timeout(ps))
             .logRequests(ps.logRequests())
@@ -787,7 +784,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         return OpenAiEmbeddingModel.builder()
             .baseUrl(orDefault(rc.baseUrl(), AIDefaults.MOCK_AI_HUB_URL))
             .apiKey(mockKey(rc))
-            .modelName(embeddingModel(rc, AIDefaults.LOCAL_EMBEDDING_MODEL))
+            .modelName(embeddingModel(rc))
             .timeout(timeout(rc.settings()))
             .build();
     }
@@ -800,22 +797,16 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         ProviderSettings ps = rc.settings();
         BedrockCredentials creds = parseBedrockCredentials(rc.apiKey(), ps.region(), "Bedrock");
         Region region = Region.of(creds.region);
-        String model = orDefault(rc.modelName(), AIDefaults.BEDROCK_MODEL);
         BedrockChatModel.Builder builder = BedrockChatModel.builder()
             .client(BedrockClients.createSyncClient(region, toCredentialsProvider(creds), ps.timeoutOrDefault()))
             .region(region)
-            .modelId(model)
+            .modelId(rc.modelName())
             .logRequests(ps.logRequests())
-            .logResponses(ps.logRequests());
-        if (ModelRules.of(model).adaptiveThinking()) {
-            // Current Claude models (ADR-070); the thinking is not shown here, its blocks go back with tool results
-            builder.defaultRequestParameters(bedrockAdaptive(model, ps)).returnThinking(true).sendThinking(true);
-        } else {
-            builder.defaultRequestParameters(ChatRequestParameters.builder()
-                .maxOutputTokens(ps.answerMaxTokens())
-                .temperature(temperature(model, ps))
-                .build());
-        }
+            .logResponses(ps.logRequests())
+            // Thinking only in the streaming model (ADR-033); blocks of a model that thinks anyway go back
+            .defaultRequestParameters(bedrockParameters(ps.withoutThinking(), false))
+            .returnThinking(true)
+            .sendThinking(true);
         return builder.build();
     }
 
@@ -823,45 +814,40 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         ProviderSettings ps = rc.settings();
         BedrockCredentials creds = parseBedrockCredentials(rc.apiKey(), ps.region(), "Bedrock streaming");
         Region region = Region.of(creds.region);
-        String model = orDefault(rc.modelName(), AIDefaults.BEDROCK_MODEL);
         BedrockStreamingChatModel.Builder builder = BedrockStreamingChatModel.builder()
             .client(BedrockClients.createAsyncClient(region, toCredentialsProvider(creds), ps.timeoutOrDefault()))
             .region(region)
-            .modelId(model)
+            .modelId(rc.modelName())
             .logRequests(ps.logRequests())
             .logResponses(ps.logRequests());
-        int budget = ps.thinkingBudget();
-        if (ModelRules.of(model).adaptiveThinking()) {
-            // Current Claude models (ADR-070): adaptive thinking and effort, streamed to the timeline
-            builder.defaultRequestParameters(bedrockAdaptive(model, ps)).returnThinking(true).sendThinking(true);
-        } else if (budget > 0) {
-            // Thinking of Claude on Bedrock (ADR-033, ADR-069): same rules as the Anthropic API
-            builder.defaultRequestParameters(BedrockChatRequestParameters.builder()
-                    .enableReasoning(budget)
-                    .maxOutputTokens(budget + ps.answerMaxTokens())
-                    .temperature(AIDefaults.THINKING_TEMPERATURE)
-                    .build())
-                .returnThinking(true)
-                .sendThinking(true);
-        } else {
-            builder.defaultRequestParameters(ChatRequestParameters.builder()
-                .maxOutputTokens(ps.answerMaxTokens())
-                .temperature(temperature(model, ps))
-                .build());
-        }
+        // Thinking as the provider sets it (ADR-033, ADR-069, ADR-070), streamed to the timeline
+        builder.defaultRequestParameters(bedrockParameters(ps, true)).returnThinking(true).sendThinking(true);
         return builder.build();
     }
 
     /**
-     * Request parameters of a current Claude model on Bedrock (ADR-070): adaptive reasoning with the provider's effort
-     * when thinking is on or an effort is set; no temperature while thinking or where the model rejects one.
+     * Request parameters of a Claude model on AWS Bedrock (Converse), from the provider's settings alone (ADR-070):
+     * the same as {@link MessagesRequest}, with thinking in {@code reasoning_config} and the effort in
+     * {@code output_config}.
      */
-    public static ChatRequestParameters bedrockAdaptive(String model, ProviderSettings ps) {
+    public static ChatRequestParameters bedrockParameters(ProviderSettings ps, boolean shown) {
+        MessagesRequest r = MessagesRequest.of(ps, shown);
         BedrockChatRequestParameters.Builder p = BedrockChatRequestParameters.builder()
-            .maxOutputTokens(ps.answerMaxTokens() + ps.thinkingBudget())
-            .temperature(ps.thinking() ? null : temperature(model, ps));
-        if (ps.thinking() || ps.effort() != null) {
-            p.enableAdaptiveReasoning(ps.effort());
+            .maxOutputTokens(r.maxTokens())
+            .temperature(r.temperature());
+        if (r.budgetTokens() != null) {
+            p.enableReasoning(r.budgetTokens());
+        }
+        Map<String, Object> fields = new HashMap<>();
+        if ("adaptive".equals(r.thinkingType())) {
+            fields.put("reasoning_config", r.thinkingDisplay() == null ? Map.of("type", "adaptive")
+                : Map.of("type", "adaptive", "display", r.thinkingDisplay()));
+        }
+        if (r.customParameters() != null) {
+            fields.putAll(r.customParameters());
+        }
+        if (!fields.isEmpty()) {
+            p.additionalModelRequestFields(fields);
         }
         return p.build();
     }
@@ -873,7 +859,7 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         return BedrockTitanEmbeddingModel.builder()
             .client(BedrockClients.createSyncClient(region, toCredentialsProvider(creds), ps.timeoutOrDefault()))
             .region(region)
-            .model(embeddingModel(rc, AIDefaults.BEDROCK_EMBEDDING_MODEL))
+            .model(embeddingModel(rc))
             .dimensions(AIGEmbeddingStore.DEFAULT_DIMENSION)   // the size of AIG_Embedding.Embedding (CLD-3136)
             .build();
     }
@@ -882,12 +868,14 @@ public class LangChain4jProviderFactory implements ILangChain4jProviderFactory {
         return value != null ? value : fallback;
     }
 
-    /** The embedding model: the caller's, else the provider's setting, else the fallback */
-    private static String embeddingModel(ResolvedConfig rc, String fallback) {
-        if (rc.modelName() != null) {
-            return rc.modelName();
+    /** The embedding model: the caller's, else the provider's setting embeddingModel; no built-in model (ADR-070) */
+    private static String embeddingModel(ResolvedConfig rc) {
+        String model = orDefault(rc.modelName(), rc.settings().embeddingModel());
+        if (model == null || model.isBlank()) {
+            throw new IllegalArgumentException("The AI provider has no embedding model. Set embeddingModel in its"
+                + " settings (ai.provider) to a model that gives " + AIGEmbeddingStore.DEFAULT_DIMENSION + " dimensions.");
         }
-        return orDefault(rc.settings().embeddingModel(), fallback);
+        return model;
     }
 
     private static Duration timeout(ProviderSettings ps) {

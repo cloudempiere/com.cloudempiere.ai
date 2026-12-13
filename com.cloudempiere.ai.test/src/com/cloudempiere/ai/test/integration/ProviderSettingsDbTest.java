@@ -14,6 +14,7 @@
 package com.cloudempiere.ai.test.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.model.MAIProvider;
+import com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory;
 import com.cloudempiere.ai.settings.AIDatasets;
 import com.cloudempiere.ai.settings.AIDefaults;
 import com.cloudempiere.ai.settings.AISettings;
@@ -89,7 +91,7 @@ class ProviderSettingsDbTest extends AbstractTestCase {
         document(provider.getAD_Client_ID(), "AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
             AIDatasets.PROVIDER_SCHEMA, "{\"thinking\":\"on\",\"effort\":\"low\",\"region\":\"eu-central-1\",\"logRequests\":true}");
         ProviderSettings settings = provider.getProviderSettings();
-        assertThat(settings.thinking()).isTrue();
+        assertThat(settings.budgetThinking()).isTrue();
         assertThat(settings.thinkingBudget()).isEqualTo(2048);
         assertThat(settings.region()).isEqualTo("eu-central-1");
         assertThat(settings.logRequests()).isTrue();
@@ -168,17 +170,53 @@ class ProviderSettingsDbTest extends AbstractTestCase {
         provider.setAIGProviderType(MAIProvider.AIGPROVIDERTYPE_Ollama);
         provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
         provider.saveEx();
-        Object before = com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory.buildStamp(provider);
+        Object before = LangChain4jProviderFactory.buildStamp(provider);
 
         document(provider.getAD_Client_ID(), "AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
             AIDatasets.PROVIDER_SCHEMA, """
             {"thinking":"on","effort":"high","maxTokens":2000,"temperature":0.2,"embeddingModel":"emb-x",
              "region":"eu-west-1","timeoutSeconds":60,"logRequests":true}""");
         ProviderSettings s = provider.getProviderSettings();
-        assertThat(s).isEqualTo(new ProviderSettings(true, "high", 2000, 0.2, "eu-west-1", 60, "emb-x", true));
+        assertThat(s).isEqualTo(new ProviderSettings(ProviderSettings.THINKING_ON, "high", 2000, 0.2, "eu-west-1", 60,
+            "emb-x", true));
         assertThat(s.thinkingBudget()).isEqualTo(8192);
-        assertThat(com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory.buildStamp(provider))
+        assertThat(LangChain4jProviderFactory.buildStamp(provider))
             .as("a settings change rebuilds the cached model").isNotEqualTo(before);
+    }
+
+    @Test
+    void aProviderWithoutAModelBuildsNone() {
+        // ADR-070: no built-in model, for any provider type
+        for (String type : new String[] { MAIProvider.AIGPROVIDERTYPE_Ollama, MAIProvider.AIGPROVIDERTYPE_AWSBedrock,
+                MAIProvider.AIGPROVIDERTYPE_AnthropicClaude }) {
+            MAIProvider provider = new MAIProvider(Env.getCtx(), 0, getTrxName());
+            provider.setName("CLD-3145 provider without model " + type);
+            provider.setAIGProviderType(type);
+            provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
+            provider.setAPIKey("key:secret:eu-central-1");
+            provider.saveEx();
+            assertThatThrownBy(() -> LangChain4jProviderFactory.create(provider)).as(type)
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Model Name");
+            assertThatThrownBy(() -> LangChain4jProviderFactory.createStreaming(provider)).as(type)
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Model Name");
+            assertThatThrownBy(() -> LangChain4jProviderFactory.createEmbeddingModel(provider)).as(type)
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("embeddingModel");
+        }
+    }
+
+    @Test
+    void theModelComesFromTheProvider() {
+        MAIProvider provider = new MAIProvider(Env.getCtx(), 0, getTrxName());
+        provider.setName("CLD-3145 provider with model");
+        provider.setAIGProviderType(MAIProvider.AIGPROVIDERTYPE_Ollama);
+        provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
+        provider.setModelName("any-model-id");
+        provider.saveEx();
+        document(provider.getAD_Client_ID(), "AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
+            AIDatasets.PROVIDER_SCHEMA, "{\"embeddingModel\":\"any-embedding-id\"}");
+        assertThat(LangChain4jProviderFactory.create(provider)).isNotNull();
+        assertThat(LangChain4jProviderFactory.createStreaming(provider)).isNotNull();
+        assertThat(LangChain4jProviderFactory.createEmbeddingModel(provider)).isNotNull();
     }
 
     @Test

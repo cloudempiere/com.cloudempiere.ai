@@ -14,8 +14,14 @@ import org.json.JSONObject;
  * (file {@code schema/provider-settings.v1.schema.json}); they are not repeated here. This reader is lenient: a key it
  * does not know or a value of the wrong type is skipped with a warning and the default applies, so a provider keeps
  * working. A missing value takes its default from {@link AIDefaults}.
+ *
+ * <p>Nothing here depends on a model (CLD-3145, ADR-070): the settings say what a request carries, and a key that is
+ * not set is not sent, so the model's own default applies. The administrator sets what the model accepts, e.g.
+ * {@code "thinking":"adaptive"} for current Claude models.
+ *
+ * @param thinking {@value #THINKING_OFF}, {@value #THINKING_ON} (a token budget) or {@value #THINKING_ADAPTIVE}
  */
-public record ProviderSettings(boolean thinking, String effort, Integer maxTokens, Double temperature, String region,
+public record ProviderSettings(String thinking, String effort, Integer maxTokens, Double temperature, String region,
         Integer timeoutSeconds, String embeddingModel, boolean logRequests) {
 
     private static final CLogger log = CLogger.getCLogger(ProviderSettings.class);
@@ -27,8 +33,16 @@ public record ProviderSettings(boolean thinking, String effort, Integer maxToken
     public static final Set<String> KEYS = Set.of("thinking", "effort", "maxTokens", "temperature", "region",
         "timeoutSeconds", "embeddingModel", "logRequests");
 
+    /** {@code thinking}: no thinking requested (a model that always thinks still does) */
+    public static final String THINKING_OFF = "off";
+    /** {@code thinking}: thinking within a token budget set by the effort ({@code thinking.type=enabled}) */
+    public static final String THINKING_ON = "on";
+    /** {@code thinking}: the model decides how much to think, guided by the effort ({@code thinking.type=adaptive}) */
+    public static final String THINKING_ADAPTIVE = "adaptive";
+
     /** No settings: every value is its default */
-    public static final ProviderSettings DEFAULTS = new ProviderSettings(false, null, null, null, null, null, null, false);
+    public static final ProviderSettings DEFAULTS = new ProviderSettings(THINKING_OFF, null, null, null, null, null, null,
+        false);
 
 
     /**
@@ -68,7 +82,7 @@ public record ProviderSettings(boolean thinking, String effort, Integer maxToken
             }
         }
         return new ProviderSettings(
-            "on".equals(string(o, "thinking", who)),
+            thinkingMode(string(o, "thinking", who), who),
             string(o, "effort", who),
             integer(o, "maxTokens", who),
             number(o, "temperature", who),
@@ -103,9 +117,55 @@ public record ProviderSettings(boolean thinking, String effort, Integer maxToken
         return maxTokens != null ? maxTokens : AIDefaults.MAX_TOKENS;
     }
 
-    /** @return the temperature for a model that accepts one */
-    public double temperatureOrDefault() {
-        return temperature != null ? temperature : AIDefaults.TEMPERATURE;
+    /** @return the same settings with thinking off, for the paths that do not show it (ADR-033) */
+    public ProviderSettings withoutThinking() {
+        return new ProviderSettings(THINKING_OFF, effort, maxTokens, temperature, region, timeoutSeconds, embeddingModel,
+            logRequests);
+    }
+
+    /** @return whether thinking is requested, with a budget or adaptive */
+    public boolean thinks() {
+        return !THINKING_OFF.equals(thinking);
+    }
+
+    /** @return whether the model thinks within a token budget ({@value #THINKING_ON}) */
+    public boolean budgetThinking() {
+        return THINKING_ON.equals(thinking);
+    }
+
+    /** @return whether the model thinks adaptively ({@value #THINKING_ADAPTIVE}) */
+    public boolean adaptiveThinking() {
+        return THINKING_ADAPTIVE.equals(thinking);
+    }
+
+    /**
+     * @return the effort sent as {@code output_config.effort}; null when not set, and with budget thinking, where the
+     *         effort sets the budget instead (older models reject {@code effort})
+     */
+    public String outputEffort() {
+        return budgetThinking() ? null : effort;
+    }
+
+    /**
+     * The temperature of a request to the Anthropic Messages API (Anthropic and AWS Bedrock): with budget thinking the
+     * API accepts only {@value AIDefaults#THINKING_TEMPERATURE}; else the setting, null when not set (not sent).
+     */
+    public Double messagesTemperature() {
+        return budgetThinking() ? Double.valueOf(AIDefaults.THINKING_TEMPERATURE) : temperature;   // no unboxing of null
+    }
+
+    /** @return the longest output in tokens: the answer, plus the thinking when thinking is requested */
+    public int outputMaxTokens() {
+        return answerMaxTokens() + thinkingTokens();
+    }
+
+    /** @return tokens for the thinking on top of the answer: the budget, or as much headroom for adaptive thinking */
+    public int thinkingTokens() {
+        if (!thinks()) {
+            return 0;
+        }
+        Integer budget = effort != null ? AIDefaults.THINKING_BUDGET_BY_EFFORT.get(effort) : null;
+        return budget != null ? budget : AIDefaults.THINKING_BUDGET;
     }
 
     /** @return seconds to wait for the model */
@@ -117,11 +177,18 @@ public record ProviderSettings(boolean thinking, String effort, Integer maxToken
      * @return the thinking budget in tokens for models that think within a budget; 0 = thinking off
      */
     public int thinkingBudget() {
-        if (!thinking) {
-            return 0;
+        return budgetThinking() ? thinkingTokens() : 0;
+    }
+
+    private static String thinkingMode(String value, String who) {
+        if (value == null) {
+            return THINKING_OFF;
         }
-        Integer budget = effort != null ? AIDefaults.THINKING_BUDGET_BY_EFFORT.get(effort) : null;
-        return budget != null ? budget : AIDefaults.THINKING_BUDGET;
+        if (THINKING_OFF.equals(value) || THINKING_ON.equals(value) || THINKING_ADAPTIVE.equals(value)) {
+            return value;
+        }
+        log.warning(who + ": thinking '" + value + "' is not off, on or adaptive, thinking stays off");
+        return THINKING_OFF;
     }
 
     private static String string(JSONObject o, String key, String who) {

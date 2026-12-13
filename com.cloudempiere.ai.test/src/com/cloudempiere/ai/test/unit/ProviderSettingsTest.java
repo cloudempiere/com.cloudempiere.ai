@@ -39,6 +39,8 @@ public class ProviderSettingsTest {
     static final Path SCHEMA = Paths.get("com.cloudempiere.ai.core", "schema", "provider-settings.v1.schema.json");
     static final Path SETTINGS_SCHEMA = Paths.get("com.cloudempiere.ai.core", "schema", "settings.v1.schema.json");
     static final String SCRIPT = "202612121600_CLD-3146.sql";
+    /** The provider schema changed in CLD-3145; this script writes it */
+    static final String PROVIDER_SCRIPT = "202612131800_CLD-3145.sql";
 
     static Path repoFile(Path rel) {
         return Files.exists(rel) ? rel : Paths.get("..").resolve(rel);
@@ -48,10 +50,15 @@ public class ProviderSettingsTest {
     void emptyMeansDefaults() {
         for (String json : new String[] { null, "", "  ", "{}" }) {
             ProviderSettings s = ProviderSettings.parse(json, "test");
-            assertThat(s.thinking()).isFalse();
+            assertThat(s.thinking()).isEqualTo(ProviderSettings.THINKING_OFF);
+            assertThat(s.thinks()).isFalse();
             assertThat(s.thinkingBudget()).isZero();
             assertThat(s.answerMaxTokens()).isEqualTo(AIDefaults.MAX_TOKENS);
-            assertThat(s.temperatureOrDefault()).isEqualTo(AIDefaults.TEMPERATURE);
+            assertThat(s.outputMaxTokens()).isEqualTo(AIDefaults.MAX_TOKENS);
+            assertThat(s.temperature()).as("not set: not sent").isNull();
+            assertThat(s.messagesTemperature()).isNull();
+            assertThat(s.outputEffort()).isNull();
+            assertThat(s.embeddingModel()).as("no built-in embedding model").isNull();
             assertThat(s.timeoutOrDefault()).isEqualTo(AIDefaults.TIMEOUT_SECONDS);
             assertThat(s.logRequests()).isFalse();
             assertThat(s.region()).isNull();
@@ -63,10 +70,10 @@ public class ProviderSettingsTest {
         ProviderSettings s = ProviderSettings.parse("{\"thinking\":\"on\",\"effort\":\"high\",\"maxTokens\":8000,"
             + "\"temperature\":0.2,\"region\":\"eu-central-1\",\"timeoutSeconds\":120,"
             + "\"embeddingModel\":\"amazon.titan-embed-text-v2:0\",\"logRequests\":true}", "test");
-        assertThat(s.thinking()).isTrue();
+        assertThat(s.thinking()).isEqualTo(ProviderSettings.THINKING_ON);
         assertThat(s.effort()).isEqualTo("high");
         assertThat(s.answerMaxTokens()).isEqualTo(8000);
-        assertThat(s.temperatureOrDefault()).isEqualTo(0.2);
+        assertThat(s.temperature()).isEqualTo(0.2);
         assertThat(s.region()).isEqualTo("eu-central-1");
         assertThat(s.timeoutOrDefault()).isEqualTo(120);
         assertThat(s.embeddingModel()).isEqualTo("amazon.titan-embed-text-v2:0");
@@ -79,6 +86,48 @@ public class ProviderSettingsTest {
         assertThat(ProviderSettings.parse("{\"thinking\":\"on\",\"effort\":\"low\"}", "t").thinkingBudget()).isEqualTo(2048);
         assertThat(ProviderSettings.parse("{\"thinking\":\"on\",\"effort\":\"max\"}", "t").thinkingBudget()).isEqualTo(32768);
         assertThat(ProviderSettings.parse("{\"thinking\":\"off\",\"effort\":\"max\"}", "t").thinkingBudget()).isZero();
+        assertThat(ProviderSettings.parse("{\"thinking\":\"adaptive\",\"effort\":\"max\"}", "t").thinkingBudget())
+            .as("adaptive thinking has no budget").isZero();
+    }
+
+    @Test
+    void thinkingModes() {
+        ProviderSettings off = ProviderSettings.parse("{\"thinking\":\"off\",\"effort\":\"low\",\"temperature\":0.3}", "t");
+        assertThat(off.thinks()).isFalse();
+        assertThat(off.outputEffort()).as("effort sent as output_config").isEqualTo("low");
+        assertThat(off.messagesTemperature()).isEqualTo(0.3);
+        assertThat(off.outputMaxTokens()).isEqualTo(AIDefaults.MAX_TOKENS);
+
+        ProviderSettings on = ProviderSettings.parse("{\"thinking\":\"on\",\"effort\":\"high\",\"temperature\":0.3}", "t");
+        assertThat(on.budgetThinking()).isTrue();
+        assertThat(on.adaptiveThinking()).isFalse();
+        assertThat(on.outputEffort()).as("the effort sets the budget, older models reject effort").isNull();
+        assertThat(on.messagesTemperature()).as("budget thinking accepts only 1").isEqualTo(AIDefaults.THINKING_TEMPERATURE);
+        assertThat(on.outputMaxTokens()).isEqualTo(AIDefaults.MAX_TOKENS + 8192);
+
+        ProviderSettings adaptive = ProviderSettings.parse("{\"thinking\":\"adaptive\",\"effort\":\"xhigh\"}", "t");
+        assertThat(adaptive.adaptiveThinking()).isTrue();
+        assertThat(adaptive.budgetThinking()).isFalse();
+        assertThat(adaptive.outputEffort()).isEqualTo("xhigh");
+        assertThat(adaptive.messagesTemperature()).as("not set: not sent").isNull();
+        assertThat(adaptive.thinkingTokens()).as("headroom for the thinking").isEqualTo(16384);
+        assertThat(adaptive.outputMaxTokens()).isEqualTo(AIDefaults.MAX_TOKENS + 16384);
+        assertThat(ProviderSettings.parse("{\"thinking\":\"adaptive\"}", "t").thinkingTokens())
+            .isEqualTo(AIDefaults.THINKING_BUDGET);
+    }
+
+    @Test
+    void anUnknownThinkingModeIsOff() {
+        assertThat(ProviderSettings.parse("{\"thinking\":\"yes\"}", "t").thinking()).isEqualTo(ProviderSettings.THINKING_OFF);
+        assertThat(ProviderSettings.parse("{\"thinking\":true}", "t").thinks()).isFalse();
+    }
+
+    @Test
+    void withoutThinkingKeepsEveryOtherSetting() {
+        ProviderSettings s = ProviderSettings.parse("{\"thinking\":\"adaptive\",\"effort\":\"high\",\"maxTokens\":2000,"
+            + "\"temperature\":0.4,\"region\":\"eu-central-1\",\"timeoutSeconds\":60,\"embeddingModel\":\"e\",\"logRequests\":true}", "t");
+        assertThat(s.withoutThinking()).isEqualTo(new ProviderSettings(ProviderSettings.THINKING_OFF, "high", 2000, 0.4,
+            "eu-central-1", 60, "e", true));
     }
 
     @Test
@@ -92,13 +141,17 @@ public class ProviderSettingsTest {
     }
 
     @Test
-    void defaultChatModelPerProviderType() {
-        assertThat(AIDefaults.chatModel("ANT")).isEqualTo(AIDefaults.ANTHROPIC_MODEL);
-        assertThat(AIDefaults.chatModel("ABE")).isEqualTo(AIDefaults.BEDROCK_MODEL);
-        assertThat(AIDefaults.chatModel("SAT")).as("the AI Hub needs a Model Name").isEqualTo("unknown");
-        assertThat(AIDefaults.chatModel("OLL")).isEqualTo(AIDefaults.LOCAL_MODEL);
-        assertThat(AIDefaults.chatModel("XYZ")).isEqualTo("unknown");
-        assertThat(AIDefaults.chatModel(null)).isEqualTo("unknown");
+    void thePluginHoldsNoModelNames() throws Exception {
+        // ADR-070: models are data (Model Name, embeddingModel, AIG_ModelPricing), never constants
+        for (java.lang.reflect.Field f : AIDefaults.class.getDeclaredFields()) {
+            assertThat(f.getName()).as("AIDefaults." + f.getName()).doesNotContain("MODEL");
+            if (f.getType() == String.class && java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                assertThat((String) f.get(null)).as("AIDefaults." + f.getName())
+                    .doesNotContainIgnoringCase("claude").doesNotContainIgnoringCase("llama")
+                    .doesNotContainIgnoringCase("titan").doesNotContainIgnoringCase("gpt");
+            }
+        }
     }
 
     @Test
@@ -112,9 +165,14 @@ public class ProviderSettingsTest {
     @Test
     void providerSchemaDefaultsAreTheBuiltInDefaults() throws Exception {
         JSONObject p = new JSONObject(Files.readString(repoFile(SCHEMA), StandardCharsets.UTF_8)).getJSONObject("properties");
-        assertThat(p.getJSONObject("thinking").getString("default")).isEqualTo("off");
+        assertThat(p.getJSONObject("thinking").getString("default")).isEqualTo(ProviderSettings.THINKING_OFF);
+        java.util.List<String> modes = new java.util.ArrayList<>();
+        p.getJSONObject("thinking").getJSONArray("oneOf").forEach(o -> modes.add(((JSONObject) o).getString("const")));
+        assertThat(modes).containsExactlyInAnyOrder(ProviderSettings.THINKING_OFF, ProviderSettings.THINKING_ON,
+            ProviderSettings.THINKING_ADAPTIVE);
         assertThat(p.getJSONObject("maxTokens").getInt("default")).isEqualTo(AIDefaults.MAX_TOKENS);
-        assertThat(p.getJSONObject("temperature").getDouble("default")).isEqualTo(AIDefaults.TEMPERATURE);
+        assertThat(p.getJSONObject("temperature").has("default")).as("not set: not sent").isFalse();
+        assertThat(p.getJSONObject("embeddingModel").has("default")).as("no built-in model").isFalse();
         assertThat(p.getJSONObject("timeoutSeconds").getInt("default")).isEqualTo(AIDefaults.TIMEOUT_SECONDS);
         assertThat(p.getJSONObject("logRequests").getBoolean("default")).isFalse();
         java.util.List<String> efforts = new java.util.ArrayList<>();
@@ -152,16 +210,17 @@ public class ProviderSettingsTest {
         for (Path file : new Path[] { SCHEMA, SETTINGS_SCHEMA }) {
             JSONObject schema = new JSONObject(Files.readString(repoFile(file), StandardCharsets.UTF_8));
             String id = schema.getString("$id");
+            String script = file == SCHEMA ? PROVIDER_SCRIPT : SCRIPT;
             for (String db : new String[] { "postgresql", "oracle" }) {
                 // Oracle splits the literal into TO_CLOB parts of at most 4000 characters
-                String sql = Files.readString(repoFile(Paths.get("migration", db, SCRIPT)), StandardCharsets.UTF_8)
+                String sql = Files.readString(repoFile(Paths.get("migration", db, script)), StandardCharsets.UTF_8)
                     .replace("')\n  || TO_CLOB('", "");
                 Matcher m = Pattern.compile("'(\\{\"\\$schema\":\"[^\"]*\",\"\\$id\":\"" + Pattern.quote(id) + "\".*?\\})'(?:\\s*AS JSONB\\))?",
                     Pattern.DOTALL).matcher(sql);
                 assertThat(m.find()).as(db + ": literal of " + id).isTrue();
                 assertThat(new JSONObject(m.group(1).replace("''", "'")).similar(schema)).as(db + ": " + id + " equals the file")
                     .isTrue();
-                assertThat(sql).contains("register_migration_script('" + SCRIPT + "')");
+                assertThat(sql).contains("register_migration_script('" + script + "')");
             }
         }
     }
