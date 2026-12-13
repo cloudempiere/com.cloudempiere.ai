@@ -59,8 +59,11 @@ Schema: `com.cloudempiere.ai.core/schema/settings.v1.schema.json`, read through 
 `202612121600_CLD-3146` moved the former System Configurator entries (column "Was") into one document per tenant:
 the tenant's entry, else the System entry when it differs from the default; then it deleted the entries it moved.
 Only tenants that exist at that time get the System value: a tenant created later starts from the defaults (free SQL
-on). Entries the migration could not move stay, no longer read: organization-level ones, values that are not valid,
-and those of a tenant that already had a document. Move them into the documents by hand.
+on). Entries the migration could not move stay, no longer read: organization-level ones, values that are not a number
+(or, for the MCP servers, not a JSON array), and those of a tenant that already had a document. Move them into the
+documents by hand. A number outside the schema's limits is moved and then ignored, so the default applies.
+Run the migration before the new plugin version: until the schema is installed, free SQL is off and every other
+setting takes its default.
 
 | Group | Key | Default | Was | Effect |
 |---|---|---|---|---|

@@ -86,7 +86,7 @@ public final class AIDatasets {
      * @param documentName {@value #PROVIDER_DOCUMENT} or {@value #SETTINGS_DOCUMENT}
      * @param schemaName   AD_JsonSchema.Value
      * @param anchors      anchor table → record ID; IDs below 1 are left out
-     * @return the resolved document; {@link Resolved#valuesJson()} null when the schema is not installed
+     * @return the resolved document; {@link Resolved#FAILED} when the schema is not installed or the documents cannot be read
      */
     public static Resolved resolve(int clientId, String documentName, String schemaName,
             LinkedHashMap<String, Integer> anchors) {
@@ -111,8 +111,8 @@ public final class AIDatasets {
         DatasetStore.Schema schema = DatasetStore.latest(clientId, schemaName, null);
         if (schema == null) {
             log.warning("JSON schema " + schemaName + " is not installed (migration 202612121600_CLD-3146): "
-                + documentName + " uses the built-in defaults");
-            return Resolved.NONE;
+                + documentName + " uses the built-in defaults, free SQL stays off; not cached, retried next time");
+            return Resolved.FAILED;
         }
         Map<String, String> documents = new LinkedHashMap<>();
         for (Map.Entry<String, Integer> anchor : anchors.entrySet()) {
