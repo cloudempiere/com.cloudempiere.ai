@@ -56,6 +56,7 @@ and this project adheres to [Conventional Commits](https://conventionalcommits.o
 - AI SQL: a column ending in "From" or "Join" (e.g. `ValidFrom`) before the FROM clause no longer makes the validator reject a correct query (CLD-2427)
 
 **Removed:**
+- Four source files ending in `.disabled` that the build ignored (old copies of `AIService`, `RagTools`, `KnowledgeBaseContextProvider` and `AnthropicProviderIntegrationTest`); the access rule of ADR-058 on the backend is now tested in the database (`ProviderAccessDbTest`, CLD-2541) and `docs/ADR_STATUS.md` notes the 2026-12-13 check (CLD-3132)
 - Unused AI classes: `RAGConversationService`, `RAGContextManager`, `ChatRecordLinkRenderer`, `RecordReferenceExtractor` and the legacy `provider/dto` classes except `AIStreamCallback`, with their tests (CLD-3139)
 - `AIMetricsListener` (never registered) and its `observability.dto.UsageMetrics`; `AIService.calculateCostMicrodollars`; `MAIBudget.addUsage` / `maybeResetCounters` (CLD-3135)
 
