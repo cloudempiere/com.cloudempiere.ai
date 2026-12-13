@@ -54,7 +54,16 @@ class LiveModelTest extends AbstractTestCase {
         MAIProvider provider = new MAIProvider(Env.getCtx(), providerId, null);
         assertThat(provider.get_ID()).as("provider " + providerId).isEqualTo(providerId);
         int tableId = MTable.getTable_ID("AIG_Provider");
-        int docId = temporarySettings(provider, tableId);
+        int existing = DB.getSQLValueEx(null, "SELECT MAX(AD_Dataset_ID) FROM AD_Dataset WHERE Value='ai.provider'"
+            + " AND AD_Table_ID=? AND Record_ID=?", tableId, providerId);
+        String before = existing > 0 ? DB.getSQLValueStringEx(null,
+            "SELECT CAST(jsondata AS TEXT) FROM AD_Dataset WHERE AD_Dataset_ID=?", existing) : null;
+        int docId = existing > 0 ? existing : temporarySettings(provider, tableId);
+        if (existing > 0) {   // merge the test settings into the provider's own, restored below
+            DB.executeUpdateEx("UPDATE AD_Dataset SET jsondata=jsondata || CAST(? AS JSONB) WHERE AD_Dataset_ID=?",
+                new Object[] { SETTINGS, existing }, null);
+            AIDatasets.reset();
+        }
         try {
             LangChain4jProviderFactory.clearCache();
             String answer = LangChain4jProviderFactory.create(provider).chat("Reply with the single word OK.");
@@ -78,22 +87,21 @@ class LiveModelTest extends AbstractTestCase {
             assertThat(text.toString()).containsIgnoringCase("7");   // 1001 = 7 * 11 * 13
             assertThat(thinking).as("adaptive thinking is shown as a summary").isNotEmpty();
         } finally {
-            if (docId > 0) {
+            if (before != null) {
+                DB.executeUpdateEx("UPDATE AD_Dataset SET jsondata=CAST(? AS JSONB) WHERE AD_Dataset_ID=?",
+                    new Object[] { before, docId }, null);
+            } else {
                 DB.executeUpdateEx("DELETE FROM AD_Dataset WHERE AD_Dataset_ID=?", new Object[] { docId }, null);
+            }
+            {
                 AIDatasets.reset();
                 LangChain4jProviderFactory.clearCache();
             }
         }
     }
 
-    /** Adaptive thinking with low effort for the test, merged into the provider's settings; 0 = left as it was */
+    /** A settings document with adaptive thinking and low effort, for a provider that has none */
     private int temporarySettings(MAIProvider provider, int tableId) {
-        int existing = DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AD_Dataset WHERE Value='ai.provider' AND AD_Table_ID=?"
-            + " AND Record_ID=?", tableId, provider.get_ID());
-        if (existing > 0) {
-            log.warning("LIVE: provider " + provider.get_ID() + " has its own settings, the test uses them");
-            return 0;
-        }
         int id = DB.getNextID(provider.getAD_Client_ID(), "AD_Dataset", null);
         int schemaId = DB.getSQLValueEx(null, "SELECT AD_JsonSchema_ID FROM AD_JsonSchema WHERE Value=?",
             AIDatasets.PROVIDER_SCHEMA);
