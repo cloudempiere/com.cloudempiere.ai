@@ -260,7 +260,10 @@ public class AIErrorHandler {
         if (message.contains("authentication") || message.contains("api_key") ||
             message.contains("unauthorized") || HTTP_AUTH.matcher(message).find() ||
             message.contains("invalid_api_key") ||
-            message.contains("credential") || message.contains("permission denied")) {
+            message.contains("credential") || message.contains("permission denied") ||
+            // a provider without a model or other required field (ADR-070): the administrator must set it
+            message.contains("has no model") || message.contains("has no embedding model") ||
+            message.contains("not configured")) {
             return CATEGORY_CONFIGURATION;
         }
 

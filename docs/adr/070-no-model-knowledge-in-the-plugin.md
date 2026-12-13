@@ -48,7 +48,7 @@ the AI Hub there forwards Bedrock IDs, so no built-in Hub model could be right.
 Option 3.
 
 - **Models**: every provider names its chat model (`AIG_Provider.ModelName`) and its embedding model (setting
-  `embeddingModel`). Without one, building the model fails with a message that names the field. `AIDefaults` holds
+  `embeddingModel`). Without one, building the model fails with a message that names the field (server log); `AIErrorHandler` shows it in the chat as a configuration error. `AIDefaults` holds
   no model name (a unit test checks it).
 - **Request**: built from `ProviderSettings` alone (`LangChain4jProviderFactory.MessagesRequest`,
   `bedrockParameters`); a key that is not set is not sent, so the model's own default applies.
@@ -65,7 +65,7 @@ Option 3.
   still exists: Model Name `llama3.2` for Ollama and mock providers without one, `embeddingModel` in every
   provider's settings, and price rows (the 5.5 models and the former built-in estimates). Anthropic API, Bedrock and
   AI Hub providers without a Model Name stay empty: their former built-in models are retired, so they already failed;
-  now the chat says to set Model Name. The plugin never changes a provider's model or cost on its own.
+  now the chat asks the user to contact the administrator, and the server log names the field to set. The plugin never changes a provider's model or cost on its own.
 
 ### Consequences
 

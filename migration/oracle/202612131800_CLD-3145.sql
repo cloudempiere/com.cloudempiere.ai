@@ -14,7 +14,7 @@ UPDATE AD_JsonSchema SET jsondata=
 ;
 
 -- Ollama or mock provider without a Model Name: the model it used until now. Anthropic API, Bedrock and AI Hub
--- providers stay empty: their former built-in Claude models are retired, the chat asks to set Model Name.
+-- providers stay empty: their former built-in Claude models are retired, the server log says to set Model Name.
 UPDATE AIG_Provider SET ModelName=CASE AIGProviderType WHEN 'OLL' THEN 'llama3.2' WHEN 'MOA' THEN 'llama3.2' END, Updated=SYSDATE, UpdatedBy=100
 WHERE (ModelName IS NULL OR TRIM(ModelName) IS NULL) AND AIGProviderType IN ('OLL','MOA')
 ;
