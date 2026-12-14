@@ -1,4 +1,7 @@
 -- CLD-3132: the System prompt addition (AIG_Prompt_Config key SYSTEM_ADDENDUM) applies again, with its data access
+SELECT register_migration_script('202612141900_CLD-3132.sql') FROM dual
+;
+
 -- guidance brought up to date.
 --
 -- 1. Text. The addition steered the model to free SQL ("Before constructing a query", "Verify the WHERE clause
@@ -11,7 +14,10 @@
 -- 2. Status. Migration 202603121046_CLD-1767 added IsDefault (default N) and AIGStatus (default D = Draft), but not
 --    the step ADR-063 describes: make the existing SYSTEM_ADDENDUM row the default. PromptProfileResolver takes
 --    only an Active default row (or one named on AI Provider Access), so since then no chat got the addition.
---    Only Draft rows change, and not in a tenant that already has an active default.
+--    Only a Draft row that now holds the new text is switched on (md5 of the text above), so an old or
+--    hand-edited text never goes live: an administrator checks it and sets it Active by hand. At most one row per
+--    tenant (the lowest ID), and none in a tenant that already has a default row of any status, so a tenant keeps
+--    one default (ADR-063).
 -- Runs twice without change.
 
 UPDATE AIG_Prompt_Config
@@ -81,14 +87,11 @@ UPDATE AIG_Prompt_Config pc
        AIGStatus = 'A',
        Updated = TO_TIMESTAMP('2026-12-14 19:00:00','YYYY-MM-DD HH24:MI:SS'),
        UpdatedBy = 100
- WHERE pc.AIGPromptKey = 'SYSTEM_ADDENDUM'
-   AND pc.IsActive = 'Y'
-   AND pc.IsDefault = 'N'
-   AND pc.AIGStatus = 'D'
+ WHERE pc.AIG_Prompt_Config_ID IN (SELECT MIN(s.AIG_Prompt_Config_ID) FROM AIG_Prompt_Config s
+                                    WHERE s.AIGPromptKey = 'SYSTEM_ADDENDUM'
+                                      AND s.IsActive = 'Y' AND s.IsDefault = 'N' AND s.AIGStatus = 'D'
+                                      AND md5(s.AIGPromptText) = 'bee131a1b77f3a803cf16389bb23a238'
+                                    GROUP BY s.AD_Client_ID)
    AND NOT EXISTS (SELECT 1 FROM AIG_Prompt_Config d
-                    WHERE d.AD_Client_ID = pc.AD_Client_ID
-                      AND d.IsDefault = 'Y' AND d.AIGStatus = 'A' AND d.IsActive = 'Y')
-;
-
-SELECT register_migration_script('202612141900_CLD-3132.sql') FROM dual
+                    WHERE d.AD_Client_ID = pc.AD_Client_ID AND d.IsDefault = 'Y')
 ;
