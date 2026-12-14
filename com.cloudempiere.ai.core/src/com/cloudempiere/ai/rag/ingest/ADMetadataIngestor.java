@@ -94,16 +94,38 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
 
     /**
      * A line some kinds add after the text columns: a label and fixed SQL on alias {@code o}; {@code trlSql}, when
-     * set, reads the name in a language ({@code ?}) and falls back to {@code sql}.
+     * set, reads it in a language ({@code ?}) and falls back to {@code sql}, unless {@code trlComplete}: then
+     * {@code trlSql} is the whole value outside the base language, fallback included. A {@code trlSql} that reads
+     * {@code trl} (the object's {@code _Trl} row) is used only where the SELECT joins it.
      */
-    public record Detail(String label, String sql, String trlSql) {
+    public record Detail(String label, String sql, String trlSql, boolean trlComplete) {
         public Detail(String label, String sql) {
-            this(label, sql, null);
+            this(label, sql, null, false);
+        }
+
+        public Detail(String label, String sql, String trlSql) {
+            this(label, sql, trlSql, false);
         }
     }
 
     /** The SELECT of one kind in one language; its first {@code languageParams} parameters are the language. */
     public record Select(String sql, int languageParams) {
+    }
+
+    /** Columns using a list shown with a list value; DocStatus alone is used by a hundred tables */
+    static final int USED_BY = 5;
+
+    /**
+     * A field's description or help when the field has none: the column's, translated when the language has it. On
+     * {@code trl}, the field's {@code _Trl} row, which every non-base SELECT of a field joins.
+     */
+    private static Detail columnText(String column) {
+        String base = "(SELECT c." + column + " FROM AD_Column c WHERE c.AD_Column_ID = o.AD_Column_ID)";
+        return new Detail(column,
+            "CASE WHEN COALESCE(o." + column + ", '') = '' THEN " + base + " END",
+            "CASE WHEN COALESCE(trl." + column + ", o." + column + ", '') = '' THEN COALESCE((SELECT ct." + column
+                + " FROM AD_Column_Trl ct WHERE ct.AD_Column_ID = o.AD_Column_ID AND ct.AD_Language = ?), " + base
+                + ") END", true);
     }
 
     private static String referenceName(String idColumn) {
@@ -275,7 +297,10 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                     new Detail("Tab", "(SELECT tab.Name FROM AD_Tab tab WHERE tab.AD_Tab_ID = o.AD_Tab_ID)",
                         "(SELECT tt.Name FROM AD_Tab_Trl tt WHERE tt.AD_Tab_ID = o.AD_Tab_ID AND tt.AD_Language = ?)"),
                     new Detail("Column", "(SELECT tb.TableName || '.' || c.ColumnName FROM AD_Column c"
-                        + " JOIN AD_Table tb ON tb.AD_Table_ID = c.AD_Table_ID WHERE c.AD_Column_ID = o.AD_Column_ID)"));
+                        + " JOIN AD_Table tb ON tb.AD_Table_ID = c.AD_Table_ID WHERE c.AD_Column_ID = o.AD_Column_ID)"),
+                    // the field's own text first (text columns); the column's only where the field has none
+                    columnText("Description"),
+                    columnText("Help"));
             case COLUMN:
                 return List.of(
                     new Detail("Table", TABLE_OF_OBJECT),
@@ -289,7 +314,13 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             case LIST_VALUE:
                 return List.of(
                     new Detail("Code", "o.Value"),
-                    new Detail("List", referenceName("AD_Reference_ID"), referenceNameTrl("AD_Reference_ID")));
+                    new Detail("List", referenceName("AD_Reference_ID"), referenceNameTrl("AD_Reference_ID")),
+                    // what the list is for: the columns that use it, with their names
+                    new Detail("Used by", "(SELECT string_agg(u.x, ', ') FROM (SELECT tb.TableName || '.'"
+                        + " || c.ColumnName || ' (' || c.Name || ')' AS x FROM AD_Column c JOIN AD_Table tb"
+                        + " ON tb.AD_Table_ID = c.AD_Table_ID WHERE c.AD_Reference_Value_ID = o.AD_Reference_ID"
+                        + " AND c.IsActive = 'Y' AND tb.IsActive = 'Y' ORDER BY tb.TableName, c.ColumnName LIMIT "
+                        + USED_BY + ") u)"));
             case REFERENCE:
                 return List.of(
                     new Detail("Type", "CASE o.ValidationType WHEN 'L' THEN 'List' WHEN 'T' THEN 'Table'"
@@ -372,7 +403,11 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             }
         }
         for (Detail detail : details(source.rule())) {
-            if (detail.trlSql() != null && !base) {
+            boolean translated = detail.trlSql() != null && !base && (joinTrl || !detail.trlSql().contains("trl."));
+            if (translated && detail.trlComplete()) {
+                sql.append(", ").append(detail.trlSql());
+                languageParams++;
+            } else if (translated) {
                 sql.append(", COALESCE(").append(detail.trlSql()).append(", ").append(detail.sql()).append(")");
                 languageParams++;
             } else {
@@ -514,9 +549,17 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                         result.incrementSkipped();
                         continue;
                     }
-                    // translated or not by the object's own text: a translated window or list name in the details
-                    // alone would give a row in mixed languages
-                    String ownText = buildText(source.kind(), columns, values, List.of(), List.of());
+                    // translated or not by the object's own text, and the text it borrows (a field's column help): a
+                    // translated window or list name in the details alone would give a row in mixed languages
+                    List<Detail> own = new ArrayList<>();
+                    List<String> ownValues = new ArrayList<>();
+                    for (int i = 0; i < details.size(); i++) {
+                        if (details.get(i).trlComplete()) {
+                            own.add(details.get(i));
+                            ownValues.add(detailValues.get(i));
+                        }
+                    }
+                    String ownText = buildText(source.kind(), columns, values, own, ownValues);
                     if (base) {
                         baseTexts.put(id, ownText);
                     } else if (ownText.equals(baseTexts.get(id))) {
