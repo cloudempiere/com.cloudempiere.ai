@@ -2,12 +2,12 @@
 
 ## Status
 
-Proposed — the AI plugin's part of workspace ADR-136 (draft), which is Proposed too. Nothing here is implemented yet
-except the tool-provider SPI (CLD-2549) it builds on.
+Accepted (2026-12-14, CLD-3167), with workspace ADR-136. Open points 1–5 are decided (see *Open points*). Nothing
+here is implemented yet except the tool-provider SPI (CLD-2549) it builds on.
 
 ## Date
 
-2026-12-11
+2026-12-11 (proposed), 2026-12-14 (accepted)
 
 ## Deciders
 
@@ -56,7 +56,7 @@ domain writes.
 
 ### 1. Commands reach the chat and MCP through the tool-provider SPI
 
-A command tool provider implements `IAIToolProvider` (`getName`, `isAvailable(ctx)`, `createTools(ctx)`; CLD-2549) and
+A command tool provider, in the bridge bundle `com.cloudempiere.command.ai` (open point 1), implements `IAIToolProvider` (`getName`, `isAvailable(ctx)`, `createTools(ctx)`; CLD-2549) and
 builds one tool per command from the command registry: name, description and JSON schema of the draft. The chat agents
 and the MCP server already collect every available provider, so a new command bundle appears in both without changes to
 the AI plugin.
@@ -75,8 +75,8 @@ the AI plugin.
   offered to the person (`REQUIRE_CONFIRMATION`), needs a supervisor (`REQUIRE_HUMAN_APPROVAL`), is refused (`BLOCK`),
   or — only where a policy allows it later — runs without a click (`AUTO_APPROVE`). Until such a policy exists, every
   AI-originated write needs a click, whatever `assessRisk` returns.
-- Over MCP, external agents get the same `VALIDATE` tools. `APPLY` for an external agent needs an explicit grant per
-  role and command (open point 2; the proposal there is not to offer it for now).
+- Over MCP, external agents get the same `VALIDATE` tools. `APPLY` is not offered to external agents (open point 2);
+  if a use case needs it, a grant per role and command is decided then.
 
 ### 3. One access check in every channel
 
@@ -139,11 +139,12 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
 
 ### Order of work in the AI plugin
 
-1. Walking skeleton (ADR-136), proposed order (CLD-3167): first `ad.addColumn` (or `ad.addListValue`) under the System
-   role, whose Apply writes a PostgreSQL migration script for review in a PR (PostgreSQL only, as ADR-073 does for this plugin; in the
-   `migration/postgresql` folder of the repo that owns the change) and never changes the database;
-   the AI finds what exists through the knowledge search first (ADR-072). Then `order.createSales`. The command tool
-   provider in the command lib (open point 1); `ExecutionGuard` as the gate. The chat CSV dataset with a read-only grid
+1. Walking skeleton (ADR-136, CLD-3167): first `ad.addColumn` (or `ad.addListValue`) under the System role. Its
+   `VALIDATE` is a dry run of the script generator; its Apply writes a PostgreSQL migration script for review in a PR
+   (PostgreSQL only, as ADR-073 does for this plugin; in the `migration/postgresql` folder of the repo that owns the
+   change) and never changes the database. The AI finds what exists through the knowledge search first (ADR-072).
+   Then `order.createSales`. The command tool provider in the bridge bundle (open point 1); `ExecutionGuard` as the
+   gate. The chat CSV dataset with a read-only grid
    follows in CLD-3138.
 2. `com.cloudempiere.ai.api` extraction; `extract(schema)` used by e-invoicing and the support intake.
 3. Domain bundles move their planned writes to commands; `OrchestratorAgent` routing is decided again on top of the
@@ -162,25 +163,25 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
 
 ### Open points
 
-Proposed answers (AI team, 2026-12-14, CLD-3167), to be accepted with ADR-136:
+Decided 2026-12-14 (CLD-3167), with ADR-136:
 
 1. Whether the command tool provider lives in `ai.core` or in the command lib (it needs no AI types beyond the SPI).
-   **Proposal:** in neither: a small bridge bundle (working name `com.cloudempiere.command.ai`) that depends on both.
+   **Decided:** in neither: a small bridge bundle (working name `com.cloudempiere.command.ai`) that depends on both.
    The SPI (`IAIToolProvider`, `ToolHints`) lives in `ai.core` and returns LangChain4j tool objects, so a provider in
    the command lib would make the commands depend on the AI plugin and LangChain4j (Decision Driver 4). With a bridge,
    `ai.core` does not know commands and the command lib does not know AI. Moving the SPI into `com.cloudempiere.ai.api`
    (decision 4) would also work, but only once that API is free of LangChain4j types.
-2. `APPLY` for external MCP agents: per-role, per-command grant, or never. **Proposal:** never, for now; decided again
+2. `APPLY` for external MCP agents: per-role, per-command grant, or never. **Decided:** never, for now; decided again
    when a use case needs it.
 3. How the chat renders a plan with many rows (grid in a side pane vs. summary plus link), shared with ADR-136's UI lib.
-   **Proposal:** a summary plus a link first; the grid in a side pane comes with the dataset grid of CLD-3138.
-4. Where the dictionary commands live: **Proposal:** in the command layer, with only the generators they need ported
+   **Decided:** a summary plus a link first; the grid in a side pane comes with the dataset grid of CLD-3138.
+4. Where the dictionary commands live: **Decided:** in the command layer (`com.cloudempiere.command.ad`, ADR-136 library map), with only the generators they need ported
    from the clde-hub MCP server (`generateColumnMigration`, `addListValue`). Calling clde-hub from iDempiere would make
    every Apply depend on a remote server.
-5. What Apply of a dictionary command does: **Proposal:** it writes the migration file only; a person reviews it in a
+5. What Apply of a dictionary command does: **Decided:** it writes the migration file only; `VALIDATE` is a dry run of the script generator that touches no AD record; a person reviews it in a
    PR and the normal deploy applies it. Applying it on a dev database is not part of the command.
 
 ### Links
 
-- Workspace ADR-136 (draft): one command layer for every write, an inbound engine, a bus and AI as surfaces.
+- Workspace ADR-136 (Accepted 2026-12-14): one command layer for every write, an inbound engine, a bus and AI as surfaces.
 - CLD-2549: tool-provider SPI. CLD-2541: ADR-058 enforcement in `AIService`. CLD-3131: this ADR.
