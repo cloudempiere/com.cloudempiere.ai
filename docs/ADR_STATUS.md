@@ -1,8 +1,8 @@
 # ADR & Feature Status
 
 > **Checked against the code:** 2026-12-11, `origin/master` at `0422a74` (CLD-3133); rows 069 and 070 and the
-> settings and model rows updated 2026-12-13 at `cc7de72` (CLD-3146, CLD-3145), ADR-058 backend covered by an
-> integration test (CLD-2541).
+> settings and model rows updated 2026-12-13 at `cc7de72` (CLD-3146, CLD-3145), row 069 updated 2026-12-14 (dataset
+> API, CLD-3148/CLD-3149); ADR-058 backend covered by an integration test (CLD-2541).
 > Every row was traced from the live entry points — chat (`AIService`, `AIChatWidget`, streaming classes), MCP
 > (`McpServlet`), DS components in `OSGI-INF/` and AD/migration registrations. A class that exists but is not
 > reached from those counts as *present, not called*.
@@ -133,7 +133,7 @@
 | [066](adr/066-rag-store-on-aig-embedding.md) | RAG Store on AIG_Embedding | ✅ Implemented (CLD-3136) — `AIGEmbeddingStore`, `RagAccess`, `UsageCountingEmbeddingModel`, process `RagIngest` |
 | [067](adr/067-ai-data-access-columns-and-violations.md) | AI Data Access by Column, Security Violation Log | ✅ Implemented — `ColumnAccessGuard` in `SecureDatabaseQueryExecutor`; role-filtered schema tools in `ERPTools`; AI setting `queryDatabaseEnabled` (ADR-069); `SecurityViolationLog` → `AIG_SecurityViolation` (CLD-2546) |
 | [068](adr/068-structured-data-tool.md) | Structured Data Tool; Free SQL Only as a Fallback | ✅ Implemented — `readTable` in `ERPTools` → `SecureDatabaseQueryExecutor.readTable` (core `Query` with the role's access filter, `StructuredRead` builds the WHERE clause with bind values, names of referenced records); `queryDatabase` only for sums, counts and grouping |
-| [069](adr/069-ai-settings-in-one-place.md) | AI Settings in One Place | ✅ Implemented — AD_Dataset documents `ai.provider` (AIG_Provider, schema `ai/provider-settings`) and `ai.settings` (AD_Role → AD_Org → AD_Client, schema `ai/settings`) resolved by core.base `DocumentResolver` through `AIDatasets` (tenant-filtered, cached); read by `ProviderSettings` and `AISettings`, defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; AI Provider tab and save check wait for iDempiereCLDE PR #7657 |
+| [069](adr/069-ai-settings-in-one-place.md) | AI Settings in One Place | ✅ Implemented — AD_Dataset documents `ai.provider` (AIG_Provider, schema `ai/provider-settings`) and `ai.settings` (AD_Role → AD_Org → AD_Client, schema `ai/settings`) read through core.base's dataset API (`Datasets.resolve`, a System provider `Datasets.systemDefaults()`, iDempiereCLDE ADR-043) by `AIDatasets` (cached per tenant); read by `ProviderSettings` and `AISettings`, defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; AI Provider tab and save check wait for iDempiereCLDE PR #7657 |
 | [070](adr/070-no-model-knowledge-in-the-plugin.md) | No Model Knowledge in the Plugin | ✅ Implemented — models, request settings and prices are data; `MessagesRequest`, `bedrockParameters`, `ModelPrices.matches` (CLD-3145, `ModelRequestTest`, `LiveModelTest`) |
 | [071](adr/071-rag-rows-per-language.md) | RAG Rows per Language | ✅ Implemented — `ad_language` on every row, row id with the language (`AIGEmbeddingStore.idFor`), search in the user's language first (`RagService.search`) (CLD-3132, `RagIngestTest`, `EmbeddingUsageTest`) |
 | [072](adr/072-generic-dictionary-ingestion.md) | Generic Dictionary Ingestion for RAG | 📋 Proposed — design only; today `ADMetadataIngestor` hardcodes windows, processes and tables (CLD-3132, plan of 18 Dec) |

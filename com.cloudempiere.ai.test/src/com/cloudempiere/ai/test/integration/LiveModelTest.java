@@ -17,21 +17,31 @@ package com.cloudempiere.ai.test.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.util.Optional;
+import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
-import org.compiere.model.MTable;
+import org.adempiere.util.ServerContext;
 import org.compiere.util.CLogger;
-import org.compiere.util.DB;
 import org.compiere.util.Env;
 import org.idempiere.test.AbstractTestCase;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.langchain4j.LangChain4jProviderFactory;
 import com.cloudempiere.ai.settings.AIDatasets;
+import com.cloudempiere.ai.settings.ProviderSettings;
 import com.cloudempiere.ai.test.categories.IntegrationTest;
+import com.cloudempiere.core.base.dataset.Anchor;
+import com.cloudempiere.core.base.dataset.Caller;
+import com.cloudempiere.core.base.dataset.Datasets;
+import com.cloudempiere.core.base.dataset.DocumentDataset;
+import com.cloudempiere.core.base.dataset.Outcome;
+import com.cloudempiere.core.base.dataset.StoredDocument;
 
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.chat.response.PartialThinking;
@@ -53,17 +63,13 @@ class LiveModelTest extends AbstractTestCase {
         assumeTrue(providerId > 0, "paid: set -Dai.live.provider=<AIG_Provider_ID> to run");
         MAIProvider provider = new MAIProvider(Env.getCtx(), providerId, null);
         assertThat(provider.get_ID()).as("provider " + providerId).isEqualTo(providerId);
-        int tableId = MTable.getTable_ID("AIG_Provider");
-        int existing = DB.getSQLValueEx(null, "SELECT MAX(AD_Dataset_ID) FROM AD_Dataset WHERE Value='ai.provider'"
-            + " AND AD_Table_ID=? AND Record_ID=?", tableId, providerId);
-        String before = existing > 0 ? DB.getSQLValueStringEx(null,
-            "SELECT CAST(jsondata AS TEXT) FROM AD_Dataset WHERE AD_Dataset_ID=?", existing) : null;
-        int docId = existing > 0 ? existing : temporarySettings(provider, tableId);
-        if (existing > 0) {   // merge the test settings into the provider's own, restored below
-            DB.executeUpdateEx("UPDATE AD_Dataset SET jsondata=jsondata || CAST(? AS JSONB) WHERE AD_Dataset_ID=?",
-                new Object[] { SETTINGS, existing }, null);
-            AIDatasets.reset();
-        }
+        // merge the test settings into the provider's own document (or a new one), restored below
+        int clientId = provider.getAD_Client_ID();
+        Optional<StoredDocument> before = asTenant(clientId, () -> settings(provider).read())
+            .filter(d -> d.getClientId() == clientId);
+        JSONObject merged = new JSONObject(before.map(StoredDocument::getJson).orElse("{}"));
+        new JSONObject(SETTINGS).toMap().forEach(merged::put);
+        store(provider, merged.toString(), before.map(StoredDocument::getRevision).orElse(0));
         try {
             LangChain4jProviderFactory.clearCache();
             String answer = LangChain4jProviderFactory.create(provider).chat("Reply with the single word OK.");
@@ -87,30 +93,48 @@ class LiveModelTest extends AbstractTestCase {
             assertThat(text.toString()).containsIgnoringCase("7");   // 1001 = 7 * 11 * 13
             assertThat(thinking).as("adaptive thinking is shown as a summary").isNotEmpty();
         } finally {
-            if (before != null) {
-                DB.executeUpdateEx("UPDATE AD_Dataset SET jsondata=CAST(? AS JSONB) WHERE AD_Dataset_ID=?",
-                    new Object[] { before, docId }, null);
+            if (before.isPresent()) {
+                store(provider, before.get().getJson(), asTenant(clientId, () -> settings(provider).read()).get().getRevision());
             } else {
-                DB.executeUpdateEx("DELETE FROM AD_Dataset WHERE AD_Dataset_ID=?", new Object[] { docId }, null);
+                Outcome removed = asTenant(clientId, () -> {
+                    DocumentDataset d = settings(provider);
+                    return d.delete(d.read().map(StoredDocument::getRevision).orElse(0), Caller.ADMIN);
+                });
+                if (!removed.isOk()) {
+                    log.warning("Test settings of provider " + provider.get_ID() + " not removed: " + removed.getErrors());
+                }
             }
-            {
-                AIDatasets.reset();
-                LangChain4jProviderFactory.clearCache();
-            }
+            AIDatasets.reset();
+            LangChain4jProviderFactory.clearCache();
         }
     }
 
-    /** A settings document with adaptive thinking and low effort, for a provider that has none */
-    private int temporarySettings(MAIProvider provider, int tableId) {
-        int id = DB.getNextID(provider.getAD_Client_ID(), "AD_Dataset", null);
-        int schemaId = DB.getSQLValueEx(null, "SELECT AD_JsonSchema_ID FROM AD_JsonSchema WHERE Value=?",
-            AIDatasets.PROVIDER_SCHEMA);
-        DB.executeUpdateEx("INSERT INTO AD_Dataset (AD_Dataset_ID,AD_Dataset_UU,AD_Client_ID,AD_Org_ID,IsActive,Created,"
-            + "CreatedBy,Updated,UpdatedBy,Value,Name,AD_Table_ID,Record_ID,AD_JsonSchema_ID,DatasetType,Revision,jsondata) "
-            + "VALUES (?,generate_uuid(),?,0,'Y',statement_timestamp(),100,statement_timestamp(),100,?,?,?,?,?,'D',1,"
-            + "CAST(? AS JSONB))", new Object[] { id, provider.getAD_Client_ID(), AIDatasets.PROVIDER_DOCUMENT,
-                AIDatasets.PROVIDER_DOCUMENT, tableId, provider.get_ID(), schemaId, SETTINGS }, null);
+    /** The provider's settings document, in the provider's tenant (a System provider: the System document) */
+    private static DocumentDataset settings(MAIProvider provider) {
+        Anchor anchor = Anchor.of(MAIProvider.Table_Name, provider.get_ID(), null);
+        return provider.getAD_Client_ID() == 0
+            ? Datasets.asSystem().document(anchor, AIDatasets.PROVIDER_DOCUMENT, null)
+            : Datasets.document(anchor, AIDatasets.PROVIDER_DOCUMENT, null);
+    }
+
+    private static void store(MAIProvider provider, String json, int expectedRevision) {
+        Outcome outcome = asTenant(provider.getAD_Client_ID(),
+            () -> settings(provider).write(ProviderSettings.SCHEMA_URI, json, expectedRevision, Caller.ADMIN));
+        assertThat(outcome.isOk()).as("settings of provider " + provider.get_ID() + ": " + outcome.getErrors()).isTrue();
         AIDatasets.reset();
-        return id;
+    }
+
+    /** Runs with {@code clientId} as the thread's tenant, as the dataset API reads it from the context */
+    private static <T> T asTenant(int clientId, Supplier<T> task) {
+        Properties current = ServerContext.getCurrentInstance(); // the real one: Env.getCtx() is a wrapper of it
+        Properties ctx = new Properties();
+        ctx.putAll(current);
+        Env.setContext(ctx, Env.AD_CLIENT_ID, clientId);
+        ServerContext.setCurrentInstance(ctx);
+        try {
+            return task.get();
+        } finally {
+            ServerContext.setCurrentInstance(current);
+        }
     }
 }

@@ -6,6 +6,12 @@ Accepted (2026-12-12, Norbert Bede): implemented in CLD-3146. Supersedes the "ho
 ADR-033 (Update 2026-12-12, `AIG_Provider.ThinkingBudgetTokens`, never released). The built-in model names and temperature
 0.7 are superseded by [ADR-070](070-no-model-knowledge-in-the-plugin.md) (CLD-3145).
 
+Update 2026-12-14 (implementation only, the decision holds): `AIDatasets` reads through core.base's dataset API
+(`com.cloudempiere.core.base.dataset` 14.2.0, iDempiereCLDE ADR-043, CLD-3148/CLD-3149) instead of its own SQL. Tenant
+isolation is ADR-043's rule (the tenant's own document on each anchor, else the System one); a System provider is read
+with `Datasets.systemDefaults()`, so it still takes the System document only. The bullets *Tenant isolation* and
+*System level* below describe the reader before this update.
+
 ## Date
 
 2026-12-12

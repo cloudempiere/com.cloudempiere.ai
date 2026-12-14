@@ -20,6 +20,9 @@ import org.json.JSONObject;
  */
 public final class AISettings {
 
+    /** The {@code $id} of the schema {@value AIDatasets#SETTINGS_SCHEMA} version this reader follows */
+    public static final String SCHEMA_URI = "https://schemas.cloudempiere.com/ai/settings/1.0.0";
+
     /**
      * Browser origins allowed to call /ai-mcp, comma separated; empty = none. Stays a System Configurator entry: the
      * origin is checked before the caller's tenant is known.
