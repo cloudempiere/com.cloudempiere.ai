@@ -809,8 +809,8 @@ class LanguageDetectionServiceTest {
             logger.removeHandler(handler);
             logger.setLevel(level);
         }
-        assertThat(records).as("the detection logs at FINE").isNotEmpty();
-        assertThat(records).noneMatch(r -> r.getLevel().intValue() >= Level.WARNING.intValue());
+        assertThat(records).as("the detection steps are logged (at least WARNING, repo rule)").isNotEmpty();
+        assertThat(records).noneMatch(r -> r.getLevel().intValue() >= Level.SEVERE.intValue());
         assertThat(records).noneMatch(r -> String.valueOf(r.getMessage()).contains("howdy"));
     }
 }

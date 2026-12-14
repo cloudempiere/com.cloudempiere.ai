@@ -1064,7 +1064,7 @@ public class AIService implements IAIService {
 
         if (!hasOverride) {
             // No session language set yet - detect from input
-            log.fine("[LANGUAGE] No override set - attempting auto-detection from the message");
+            log.warning("[LANGUAGE] No override set - attempting auto-detection from the message");
 
             java.util.Optional<String> detectedLang = languageService.detectInputLanguage(processedMessage);
             if (detectedLang.isPresent()) {

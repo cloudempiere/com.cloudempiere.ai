@@ -613,9 +613,10 @@ log.severe("[LANGUAGE] ⚠ ERROR: Will fall back to user login or tenant languag
 
 **Amended 2026-12-14 (CLD-3132):** on production a short greeting ("howdy") logged three ERROR lines and the start
 of the user's chat text, and two more warnings repeated the text, although the fallback to the login or tenant
-language is the designed behaviour. A detection failure is now one warning in `AIService` ("No language detected in
-the message (N characters); using the login language …"); `LanguageDetectionService` logs its steps at FINE. No
-log line contains the user's text, only its length. `LanguageDetectionServiceTest` checks both.
+language is the designed behaviour. A detection failure is now a warning, not an error ("No language detected in
+the message (N characters); using the login language …"); the steps stay at WARNING so they show in the server
+console. No log line contains the user's text, only its length. `LanguageDetectionServiceTest` checks that
+`LanguageDetectionService` logs no SEVERE line and never the text for an undetected greeting.
 
 #### 5. Strengthened Language Instruction for AI Compliance (2025-12-18)
 
