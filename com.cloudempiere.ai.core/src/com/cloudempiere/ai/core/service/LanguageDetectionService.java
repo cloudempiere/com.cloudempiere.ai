@@ -530,7 +530,8 @@ public class LanguageDetectionService {
             return Optional.empty();
         }
 
-        log.warning("[LANGUAGE] Detecting input language from text: " + text.substring(0, Math.min(100, text.length())));
+        // the user's text stays out of the log: only its length
+        log.fine("[LANGUAGE] Detecting input language from a text of " + text.length() + " characters");
         String normalized = text.toLowerCase().trim();
 
         // 1. Script-based detection (non-Latin scripts are distinctive)
@@ -689,10 +690,9 @@ public class LanguageDetectionService {
             return Optional.of("sl_SI");
         }
 
-        // Cannot determine (e.g. a short greeting): the caller falls back to the login or tenant language, as designed.
-        // A warning, not an error; the user's text stays out of the server log.
-        log.warning("[LANGUAGE] No language detected in a text of " + normalized.length()
-            + " characters; using the login or tenant language");
+        // Cannot determine (e.g. a short greeting): the caller falls back to the login or tenant language, as designed,
+        // and logs that once (AIService). Not an error; the user's text stays out of the server log.
+        log.fine("[LANGUAGE] No language detected in a text of " + normalized.length() + " characters");
         return Optional.empty();
     }
 
