@@ -204,7 +204,7 @@ public final class AISettings {
             anchors.put("AD_Org", Env.getAD_Org_ID(ctx));
         }
         anchors.put("AD_Client", clientId);
-        return AIDatasets.resolve(clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA, anchors);
+        return AIDatasets.resolve(ctx, clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA, anchors);
     }
 
     private static int integer(Properties ctx, int clientId, String key, int fallback) {

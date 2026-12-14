@@ -70,11 +70,23 @@ class ProviderSettingsDbTest extends AbstractTestCase {
 
     @AfterEach
     void removeDocuments() {
+        AssertionError failed = null;
         for (int i = cleanup.size() - 1; i >= 0; i--) {
-            cleanup.get(i).run();
+            try { // every step runs, so one failure leaves no other row behind
+                cleanup.get(i).run();
+            } catch (RuntimeException | AssertionError e) {
+                if (failed == null) {
+                    failed = new AssertionError("cleanup failed", e);
+                } else {
+                    failed.addSuppressed(e);
+                }
+            }
         }
         cleanup.clear();
         AIDatasets.reset();
+        if (failed != null) {
+            throw failed;
+        }
     }
 
     /** Runs as System: a System provider and its System document are written in a System session only */
@@ -155,13 +167,27 @@ class ProviderSettingsDbTest extends AbstractTestCase {
             "{\"maxTokens\":2048}");
         LinkedHashMap<String, Integer> anchors = new LinkedHashMap<>();
         anchors.put("AIG_Provider", provider.get_ID());
-        assertThat(AIDatasets.resolve(clientId, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
+        assertThat(AIDatasets.resolve(Env.getCtx(), clientId, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
             .isSet("maxTokens")).isTrue();
-        assertThat(AIDatasets.resolve(0, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
+        assertThat(AIDatasets.resolve(Env.getCtx(), 0, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
             .isSet("maxTokens")).as("System reads only System documents").isFalse();
         assertThat(Env.getAD_Client_ID(Env.getCtx())).as("the thread's tenant is back").isEqualTo(clientId);
-        assertThat(AIDatasets.resolve(clientId + 1, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
+        assertThat(AIDatasets.resolve(Env.getCtx(), clientId + 1, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
             .failed()).as("another tenant's documents are never read").isTrue();
+    }
+
+    @Test
+    void theCallersContextCountsOnAThreadOfAnotherTenant() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        document("AD_Client", clientId, AIDatasets.SETTINGS_DOCUMENT, AISettings.SCHEMA_URI, "{\"queryMaxRows\":7}");
+        Properties caller = new Properties();
+        caller.putAll(Env.getCtx()); // what a chat captures before LangChain4j calls a tool on its own thread
+        // the thread's own context is System, as on a LangChain4j callback thread; the cache is cold
+        assertThat(asSystem(() -> AISettings.queryMaxRows(caller))).as("the tenant's limit, not the default")
+            .isEqualTo(7);
+        AIDatasets.reset();
+        assertThat(asSystem(() -> AISettings.queryMaxRows(caller))).isEqualTo(7);
+        assertThat(Env.getAD_Client_ID(Env.getCtx())).as("the thread's tenant is back").isEqualTo(clientId);
     }
 
     @Test

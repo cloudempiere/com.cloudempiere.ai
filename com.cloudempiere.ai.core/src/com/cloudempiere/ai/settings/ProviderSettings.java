@@ -55,7 +55,7 @@ public record ProviderSettings(String thinking, String effort, Integer maxTokens
     public static ProviderSettings of(org.compiere.model.PO provider) {
         java.util.LinkedHashMap<String, Integer> anchors = new java.util.LinkedHashMap<>();
         anchors.put(provider.get_TableName(), provider.get_ID());
-        AIDatasets.Resolved r = AIDatasets.resolve(provider.getAD_Client_ID(), AIDatasets.PROVIDER_DOCUMENT,
+        AIDatasets.Resolved r = AIDatasets.resolve(provider.getCtx(), provider.getAD_Client_ID(), AIDatasets.PROVIDER_DOCUMENT,
             AIDatasets.PROVIDER_SCHEMA, anchors);
         return parse(r.anchoredJson(), "AI provider " + provider.get_ID() + " (" + provider.get_Value("Name") + ")");
     }

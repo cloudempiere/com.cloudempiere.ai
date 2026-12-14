@@ -9,8 +9,12 @@ ADR-033 (Update 2026-12-12, `AIG_Provider.ThinkingBudgetTokens`, never released)
 Update 2026-12-14 (implementation only, the decision holds): `AIDatasets` reads through core.base's dataset API
 (`com.cloudempiere.core.base.dataset` 14.2.0, iDempiereCLDE ADR-043, CLD-3148/CLD-3149) instead of its own SQL. Tenant
 isolation is ADR-043's rule (the tenant's own document on each anchor, else the System one); a System provider is read
-with `Datasets.systemDefaults()`, so it still takes the System document only. The bullets *Tenant isolation* and
-*System level* below describe the reader before this update.
+with `Datasets.systemDefaults()`, so it still takes the System document only. A read for another tenant than the
+caller's is refused; on a thread whose own context is another one (LangChain4j callbacks), the caller's context is
+bound for the read. The bullets *Tenant isolation* and *System level*, the consequence naming
+`com.cloudempiere.core.base.settings`, the rule "DO read AD_Dataset only through `AIDatasets`, which filters by
+tenant" and the Links entry for that package describe the reader before this update; the plugin now depends on
+`com.cloudempiere.core.base.dataset` and reads only through it.
 
 ## Date
 

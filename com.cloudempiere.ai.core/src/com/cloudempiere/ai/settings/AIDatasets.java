@@ -4,7 +4,9 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 
+import org.adempiere.util.ServerContext;
 import org.compiere.util.CCache;
 import org.compiere.util.CLogger;
 import org.compiere.util.Env;
@@ -81,14 +83,24 @@ public final class AIDatasets {
     }
 
     /**
-     * @param clientId     the tenant whose documents count
+     * @param ctx          the caller's context: the tenant it reads for; on a thread whose own context is another one
+     *                     (LangChain4j callbacks, HTTP client threads) the read runs in this one
+     * @param clientId     the tenant whose documents count: the caller's tenant, or System (0)
      * @param documentName {@value #PROVIDER_DOCUMENT} or {@value #SETTINGS_DOCUMENT}
      * @param schemaName   AD_JsonSchema.Value
      * @param anchors      anchor table → record ID; IDs below 1 are left out
-     * @return the resolved document; {@link Resolved#FAILED} when the schema is not installed or the documents cannot be read
+     * @return the resolved document; {@link Resolved#FAILED} when the schema is not installed, the documents cannot be
+     *         read, or {@code clientId} is another tenant than the caller's
      */
-    public static Resolved resolve(int clientId, String documentName, String schemaName,
+    public static Resolved resolve(Properties ctx, int clientId, String documentName, String schemaName,
             LinkedHashMap<String, Integer> anchors) {
+        int callerClientId = Env.getAD_Client_ID(ctx);
+        if (clientId != 0 && clientId != callerClientId) {
+            // checked before the cache: one tenant never gets another's documents, cached or not (ADR-043 §2)
+            log.warning(documentName + ": settings of tenant " + clientId + " asked for in tenant " + callerClientId
+                + "; refused");
+            return Resolved.FAILED;
+        }
         String key = clientId + "|" + documentName + "|" + anchors;
         Resolved cached = cache.get(key);
         if (cached != null) {
@@ -96,7 +108,7 @@ public final class AIDatasets {
         }
         Resolved resolved;
         try {
-            resolved = load(clientId, documentName, schemaName, anchors);
+            resolved = load(ctx, clientId, documentName, schemaName, anchors);
         } catch (RuntimeException e) {
             log.warning(documentName + ": cannot read the settings (" + e.getMessage() + "); not cached, retried next time");
             return Resolved.FAILED;
@@ -105,9 +117,9 @@ public final class AIDatasets {
         return resolved;
     }
 
-    private static Resolved load(int clientId, String documentName, String schemaName,
+    private static Resolved load(Properties ctx, int clientId, String documentName, String schemaName,
             LinkedHashMap<String, Integer> anchors) {
-        Optional<ResolvedDocument> r = read(clientId, documentName, schemaName, anchors);
+        Optional<ResolvedDocument> r = read(ctx, clientId, documentName, schemaName, anchors);
         if (r.isEmpty()) {
             log.warning("JSON schema " + schemaName + " is not installed (migration 202612121600_CLD-3146): "
                 + documentName + " uses the built-in defaults, free SQL stays off; not cached, retried next time");
@@ -117,23 +129,29 @@ public final class AIDatasets {
     }
 
     /**
-     * Reads in the thread's tenant, the dataset API's tenant ({@code Env.getCtx()}). System (0) read from a tenant's
-     * thread takes the System documents alone ({@link Datasets#systemDefaults}): a System provider serves every tenant
-     * with one cached model, so its settings are the System document's, never the reading tenant's (ADR-069). Any
-     * other tenant is refused: one tenant never reads another's documents (iDempiereCLDE ADR-043 §2).
-     *
-     * @throws IllegalStateException when {@code clientId} is neither the thread's tenant nor System
+     * Reads through the dataset API, which takes the tenant from the thread ({@code Env.getCtx()}). System (0) takes
+     * the System documents alone ({@link Datasets#systemDefaults}): a System provider serves every tenant with one
+     * cached model, so its settings are the System document's, never the reading tenant's (ADR-069). The caller's
+     * tenant is read in the caller's context: on a thread whose own context is another one, that context is bound
+     * for the read and put back after (iDempiereCLDE ADR-043, Context).
      */
-    private static Optional<ResolvedDocument> read(int clientId, String documentName, String schemaName,
-            Map<String, Integer> anchors) {
-        int threadClientId = Env.getAD_Client_ID(Env.getCtx());
-        if (clientId == threadClientId) {
-            return Datasets.resolve(documentName, schemaName, anchors, null);
-        }
+    private static Optional<ResolvedDocument> read(Properties ctx, int clientId, String documentName,
+            String schemaName, Map<String, Integer> anchors) {
         if (clientId == 0) {
             return Datasets.systemDefaults().resolve(documentName, schemaName, anchors, null);
         }
-        throw new IllegalStateException("AI settings of tenant " + clientId + " read in tenant " + threadClientId);
+        if (clientId == Env.getAD_Client_ID(Env.getCtx())) {
+            return Datasets.resolve(documentName, schemaName, anchors, null);
+        }
+        Properties caller = new Properties();
+        caller.putAll(ctx); // a copy: binding the caller's own object could bind a wrapper of the thread's context
+        Properties current = ServerContext.getCurrentInstance();
+        ServerContext.setCurrentInstance(caller);
+        try {
+            return Datasets.resolve(documentName, schemaName, anchors, null);
+        } finally {
+            ServerContext.setCurrentInstance(current);
+        }
     }
 
     /** Drops the cached documents now, e.g. in a test before the next read. */

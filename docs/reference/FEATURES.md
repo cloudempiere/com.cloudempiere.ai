@@ -169,7 +169,7 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 
 | Feature | Version | Status | Description |
 |---------|---------|--------|-------------|
-| **AI settings in one place** | vNext | ✅ Done | Every AI setting is an AD_Dataset document described by a JSON schema: `ai.provider` per provider (thinking, effort, answer length, temperature, AWS region, timeout, embedding model, request logging), `ai.settings` per role, organization or tenant (free SQL, query and readTable limits, RAG, chat memory and streaming, MCP). Defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; changes apply without a restart (ADR-069, CLD-3146) |
+| **AI settings in one place** | vNext | ✅ Done | Every AI setting is an AD_Dataset document described by a JSON schema: `ai.provider` per provider (thinking, effort, answer length, temperature, AWS region, timeout, embedding model, request logging), `ai.settings` per role, organization or tenant (free SQL, query and readTable limits, RAG, chat memory and streaming, MCP). Defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; changes apply without a restart. Read through core.base's dataset API: on each record the tenant's own document, else a System one (ADR-069, CLD-3146, CLD-3132) |
 | **Current Claude models, no model knowledge in the plugin** | vNext | ✅ Done | Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 on the Anthropic API and AWS Bedrock; adaptive thinking with effort; the model, the request settings and the prices are data (Model Name, `ai.provider`, AI Model Pricing), so a new model needs no build (ADR-070, CLD-3145) |
 | **Settings form in the AI Provider window** | - | 🔜 Planned | The settings document shown as a form in its own tab; needs iDempiereCLDE PR #7657 (CLD-3146) |
 
