@@ -137,6 +137,7 @@
 | [070](adr/070-no-model-knowledge-in-the-plugin.md) | No Model Knowledge in the Plugin | ✅ Implemented — models, request settings and prices are data; `MessagesRequest`, `bedrockParameters`, `ModelPrices.matches` (CLD-3145, `ModelRequestTest`, `LiveModelTest`) |
 | [071](adr/071-rag-rows-per-language.md) | RAG Rows per Language | ✅ Implemented — `ad_language` on every row, row id with the language (`AIGEmbeddingStore.idFor`), search in the user's language first (`RagService.search`) (CLD-3132, `RagIngestTest`, `EmbeddingUsageTest`) |
 | [072](adr/072-generic-dictionary-ingestion.md) | Generic Dictionary Ingestion for RAG | 📋 Proposed — design only; today `ADMetadataIngestor` hardcodes windows, processes and tables (CLD-3132, plan of 18 Dec) |
+| [073](adr/073-postgresql-only.md) | PostgreSQL Only | ✅ Implemented — a rule, no code: new migrations only in `migration/postgresql`; `migration/oracle` is history (CLD-3132) |
 
 ---
 
@@ -144,7 +145,7 @@
 
 | Status | Count | ADRs |
 |--------|-------|------|
-| ✅ Implemented | 31 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069, 070, 071 |
+| ✅ Implemented | 32 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069, 070, 071, 073 |
 | 🚧 Partial / present, not called | 20 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063 |
 | 📋 Not started | 13 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064, 072 |
 | 📝 Decision only | 3 | 001, 027, 028 |

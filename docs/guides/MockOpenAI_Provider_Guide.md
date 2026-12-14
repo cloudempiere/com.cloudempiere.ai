@@ -1,5 +1,7 @@
 # MockOpenAI Provider Guide
 
+> **Note (ADR-073):** the plugin's migrations are PostgreSQL only now; the `migration/oracle` files named here are history and are not maintained.
+
 ## Overview
 
 The **MockOpenAI** provider type enables iDempiere AI plugin to connect to OpenAI-compatible API endpoints without requiring actual external AI service credentials. This is particularly useful for:
