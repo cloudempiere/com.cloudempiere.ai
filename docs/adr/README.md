@@ -25,7 +25,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 | ADR | Title | Status | Date |
 |-----|-------|--------|------|
 | [005](005-intelligent-data-source-routing.md) | Intelligent Data Source Routing | Superseded | 2025-12-01 |
-| [006](006-data-model-architecture.md) | Data Model Architecture | Accepted | 2025-12-01 |
+| [006](006-data-model-architecture.md) | Data Model Architecture | Accepted (migrations amended by 073) | 2025-12-01 |
 | [007](007-database-security-model.md) | Database Security Model | Accepted (follow-up superseded by 067) | 2025-12-01 |
 | [008](008-llm-instruction-following.md) | LLM Instruction Following Strategy | Accepted | 2025-12-01 |
 | [012](012-rag-based-context-retrieval.md) | RAG-Based Context Retrieval | Accepted | 2025-12-01 |
@@ -58,6 +58,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 | [070](070-no-model-knowledge-in-the-plugin.md) | No Model Knowledge in the Plugin: Models, Request Settings and Prices Are Data | Accepted | 2026-12-13 |
 | [071](071-rag-rows-per-language.md) | RAG Rows per Language, Search in the User's Language First | Accepted (search fallback amended 2026-12-13) | 2026-12-13 |
 | [072](072-generic-dictionary-ingestion.md) | Generic Dictionary Ingestion for RAG | Proposed | 2026-12-14 |
+| [073](073-postgresql-only.md) | The AI Plugin Runs on PostgreSQL Only | Accepted | 2026-12-14 |
 | [014](014-guardrails-and-safety.md) | Guardrails and Safety | Accepted | 2025-12-01 |
 | [015](015-conversational-ux-patterns.md) | Conversational UX Patterns | Accepted | 2025-12-01 |
 | [048](048-comprehensive-security-strategy.md) | Comprehensive Security Strategy | Accepted (violation schema superseded by 067) | 2025-12-19 |

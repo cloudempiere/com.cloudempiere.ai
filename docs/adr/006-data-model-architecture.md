@@ -1,6 +1,6 @@
 # ADR-006: Data Model Architecture
 
-**Status:** Accepted — Extended (originally 5 tables, now 11 as of v0.32.0)
+**Status:** Accepted — Extended (originally 5 tables, now 11 as of v0.32.0). **Amended by [ADR-073](073-postgresql-only.md) (2026-12-14):** migrations for PostgreSQL only; no new Oracle scripts.
 **Date:** 2025-12-01
 **Updated:** 2026-03-11
 **Deciders:** Cloudempiere AI Team
@@ -304,7 +304,7 @@ CREATE INDEX idx_provider_type ON AIG_Provider(AIGProviderType, IsActive);
 - ✅ Standard iDempiere conventions (I_*, X_*, M* models)
 - ✅ Efficient indexing for common queries
 - ✅ Clear data retention policies
-- ✅ Migration scripts for PostgreSQL + Oracle
+- ✅ Migration scripts for PostgreSQL + Oracle (amended by ADR-073: PostgreSQL only since 2026-12-14)
 
 ### Negative
 

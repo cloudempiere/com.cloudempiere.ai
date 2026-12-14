@@ -1,5 +1,7 @@
 # Mock AI Hub Provider Implementation
 
+> **Note (ADR-073):** the plugin's migrations are PostgreSQL only now; the `migration/oracle` files named here are history and are not maintained.
+
 **Date:** 2025-12-14
 **Version:** 0.10.0
 
