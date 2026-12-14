@@ -154,6 +154,26 @@ public final class AIDatasets {
         }
     }
 
+    /**
+     * The context to read a tenant's settings in when the caller names the tenant, not a context: a record's tenant
+     * (a provider, a chat) or an explicit ID. On a thread of that tenant it is the thread's context; on any other
+     * thread (a pool or LangChain4j callback thread, or a cached provider whose context follows the thread) a context
+     * of that tenant alone, with no role or organization, so only its tenant-level documents count.
+     *
+     * @param clientId the tenant the record or caller belongs to
+     * @return a context of {@code clientId}
+     */
+    public static Properties tenantContext(int clientId) {
+        Properties ctx = Env.getCtx();
+        if (Env.getAD_Client_ID(ctx) == clientId) {
+            return ctx;
+        }
+        Properties tenant = new Properties();
+        Env.setContext(tenant, Env.AD_CLIENT_ID, clientId);
+        Env.setContext(tenant, Env.LANGUAGE, Env.getAD_Language(ctx));
+        return tenant;
+    }
+
     /** Drops the cached documents now, e.g. in a test before the next read. */
     public static void reset() {
         cache.reset();

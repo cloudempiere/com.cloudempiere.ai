@@ -117,7 +117,8 @@ class DataAccessRoleFilterTest extends AbstractTestCase {
             columnAccessUU = null;
         }
         if (dataset != null) {
-            dataset.delete(dataset.read().map(d -> d.getRevision()).orElse(0), Caller.ADMIN);
+            Outcome removed = dataset.delete(dataset.read().map(d -> d.getRevision()).orElse(0), Caller.ADMIN);
+            assertThat(removed.isOk()).as("cleanup: " + removed.getErrors()).isTrue();
             dataset = null;
             AIDatasets.reset();
         }

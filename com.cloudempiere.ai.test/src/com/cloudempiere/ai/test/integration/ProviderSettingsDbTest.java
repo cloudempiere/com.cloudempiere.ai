@@ -187,6 +187,14 @@ class ProviderSettingsDbTest extends AbstractTestCase {
             .isEqualTo(7);
         AIDatasets.reset();
         assertThat(asSystem(() -> AISettings.queryMaxRows(caller))).isEqualTo(7);
+        AIDatasets.reset();
+        assertThat(asSystem(() -> AISettings.queryMaxRows(clientId))).as("a tenant named by its ID").isEqualTo(7);
+        MAIProvider provider = provider("CLD-3132 provider read on another thread", MAIProvider.AIGPROVIDERTYPE_Ollama);
+        document("AIG_Provider", provider.get_ID(), AIDatasets.PROVIDER_DOCUMENT, ProviderSettings.SCHEMA_URI,
+            "{\"maxTokens\":2048}");
+        AIDatasets.reset();
+        assertThat(asSystem(() -> ProviderSettings.of(provider).maxTokens())).as("a tenant provider, read on a System thread")
+            .isEqualTo(2048);
         assertThat(Env.getAD_Client_ID(Env.getCtx())).as("the thread's tenant is back").isEqualTo(clientId);
     }
 
