@@ -504,7 +504,8 @@ public class LanguageDetectionService {
                     return Optional.of(lang.getAD_Language());
                 }
 
-                log.warning("[LANGUAGE] Unrecognized language name in request: " + languageName);
+                // the unrecognised word is the user's text: log its length only
+                log.warning("[LANGUAGE] Unrecognized language name in a change request (" + languageName.length() + " characters)");
             }
         }
 
