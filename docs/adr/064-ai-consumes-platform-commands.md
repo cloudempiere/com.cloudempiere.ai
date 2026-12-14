@@ -137,8 +137,11 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
 
 ### Order of work in the AI plugin
 
-1. Walking skeleton (ADR-136): `order.createSales` as the first command; the command tool provider in `ai.core`; the
-   chat CSV dataset with a read-only grid and an Apply bar; `ExecutionGuard` as the gate.
+1. Walking skeleton (ADR-136), proposed order (CLD-3167): first `ad.addColumn` (or `ad.addListValue`) under the System
+   role, whose Apply writes a PostgreSQL migration script for review in a PR (ADR-073) and never changes the database;
+   the AI finds what exists through the knowledge search first (ADR-072). Then `order.createSales`. The command tool
+   provider in the command lib (open point 1); `ExecutionGuard` as the gate. The chat CSV dataset with a read-only grid
+   follows in CLD-3138.
 2. `com.cloudempiere.ai.api` extraction; `extract(schema)` used by e-invoicing and the support intake.
 3. Domain bundles move their planned writes to commands; `OrchestratorAgent` routing is decided again on top of the
    registry (ADR-010, 011).
@@ -150,15 +153,26 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
 | 009 / 010 / 011 | Domain tools reach the chat through the SPI; writes come from commands. Orchestration is revisited after the walking skeleton. |
 | 014 | `ExecutionGuard` becomes the gate for Apply (decision 2); its plan-level inputs come from the `VALIDATE` result. |
 | 023 / 024 | OCR and import normalisation run as inbound-engine contracts with AI steps that propose (decision 5), targeting commands. |
-| 027 | The walking skeleton (orders) comes before the use-case order of phase 3. |
+| 027 | The walking skeleton (a dictionary command, then orders) comes before the use-case order of phase 3. |
 | 041 | A chain or recipe is an inbound-engine contract; approved contracts replay without the LLM. |
 | 058 | Unchanged; enforcement is in `AIService` since CLD-2541. The dispatcher adds the per-command check. |
 
 ### Open points
 
+Proposed answers (AI team, 2026-12-14, CLD-3167), to be accepted with ADR-136:
+
 1. Whether the command tool provider lives in `ai.core` or in the command lib (it needs no AI types beyond the SPI).
-2. `APPLY` for external MCP agents: per-role, per-command grant, or never.
+   **Proposal:** in the command lib. It needs only the tool-provider SPI, so the AI plugin does not depend on commands
+   and the commands do not depend on the AI plugin.
+2. `APPLY` for external MCP agents: per-role, per-command grant, or never. **Proposal:** never, for now; decided again
+   when a use case needs it.
 3. How the chat renders a plan with many rows (grid in a side pane vs. summary plus link), shared with ADR-136's UI lib.
+   **Proposal:** a summary plus a link first; the grid in a side pane comes with the dataset grid of CLD-3138.
+4. Where the dictionary commands live: **Proposal:** in the command layer, with only the generators they need ported
+   from the clde-hub MCP server (`generateColumnMigration`, `addListValue`). Calling clde-hub from iDempiere would make
+   every Apply depend on a remote server.
+5. What Apply of a dictionary command does: **Proposal:** it writes the migration file only; a person reviews it in a
+   PR and the normal deploy applies it. Applying it on a dev database is not part of the command.
 
 ### Links
 
