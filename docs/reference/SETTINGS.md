@@ -114,9 +114,15 @@ and a migration that replaces the default changes it. Without the schema the bui
 | `infowindow` | `AD_InfoWindow` | | open the info window |
 | `workflow` | `AD_Workflow` | | open the workflow |
 | `table` | `AD_Table` | `IsView` = N | read the table |
+| `field` (off) | `AD_Field` | `IsDisplayed` = Y | open the window of the field |
+| `column` (off) | `AD_Column` | | read the column's table |
+| `listvalue` | `AD_Ref_List` | | read a table with a column that uses the list |
+| `reference` | `AD_Reference` | | open the Reference window (System) |
+| `validationrule` | `AD_Val_Rule` | | open the Validation Rules window (System) |
 
-An entry is `{"kind", "table", "where", "enabled"}`; the table decides the access rule, so only these six tables can be
-listed. `findADEntity` filters by kind.
+An entry is `{"kind", "table", "where", "enabled"}`; the table decides the access rule, so only these eleven tables can
+be listed. `findADEntity` filters by kind. Fields and columns are off until the token count of a run is known
+(CLD-3166); a migration switches them on.
 
 ## System Configurator
 

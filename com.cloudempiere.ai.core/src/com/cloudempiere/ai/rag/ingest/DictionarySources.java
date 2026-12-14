@@ -52,7 +52,7 @@ public final class DictionarySources {
         }
     }
 
-    /** The list when the schema is not installed; equals the schema default (DictionarySourcesTest). */
+    /** The list when the schema is not installed; equals the enabled entries of the schema default (DictionarySourcesTest). */
     public static final List<Source> BUILT_IN = List.of(
         new Source("window", RagAccess.Rule.WINDOW, Map.of()),
         new Source("process", RagAccess.Rule.PROCESS, Map.of("IsReport", "N")),
@@ -60,7 +60,11 @@ public final class DictionarySources {
         new Source("form", RagAccess.Rule.FORM, Map.of()),
         new Source("infowindow", RagAccess.Rule.INFO_WINDOW, Map.of()),
         new Source("workflow", RagAccess.Rule.WORKFLOW, Map.of()),
-        new Source("table", RagAccess.Rule.TABLE, Map.of("IsView", "N")));
+        new Source("table", RagAccess.Rule.TABLE, Map.of("IsView", "N")),
+        // field and column are in the schema default too, switched off until the cost of a run is known
+        new Source("listvalue", RagAccess.Rule.LIST_VALUE, Map.of()),
+        new Source("reference", RagAccess.Rule.REFERENCE, Map.of()),
+        new Source("validationrule", RagAccess.Rule.VALIDATION_RULE, Map.of()));
 
     private DictionarySources() {
     }
