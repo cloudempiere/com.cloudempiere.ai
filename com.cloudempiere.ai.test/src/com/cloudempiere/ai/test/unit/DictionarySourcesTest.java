@@ -137,16 +137,9 @@ public class DictionarySourcesTest {
         assertThat(ADMetadataIngestor.kindLabel("listvalue")).isEqualTo("List value");
         assertThat(ADMetadataIngestor.kindLabel("validationrule")).isEqualTo("Validation rule");
         assertThat(ADMetadataIngestor.details(RagAccess.Rule.FIELD)).extracting(Detail::label)
-            .containsExactly("Window", "Tab", "Column", "Description", "Help");
+            .containsExactly("Window", "Tab", "Column");
         assertThat(ADMetadataIngestor.details(RagAccess.Rule.LIST_VALUE)).extracting(Detail::label)
             .containsExactly("Code", "List", "Used by");
-        // a field without help reads as if the help were its own
-        assertThat(ADMetadataIngestor.buildText("field", List.of(new TextColumn("Name", true),
-            new TextColumn("Help", true)), Arrays.asList("Priority", null),
-            ADMetadataIngestor.details(RagAccess.Rule.FIELD),
-            Arrays.asList("Sales Order", "Order", "C_Order.PriorityRule", null, "Priority of a document")))
-            .isEqualTo("Field: Priority\nWindow: Sales Order\nTab: Order\nColumn: C_Order.PriorityRule\n"
-                + "Help: Priority of a document\n");
     }
 
     @Test
@@ -165,11 +158,8 @@ public class DictionarySourcesTest {
         // outside the base language: the window and tab names, then the field's own translation
         Select translated = ADMetadataIngestor.selectSql(field, List.of(new TextColumn("Name", true)),
             List.of("IsDisplayed"), false);
-        // window, tab, the column's description and help, the field's _Trl join
-        assertThat(translated.languageParams()).isEqualTo(5);
-        assertThat(translated.sql()).as("the translated column help falls back to the base one, not COALESCE'd")
-            .contains("THEN COALESCE((SELECT ct.Help FROM AD_Column_Trl ct")
-            .doesNotContain("COALESCE(CASE WHEN COALESCE(trl.Help");
+        // window, tab, the field's _Trl join; a field's text is its own, as in the core view AD_Field_vt
+        assertThat(translated.languageParams()).isEqualTo(3);
         assertThat(translated.sql()).contains("AD_Window_Trl wt").contains("AD_Tab_Trl tt")
             .contains("LEFT JOIN AD_Field_Trl trl");
         assertThat(translated.sql().indexOf("AD_Tab_Trl")).isLessThan(translated.sql().indexOf("LEFT JOIN"));
