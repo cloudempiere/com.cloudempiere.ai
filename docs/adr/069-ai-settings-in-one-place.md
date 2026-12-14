@@ -11,10 +11,9 @@ Update 2026-12-14 (implementation only, the decision holds): `AIDatasets` reads 
 isolation is ADR-043's rule (the tenant's own document on each anchor, else the System one); a System provider is read
 with `Datasets.systemDefaults()`, so it still takes the System document only. A read for another tenant than the
 caller's is refused; on a thread whose own context is another one (LangChain4j callbacks), the caller's context is
-bound for the read. The bullets *Tenant isolation* and *System level*, the consequence naming
-`com.cloudempiere.core.base.settings`, the rule "DO read AD_Dataset only through `AIDatasets`, which filters by
-tenant" and the Links entry for that package describe the reader before this update; the plugin now depends on
-`com.cloudempiere.core.base.dataset` and reads only through it.
+bound for the read. The bullets *Precedence*, *Tenant isolation* and *System level*, two consequences, one agent rule
+(and one added) and the Links were rewritten in place for this, approved by the epic's owner (2026-12-14, CLD-3132);
+before it, `AIDatasets` read AD_Dataset itself and kept only the anchor owner's tenant's documents.
 
 ## Date
 
@@ -72,15 +71,19 @@ column on every table that gets settings, and AD_SysConfig cannot link a schema 
   AD_Message `AIG_Setting_*`) and groups (`x-field-group`, `AIG_SettingGroup_*`). The files are
   `com.cloudempiere.ai.core/schema/*.v1.schema.json`; the migration holds them minified and `ProviderSettingsTest`
   checks that they match and that the `ai/settings` defaults equal `AIDefaults`.
-- **Precedence** is core.base's `DocumentResolver` (iDempiereCLDE master): per key, the most specific anchor with a
-  valid value wins (role, then organization, then tenant); a value the schema rejects is skipped with a warning, so
-  the next anchor applies. No document is needed.
-- **Tenant isolation:** `AIDatasets` reads only documents whose `AD_Client_ID` is the anchor owner's tenant
-  (`ai.provider`: the provider's tenant; `ai.settings`: the login tenant). core.base's `DatasetStore.read` does not
-  filter by tenant, so a tenant's document on a shared System provider would otherwise reach every tenant.
-- **System level:** the schema defaults. `DatasetStore` skips record 0, so there is no System document yet; changing a
-  System default means a new schema version. If core.base later allows a System anchor, it becomes the level above
-  the schema default without a change here.
+- **Precedence** is core.base's dataset API (`Datasets.resolve`, iDempiereCLDE ADR-043): per key, the most
+  specific anchor with a valid value wins (role, then organization, then tenant); a value the schema rejects is
+  skipped with a warning, so the next anchor applies. No document is needed.
+- **Tenant isolation:** the dataset API's rule (ADR-043 §2): on each anchor the tenant's own document, else the
+  System one; never another tenant's. A read names its tenant in one of two ways. By the caller's context
+  (`AISettings(ctx)`): that tenant is read, and a different tenant asked for with it is refused; on a thread whose own
+  context is another one (LangChain4j callbacks, pool threads) the caller's context is bound for the read. By a
+  record's tenant (`ProviderSettings.of`, `AISettings(int)`): read in a context of that tenant alone, with no role or
+  organization, so only its tenant-level documents count. A System provider is read with
+  `Datasets.systemDefaults()`: its built model is shared by every tenant, so a tenant's document on it never counts.
+- **System level:** the schema defaults, and a System document on a System record (a System provider). The API
+  writes no System document on a tenant's record, so a System-wide change to `ai.settings` is still a new schema
+  version.
 - **Old System Configurator entries are moved, not read:** migration 202612121600_CLD-3146 turns
   `AIG_QUERY_DATABASE_ENABLED`, `AIG_MCP_SERVERS`, `AI_MCP_MAX_REQUEST_BYTES` and `AI_MCP_MAX_EMBEDDED_KB` into one
   `ai.settings` document per tenant (the tenant's entry, else the System entry; a System value equal to the default
@@ -107,15 +110,17 @@ their reason in `docs/reference/SETTINGS.md`.
 - Good: one storage and one resolver for every AI setting, the same as the mobile settings.
 - Good: a role or an organization can get its own limits without a code change.
 - Bad: until the AI Provider tab exists, settings are edited as documents in the Dataset window.
-- Bad: no editable System level yet; a System-wide change is a new schema version and a migration.
-- Bad: the plugin depends on `com.cloudempiere.core.base.settings` (iDempiereCLDE master).
+- Bad: no editable System level for `ai.settings`; a System-wide change is a new schema version and a migration.
+- Bad: the plugin depends on core.base's dataset API (`com.cloudempiere.core.base.dataset` `[14.2.0,15.0.0)`).
 
 ## Rules for agents
 
 - DO read provider settings through `MAIProvider.getProviderSettings()` and AI settings through `AISettings`.
 - DO add a setting as a schema key (with `default`, `x-label`, a note in `description`), a reader line, an
   `AIDefaults` value and a row in `docs/reference/SETTINGS.md`; change the schema file and the migration together.
-- DO read AD_Dataset only through `AIDatasets`, which filters by tenant.
+- DO read the AI documents only through `AIDatasets`, and AD_Dataset only through `com.cloudempiere.core.base.dataset`;
+  no SQL on AD_Dataset in Java code or tests (iDempiereCLDE ADR-043). Migration scripts are the exception.
+- DO pass the caller's context, or name the tenant, when reading settings off the request thread.
 - DON'T add a column to AIG_Provider or a System Configurator key for a new AI setting.
 - DON'T repeat the schema's rules (enums, ranges) in Java; the resolver skips values the schema rejects.
 - DON'T read `MSysConfig` or `System.getProperty` for an AI setting; `AI_MCP_ALLOWED_ORIGINS` (in `AISettings`) is the only System Configurator entry left.
@@ -125,5 +130,5 @@ their reason in `docs/reference/SETTINGS.md`.
 
 - CLD-3146 (this decision), CLD-3145 (current Claude models, adaptive thinking and effort), CLD-3137 (thinking budget)
 - ADR-033 (streaming and thinking timeline), ADR-049 (MCP servers), ADR-067 (`AIG_QUERY_DATABASE_ENABLED`)
-- iDempiereCLDE: `com.cloudempiere.core.base.settings` (`DatasetStore`, `DocumentResolver`), CLD-3130 / PR #7657
-  (JSON form editor, `DatasetEventHandler` save check)
+- iDempiereCLDE: ADR-043 and `com.cloudempiere.core.base.dataset` (CLD-3148, CLD-3149, PRs #7666, #7668, #7669);
+  CLD-3130 / PR #7657 (JSON form editor, `DatasetEventHandler` save check)
