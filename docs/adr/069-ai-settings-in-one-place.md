@@ -11,9 +11,9 @@ Update 2026-12-14 (implementation only, the decision holds): `AIDatasets` reads 
 isolation is ADR-043's rule (the tenant's own document on each anchor, else the System one); a System provider is read
 with `Datasets.systemDefaults()`, so it still takes the System document only. A read for another tenant than the
 caller's is refused; on a thread whose own context is another one (LangChain4j callbacks), the caller's context is
-bound for the read. The bullets *Precedence*, *Tenant isolation* and *System level*, a consequence, an agent rule
-and the Links were rewritten for this; before it, `AIDatasets` read AD_Dataset itself and kept only the anchor
-owner's tenant's documents.
+bound for the read. The bullets *Precedence*, *Tenant isolation* and *System level*, two consequences, one agent rule
+(and one added) and the Links were rewritten in place for this, approved by the epic's owner (2026-12-14, CLD-3132);
+before it, `AIDatasets` read AD_Dataset itself and kept only the anchor owner's tenant's documents.
 
 ## Date
 
@@ -75,11 +75,12 @@ column on every table that gets settings, and AD_SysConfig cannot link a schema 
   specific anchor with a valid value wins (role, then organization, then tenant); a value the schema rejects is
   skipped with a warning, so the next anchor applies. No document is needed.
 - **Tenant isolation:** the dataset API's rule (ADR-043 §2): on each anchor the tenant's own document, else the
-  System one; never another tenant's. `AIDatasets` reads for the caller's tenant only (`ai.provider`: the provider's
-  tenant; `ai.settings`: the caller's tenant) and refuses any other. A System provider is read with
+  System one; never another tenant's. A read names its tenant in one of two ways. By the caller's context
+  (`AISettings(ctx)`): that tenant is read, and a different tenant asked for with it is refused; on a thread whose own
+  context is another one (LangChain4j callbacks, pool threads) the caller's context is bound for the read. By a
+  record's tenant (`ProviderSettings.of`, `AISettings(int)`): read in a context of that tenant alone, with no role or
+  organization, so only its tenant-level documents count. A System provider is read with
   `Datasets.systemDefaults()`: its built model is shared by every tenant, so a tenant's document on it never counts.
-  On a thread whose own context is another one (LangChain4j callbacks, pool threads) the read runs in the caller's
-  context, or in a context of the named tenant.
 - **System level:** the schema defaults, and a System document on a System record (a System provider). The API
   writes no System document on a tenant's record, so a System-wide change to `ai.settings` is still a new schema
   version.
@@ -117,8 +118,8 @@ their reason in `docs/reference/SETTINGS.md`.
 - DO read provider settings through `MAIProvider.getProviderSettings()` and AI settings through `AISettings`.
 - DO add a setting as a schema key (with `default`, `x-label`, a note in `description`), a reader line, an
   `AIDefaults` value and a row in `docs/reference/SETTINGS.md`; change the schema file and the migration together.
-- DO read the AI documents only through `AIDatasets`, and AD_Dataset only through `com.cloudempiere.core.base.dataset`
-  (tests too); never SQL on AD_Dataset (iDempiereCLDE ADR-043).
+- DO read the AI documents only through `AIDatasets`, and AD_Dataset only through `com.cloudempiere.core.base.dataset`;
+  no SQL on AD_Dataset in Java code or tests (iDempiereCLDE ADR-043). Migration scripts are the exception.
 - DO pass the caller's context, or name the tenant, when reading settings off the request thread.
 - DON'T add a column to AIG_Provider or a System Configurator key for a new AI setting.
 - DON'T repeat the schema's rules (enums, ranges) in Java; the resolver skips values the schema rejects.
