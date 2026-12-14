@@ -58,11 +58,14 @@ domain writes.
 
 A command tool provider, in the bridge bundle `com.cloudempiere.command.ai` (open point 1), implements
 `IAIToolProvider` (`getName`, `isAvailable(ctx)`, `createTools(ctx)`; CLD-2549) and
-builds one tool per command from the command registry: name, description and JSON schema of the draft. The chat agents
-and the MCP server already collect every available provider, so a new command bundle appears in both without changes to
-the AI plugin.
+builds one tool per command from the command registry: name, description and JSON schema of the draft.
 
-- `@ToolHints` comes from the command's properties: `command.writes=false` → `readOnly=true`; writes →
+- **The SPI is extended once, in CLD-3167.** Today `createTools` returns `@Tool`-annotated objects and `McpToolCatalog`
+  finds tools by reflection, so a tool built at run time from a JSON Schema has no place. A provider may also return
+  `ToolSpecification` + `ToolExecutor` pairs, as `McpCallerToolProvider` already builds for the chat, with their hints
+  next to them; the chat and `McpToolCatalog` take both forms. After that change, a new command bundle appears in the
+  chat and over MCP without further changes to the AI plugin.
+- The hints come from the command's properties: `command.writes=false` → `readOnly=true`; writes →
   `readOnly=false, destructive=true` unless the command declares itself additive. MCP clients see the same hints.
 - A command the caller's role may not run is not listed (the SPI's rule "tools a caller may not use are never listed").
 
@@ -142,8 +145,8 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
 
 1. Walking skeleton (ADR-136, CLD-3167): first `ad.addColumn` (or `ad.addListValue`) under the System role. Its
    `VALIDATE` is a dry run of the script generator; its Apply writes a PostgreSQL migration script for review in a PR
-   (PostgreSQL only, as ADR-073 does for this plugin; how the file leaves the server is ADR-136 open point 16) and never
-   changes the database. The AI finds what exists through the knowledge search first (ADR-072). Then
+   (PostgreSQL only, as ADR-073 does for this plugin; how the file leaves the server is ADR-136 open point 16) and commits
+   no AD record (the command is still journalled, ADR-136 decision 1). The AI finds what exists through the knowledge search first (ADR-072). Then
    `order.createSales`. The command tool provider in the bridge bundle (open point 1); `ExecutionGuard` as the gate.
    The chat CSV dataset with a read-only grid follows in CLD-3138.
 2. `com.cloudempiere.ai.api` extraction; `extract(schema)` used by e-invoicing and the support intake.
