@@ -126,18 +126,20 @@ public class RagTools {
     /**
      * Find Application Dictionary entity by name.
      *
-     * <p>Use this tool to find specific iDempiere windows, processes, tables, or fields.
+     * <p>Use this tool to find specific iDempiere windows, processes, reports, forms, info windows, workflows or tables
+     * (the kinds the dictionary ingestion embeds, ADR-072).
      *
      * @param entityName Name of the entity to find
-     * @param entityType Type: "window", "process", "table", "field"
+     * @param entityType Kind: "window", "process", "report", "form", "infowindow", "workflow", "table"; empty for any
      * @return Entity details with related information
      */
     @ToolHints(readOnly = true)
-    @Tool("Find a specific iDempiere Application Dictionary entity like a window, process, table, or field. " +
-          "Use this when the user asks about a specific named entity.")
+    @Tool("Find a specific iDempiere Application Dictionary entity: a window, process, report, form, info window, " +
+          "workflow or table. Use this when the user asks about a specific named entity or where to do something. " +
+          "Only entities the user's role may open are found.")
     public String findADEntity(
             @P(name = "entityName", value = "Name of the entity to find, e.g., 'Sales Order', 'Generate Invoices'") String entityName,
-            @P(name = "entityType", value = "Type of entity: 'window', 'process', 'table', 'field'") String entityType) {
+            @P(name = "entityType", value = "Kind of entity: 'window', 'process', 'report', 'form', 'infowindow', 'workflow', 'table', or empty for any kind", required = false) String entityType) {
 
         log.fine("findADEntity called: name='" + entityName + "', type=" + entityType);
 

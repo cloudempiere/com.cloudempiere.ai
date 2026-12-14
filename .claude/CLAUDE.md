@@ -413,7 +413,7 @@ Follow [Conventional Commits](https://conventionalcommits.org/):
 - [ADR-069](docs/adr/069-ai-settings-in-one-place.md) - AI Settings in One Place (dataset API, tenant isolation)
 - [ADR-070](docs/adr/070-no-model-knowledge-in-the-plugin.md) - No Model Knowledge in the Plugin
 - [ADR-071](docs/adr/071-rag-rows-per-language.md) - RAG Rows per Language
-- [ADR-072](docs/adr/072-generic-dictionary-ingestion.md) - Generic Dictionary Ingestion for RAG (proposed)
+- [ADR-072](docs/adr/072-generic-dictionary-ingestion.md) - Generic Dictionary Ingestion for RAG
 - [ADR-073](docs/adr/073-postgresql-only.md) - PostgreSQL Only
 - [ADR-059](docs/adr/059-configurable-system-prompt-architecture.md) - Configurable System Prompt Architecture (Operator Layer)
 - [ADR-063](docs/adr/063-role-based-prompt-profile-routing.md) - Role-Based Prompt Profile Routing (3-Phase Roadmap)

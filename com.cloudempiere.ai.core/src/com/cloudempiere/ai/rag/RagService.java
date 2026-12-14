@@ -123,6 +123,14 @@ public class RagService implements IRagService {
 
     @Override
     public List<SearchResult> search(Properties ctx, String query, String sourceFilter, int maxResults) {
+        return search(ctx, query, sourceFilter, null, maxResults);
+    }
+
+    /**
+     * @param extraFilter a further metadata filter, e.g. on {@code entity_type}; null for none
+     */
+    private List<SearchResult> search(Properties ctx, String query, String sourceFilter, Filter extraFilter,
+            int maxResults) {
         List<SearchResult> results = new ArrayList<>();
 
         if (!isAvailable()) {
@@ -145,6 +153,9 @@ public class RagService implements IRagService {
 
             // Build filter
             Filter filter = buildFilter(ctx, sourceFilter);
+            if (extraFilter != null) {
+                filter = filter.and(extraFilter);
+            }
 
             // The user's language first, then the other languages (and rows without one) for the places left: a
             // record found in the user's language is not repeated in another (CLD-3132, ADR-071). The second query
@@ -271,24 +282,38 @@ public class RagService implements IRagService {
 
     @Override
     public String findADEntity(Properties ctx, String entityName, String entityType) {
-        // Search with specific source type
-        String sourceFilter = "ad_metadata";
-        String query = entityType + " " + entityName;
+        // the kind of object, as the dictionary ingestion names it (ADR-072): "Info Window" -> infowindow
+        String kind = entityKind(entityType);
+        Filter kindFilter = kind == null ? null : metadataKey("entity_type").isEqualTo(kind);
+        String query = (kind == null ? "" : entityType + " ") + entityName;
 
-        List<SearchResult> results = search(ctx, query, sourceFilter, 3);
+        List<SearchResult> results = search(ctx, query, RagAccess.DICTIONARY_SOURCE_TYPE, kindFilter, 3);
+        String what = kind == null ? "object" : entityType;
 
         if (results.isEmpty()) {
-            return "No " + entityType + " found matching '" + entityName + "'";
+            return "No " + what + " found matching '" + entityName + "'";
         }
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Found ").append(results.size()).append(" matching ").append(entityType).append("(s):\n\n");
+        sb.append("Found ").append(results.size()).append(" matching ").append(what).append("(s):\n\n");
 
         for (SearchResult result : results) {
             sb.append(result.toFormattedString()).append("\n\n");
         }
 
         return sb.toString();
+    }
+
+    /**
+     * @return the kind of a findADEntity type: lower case without spaces, dashes and underscores; null for none
+     *         ("", "any", "all")
+     */
+    public static String entityKind(String entityType) {
+        if (entityType == null) {
+            return null;
+        }
+        String kind = entityType.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_-]", "");
+        return kind.isEmpty() || "any".equals(kind) || "all".equals(kind) ? null : kind;
     }
 
     @Override

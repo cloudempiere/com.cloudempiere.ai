@@ -388,7 +388,8 @@ public class AIGEmbeddingStore implements EmbeddingStore<TextSegment> {
         return value == null ? null : value.toString();
     }
 
-    private static String sha256(String text) {
+    /** @return the TextSegmentHash a row of this text holds (SHA-256, hex); lets a caller skip unchanged texts */
+    public static String sha256(String text) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(text.getBytes(StandardCharsets.UTF_8)));

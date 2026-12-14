@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed (2026-12-14): input for the plan of the next phase (CLD-3132, Friday 18 Dec). No code yet.
+Accepted (2026-12-14), option 2. The open question (where the list lives) is decided: its own schema `ai/rag-sources`.
+First step implemented in CLD-3132 (see *Implementation*); fields and list values come later.
 
 ## Date
 
@@ -57,15 +58,14 @@ object does not need new code?
 
 ## Decision Outcome
 
-Proposed: option 2.
+Chosen: option 2.
 
-- **Sources**: a list `ragDictionarySources` with the default value in the schema `ai/settings`. ADR-069 has no System
-  document (`DatasetStore` skips record 0), so the System list is the schema default and a change to it is a new
-  schema version. The dictionary is System data: the tenant, organization and role anchors of ADR-069 do **not**
-  override this list (the ingestion reads only the schema default). Whether a System document should hold it instead
-  is an open question for the plan of 18 Dec; it would need an amendment of ADR-069. Either way the list needs its
-  own schema (or a reader outside `AISettings`): in `ai/settings` it would resolve Role → Org → Client like the other
-  keys and show in tenant documents without effect. Each entry has a `key` (the
+- **Sources**: a list `sources` in its own schema `ai/rag-sources` (document `ai.rag-sources`, no anchors), read as
+  System through `AIDatasets`; its default is the list. It is not a key of `ai/settings`, where it would resolve
+  Role → Org → Client like the other keys and show in tenant documents without effect. ADR-069 has no System document
+  (`DatasetStore` skips record 0), so no document overrides the default: the list changes with a migration that
+  replaces the schema's default, which is data, not a release. The dictionary is System data: tenant, organization and
+  role settings do **not** change this list. (Proposal before the decision:) each entry has a `key` (the
   value the tools use), a `table`, an access rule, a label and optionally a parent, a filter and extra columns, for
   example:
 
@@ -104,9 +104,38 @@ Proposed: option 2.
   tool's parameters do not change for the model or MCP clients; `field` finds rows only once the field source exists
   (today it finds other kinds, as now).
 
+### Implementation (first step, 2026-12-14)
+
+What CLD-3132 built, and where it is simpler than the proposal above:
+
+- Schema `com.cloudempiere.ai.core/schema/rag-sources.v1.schema.json`, migration `202612142100_CLD-3132.sql`
+  (ID from the sequence, found by its URI); reader `DictionarySources` with `BUILT_IN` equal to the schema default.
+- An entry is `{kind, table, where, enabled}`. The **table decides the access rule** (`RagAccess.Rule`, one per
+  table: window, process, form, infowindow, workflow, table): an entry cannot name a weaker rule than its table's, and
+  the schema allows only those six tables. `where` is column = value, checked against `AD_Column` and bound as
+  parameters. No `parent` and no extra columns yet; the one detail some kinds add (the table of a window's first tab,
+  of an info window or a workflow) is fixed SQL per rule.
+- Default list: window, process (`IsReport = N`), report (`IsReport = Y`), form, infowindow, workflow, table
+  (`IsView = N`).
+- Text: identifier columns, translated columns, `Description` and `Help` (string and text references, no virtual
+  columns), `COALESCE` of `_Trl` and the base text.
+- Languages: the base language and every active system language. A language whose text equals the base text gets no
+  row: the search falls back to the other languages (ADR-071), so untranslated objects cost no extra rows.
+- A row whose text and metadata are unchanged is not embedded again (its `Updated` is set, so the clean-up keeps it);
+  *Force refresh* embeds every row. The rows carry the embedding model's name, so after a change of model every row
+  counts as changed and is embedded again.
+- Clean-up: after a clean run, every `ad_metadata` row of the tenant the run did not write (any language) is deleted:
+  objects that are gone, kinds no longer listed, rows of a login language from before.
+- `RagAccess.canRead`: a row with `rag_access`, of `source_type = ad_metadata` or of a dictionary table is checked
+  only by its rule, which must belong to its `source_table`; missing or unknown means denied.
+- `findADEntity`: `entityType` filters on `entity_type` ("Info Window" → `infowindow`); empty or `any` searches every
+  kind. `field` finds nothing until the field source exists.
+- A wrong entry is skipped with a warning in the server log (not as a run error, which would stop the clean-up).
+
 ### Consequences
 
-- Good: a new kind of object is a line in the settings, not a release; reports, forms, info windows and workflows are
+- Good: a new kind of object on a table with an access rule is a line in the list (a migration that replaces the
+  schema default), not a release; `DictionarySources.BUILT_IN` is only the fallback when the schema is missing; reports, forms, info windows and workflows are
   found; every system language is searchable.
 - Good: the access rules are the only security code, and they are few and testable one by one.
 - Bad: more rows and one more embedding run per language; the first run after the change costs tokens (measure on
@@ -121,7 +150,8 @@ Proposed: option 2.
 
 ## Rules for agents
 
-- DO add a dictionary kind as an entry of `ragDictionarySources`, with an access rule from the fixed set.
+- DO add a dictionary kind as an entry of the `ai/rag-sources` default (a migration and `DictionarySources.BUILT_IN`),
+  on a table that has an access rule.
 - DO build the text from the dictionary (`IsIdentifier`, `IsTranslated`, `_Trl`), not from hand-picked columns.
 - DON'T add a `case` for a table to `RagAccess.canRead`; add an access rule only when iDempiere has a new way to check
   access.

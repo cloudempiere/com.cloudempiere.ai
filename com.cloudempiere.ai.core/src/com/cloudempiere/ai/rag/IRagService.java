@@ -72,7 +72,7 @@ public interface IRagService {
      *
      * @param ctx iDempiere context
      * @param entityName Name of window, process, table, or field
-     * @param entityType Type: "window", "process", "table", "field"
+     * @param entityType Kind: "window", "process", "report", "form", "infowindow", "workflow", "table"; empty for any
      * @return Entity details as formatted string
      */
     String findADEntity(Properties ctx, String entityName, String entityType);
