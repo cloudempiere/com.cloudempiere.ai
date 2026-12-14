@@ -229,6 +229,15 @@ All Maven dependencies are copied to `lib/` directory and included in the OSGi p
 - Query validation prevents SQL injection
 - Audit logging of all AI-initiated queries
 
+### Tenant on Other Threads (review rule, CLD-3132)
+- Code that runs off the request thread (LangChain4j tool callbacks, streaming handlers, pool threads, schedulers)
+  must not take the tenant, role or language from that thread's `Env.getCtx()`: there it is often System or
+  another tenant. Pass the caller's `Properties ctx` down, or name the tenant (`AIDatasets.tenantContext(clientId)`
+  for settings, a record's `AD_Client_ID`), as ADR-069 *Tenant isolation* states.
+- Reviewers check every new read of settings or tenant data for this; the tests alone did not catch it
+  (PR #115, `ProviderSettingsDbTest.theCallersContextCountsOnAThreadOfAnotherTenant` covers settings).
+- Logs never contain the user's chat text, only its length (ADR-037 section 4, amended 2026-12-14).
+
 ### Credential Management
 - Provider credentials stored encrypted in database (AIG_Provider table)
 - Never log or expose API keys
@@ -400,6 +409,12 @@ Follow [Conventional Commits](https://conventionalcommits.org/):
 - [ADR-047](docs/adr/047-streaming-chat-rendering-best-practices.md) - Streaming Chat Rendering Best Practices
 - [ADR-048](docs/adr/048-comprehensive-security-strategy.md) - Comprehensive Security Strategy
 - [ADR-067](docs/adr/067-ai-data-access-columns-and-violations.md) - AI Data Access by Column and Security Violation Log
+- [ADR-068](docs/adr/068-structured-data-tool.md) - Structured Data Tool; Free SQL Only as a Fallback
+- [ADR-069](docs/adr/069-ai-settings-in-one-place.md) - AI Settings in One Place (dataset API, tenant isolation)
+- [ADR-070](docs/adr/070-no-model-knowledge-in-the-plugin.md) - No Model Knowledge in the Plugin
+- [ADR-071](docs/adr/071-rag-rows-per-language.md) - RAG Rows per Language
+- [ADR-072](docs/adr/072-generic-dictionary-ingestion.md) - Generic Dictionary Ingestion for RAG (proposed)
+- [ADR-073](docs/adr/073-postgresql-only.md) - PostgreSQL Only
 - [ADR-059](docs/adr/059-configurable-system-prompt-architecture.md) - Configurable System Prompt Architecture (Operator Layer)
 - [ADR-063](docs/adr/063-role-based-prompt-profile-routing.md) - Role-Based Prompt Profile Routing (3-Phase Roadmap)
 

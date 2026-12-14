@@ -2,7 +2,7 @@
 
 > **Checked against the code:** 2026-12-11, `origin/master` at `0422a74` (CLD-3133); rows 069 and 070 and the
 > settings and model rows updated 2026-12-13 at `cc7de72` (CLD-3146, CLD-3145), row 069 updated 2026-12-14 (dataset
-> API, CLD-3148/CLD-3149); ADR-058 backend covered by an integration test (CLD-2541).
+> API, CLD-3148/CLD-3149), row 037 updated 2026-12-14 at `040c5c7` (logging, CLD-3132); ADR-058 backend covered by an integration test (CLD-2541).
 > Every row was traced from the live entry points — chat (`AIService`, `AIChatWidget`, streaming classes), MCP
 > (`McpServlet`), DS components in `OSGI-INF/` and AD/migration registrations. A class that exists but is not
 > reached from those counts as *present, not called*.
@@ -84,7 +84,7 @@
 | [034](adr/034-google-gemini-provider-integration.md) | Google Gemini Provider | 📋 Not started — no Gemini provider type, class or jar; the Java 11 / LangChain4j 0.35 blocker is gone |
 | [035](adr/035-java-version-strategy.md) | Java Version Strategy (11 → 17) | ✅ Implemented — every bundle is JavaSE-17 (e.g. `com.cloudempiere.ai.core/META-INF/MANIFEST.MF:7`), LangChain4j 1.20.0 embedded (`com.cloudempiere.ai.deps/META-INF/MANIFEST.MF:9`) |
 | [036](adr/036-chat-ownership-and-sharing-model.md) | Chat Ownership & Sharing | 🚧 Partial — private and global chats wired (`MAIChat.java:384`); sharing is a stub: `ChatAccessService` does not exist, `MAIChat` access methods are commented out (`MAIChat.java:25-27,266`), `AIChatWidget.java:96` always returns OWNER; `AIG_ChatOwnership` / `MAIChatOwnership` exist but are not called |
-| [037](adr/037-language-detection-session-management.md) | Language Detection & Session Language | ✅ Implemented — `LanguageDetectionService` used in `AIService.java:177,987-1079,1675`; session overrides in memory as decided |
+| [037](adr/037-language-detection-session-management.md) | Language Detection & Session Language | ✅ Implemented — `LanguageDetectionService` used in `AIService.java:181,1048-1140,1731`; session overrides in memory as decided; detection logs no chat text and no ERROR for an undetected language (section 4 amended 2026-12-14, CLD-3132, `LanguageDetectionServiceTest`) |
 | [038](adr/038-user-friendly-error-handling.md) | User-Friendly Error Handling | ✅ Implemented — `AIErrorHandler.handleError` called from `AIChatWidget.java:1453,1676` and `AIUIService.java:178`; creates AD_Issue (`AIErrorHandler.java:342,402`); wired in the widget, not in `AIService` |
 | [039](adr/039-chat-panel-record-zoom-drill.md) | Record Zoom & Drill | 🚧 Partial — zoom links via `ZoomLinkProcessor` (`AIChatStreamingMessage.java:1320`, `AIMessageRenderer.java:121`) and `onZoom` (`AIChatWidget.java:336,835`); the unwired pattern-based record links were removed (CLD-3139); chart drill and zoom-across do not exist |
 | [040](adr/040-embedding-ingestion-evolution.md) | Embedding Ingestion Evolution | ✅ Implemented as amended by ADR-066 (CLD-3136) — `K_Entry` on save (`KEntryEventHandler`), bulk by the process RAG Ingestion (maintenance) (menu or `AD_Scheduler`) over every `IKnowledgeIngestor`; one row per source record; last ingestion from `AIG_Embedding` |
