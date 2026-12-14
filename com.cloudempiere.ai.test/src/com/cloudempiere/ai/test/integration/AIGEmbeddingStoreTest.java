@@ -185,4 +185,107 @@ class AIGEmbeddingStoreTest extends AbstractTestCase {
         assertThat(RagAccess.canRead(admin, process)).isTrue();
         assertThat(RagAccess.canRead(user, process)).isFalse();
     }
+
+    @Test
+    @DisplayName("Fields, columns and list values are checked by their parent; references by their window (CLD-3166)")
+    void partsOfTheDictionaryAreCheckedByWhatTheyBelongTo() {
+        Properties admin = asRole(DictionaryIDs.AD_Role.GARDEN_WORLD_ADMIN.id, DictionaryIDs.AD_Org.HQ.id);
+        Properties user = asRole(DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id, DictionaryIDs.AD_Org.HQ.id);
+
+        // a field of a window only the admin role has: readable like its window
+        int[] field = DB.getIDsEx(getTrxName(), "SELECT f.AD_Field_ID, tab.AD_Window_ID FROM AD_Field f"
+            + " JOIN AD_Tab tab ON tab.AD_Tab_ID = f.AD_Tab_ID WHERE f.IsActive='Y' AND EXISTS (SELECT 1 FROM"
+            + " AD_Window_Access a WHERE a.AD_Window_ID=tab.AD_Window_ID AND a.AD_Role_ID=? AND a.IsActive='Y')"
+            + " AND NOT EXISTS (SELECT 1 FROM AD_Window_Access a WHERE a.AD_Window_ID=tab.AD_Window_ID"
+            + " AND a.AD_Role_ID=? AND a.IsActive='Y') ORDER BY f.AD_Field_ID LIMIT 1",
+            DictionaryIDs.AD_Role.GARDEN_WORLD_ADMIN.id, DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id);
+        assumeTrue(field.length == 1, "no field of a window only the admin role has");
+        int windowId = DB.getSQLValueEx(getTrxName(), "SELECT tab.AD_Window_ID FROM AD_Field f JOIN AD_Tab tab"
+            + " ON tab.AD_Tab_ID = f.AD_Tab_ID WHERE f.AD_Field_ID=?", field[0]);
+        int[] fieldColumn = DB.getIDsEx(getTrxName(), "SELECT f.AD_Column_ID FROM AD_Field f WHERE f.AD_Field_ID=?",
+            field[0]);
+        int fieldTable = DB.getSQLValueEx(getTrxName(), "SELECT AD_Table_ID FROM AD_Column WHERE AD_Column_ID=?",
+            fieldColumn[0]);
+        Map<String, Object> fieldRow = Map.of("source_table", "AD_Field", "source_id", String.valueOf(field[0]),
+            "rag_access", "field", "access_id", String.valueOf(windowId),
+            RagAccess.COLUMN_ID, String.valueOf(fieldColumn[0]), RagAccess.COLUMN_TABLE_ID, String.valueOf(fieldTable));
+        assertThat(RagAccess.canRead(admin, fieldRow)).isTrue();
+        assertThat(RagAccess.canRead(user, fieldRow)).isFalse();
+        // without the window it belongs to, or without its column, nobody reads it
+        assertThat(RagAccess.canRead(admin, Map.of("source_table", "AD_Field", "source_id", String.valueOf(field[0]),
+            "rag_access", "field", RagAccess.COLUMN_ID, String.valueOf(fieldColumn[0]), RagAccess.COLUMN_TABLE_ID,
+            String.valueOf(fieldTable)))).isFalse();
+        assertThat(RagAccess.canRead(admin, Map.of("source_table", "AD_Field", "source_id", String.valueOf(field[0]),
+            "rag_access", "field", "access_id", String.valueOf(windowId)))).isFalse();
+
+        // a column of C_Order: both roles read the table
+        int orderTable = MTable.getTable_ID("C_Order");
+        int column = DB.getSQLValueEx(getTrxName(), "SELECT AD_Column_ID FROM AD_Column WHERE AD_Table_ID=?"
+            + " AND ColumnName='PriorityRule'", orderTable);
+        Map<String, Object> columnRow = Map.of("source_table", "AD_Column", "source_id", String.valueOf(column),
+            "rag_access", "column", "access_id", String.valueOf(orderTable));
+        assertThat(RagAccess.canRead(user, columnRow)).isTrue();
+        // a column row may not borrow the rule of another table
+        assertThat(RagAccess.canRead(user, Map.of("source_table", "AD_Table", "source_id", String.valueOf(column),
+            "rag_access", "column", "access_id", String.valueOf(orderTable)))).isFalse();
+
+        // a value of the priority list: readable through C_Order.PriorityRule
+        int priorityList = DB.getSQLValueEx(getTrxName(), "SELECT AD_Reference_Value_ID FROM AD_Column"
+            + " WHERE AD_Column_ID=?", column);
+        int value = DB.getSQLValueEx(getTrxName(), "SELECT MIN(AD_Ref_List_ID) FROM AD_Ref_List"
+            + " WHERE AD_Reference_ID=?", priorityList);
+        assertThat(RagAccess.canRead(user, Map.of("source_table", "AD_Ref_List", "source_id", String.valueOf(value),
+            "rag_access", "listvalue", "access_id", String.valueOf(priorityList)))).isTrue();
+        // a list no column uses: nobody reads its values
+        int unusedList = DB.getSQLValueEx(getTrxName(), "SELECT MIN(r.AD_Reference_ID) FROM AD_Reference r"
+            + " WHERE r.ValidationType='L' AND NOT EXISTS (SELECT 1 FROM AD_Column c"
+            + " WHERE c.AD_Reference_Value_ID=r.AD_Reference_ID AND c.IsActive='Y')");
+        assumeTrue(unusedList > 0, "every list is used by a column");
+        assertThat(RagAccess.canRead(admin, Map.of("source_table", "AD_Ref_List", "source_id", String.valueOf(value),
+            "rag_access", "listvalue", "access_id", String.valueOf(unusedList)))).as("unused list").isFalse();
+
+        // references: only a role with the Reference window (System)
+        int reference = DB.getSQLValueEx(getTrxName(), "SELECT MIN(AD_Reference_ID) FROM AD_Reference");
+        Map<String, Object> referenceRow = Map.of("source_table", "AD_Reference", "source_id",
+            String.valueOf(reference), "rag_access", "reference");
+        Properties system = asRole(0, 0);
+        Env.setContext(system, Env.AD_CLIENT_ID, 0);
+        assertThat(RagAccess.canRead(system, referenceRow)).as("System").isTrue();
+        assertThat(RagAccess.canRead(user, referenceRow)).as("tenant user").isFalse();
+        int valRule = DB.getSQLValueEx(getTrxName(), "SELECT MIN(AD_Val_Rule_ID) FROM AD_Val_Rule");
+        Map<String, Object> valRuleRow = Map.of("source_table", "AD_Val_Rule", "source_id", String.valueOf(valRule),
+            "rag_access", "validationrule");
+        assertThat(RagAccess.canRead(system, valRuleRow)).as("System").isTrue();
+        assertThat(RagAccess.canRead(user, valRuleRow)).as("tenant user").isFalse();
+    }
+
+    @Test
+    @DisplayName("A column the role may not read hides its column and field rows (ADR-067, CLD-3166)")
+    void aColumnWithoutColumnAccessIsNotFound() {
+        int orderTable = MTable.getTable_ID("C_Order");
+        int column = DB.getSQLValueEx(getTrxName(), "SELECT AD_Column_ID FROM AD_Column WHERE AD_Table_ID=?"
+            + " AND ColumnName='PriorityRule'", orderTable);
+        // exclude the column for the Garden World user role
+        int roleId = DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id;
+        org.compiere.model.X_AD_Column_Access access = new org.compiere.model.X_AD_Column_Access(Env.getCtx(), 0,
+            getTrxName());
+        access.setAD_Role_ID(roleId);
+        access.setAD_Table_ID(orderTable);
+        access.setAD_Column_ID(column);
+        access.setIsExclude(true);
+        access.setIsReadOnly(false);
+        access.saveEx();
+        Properties user = asRole(roleId, DictionaryIDs.AD_Org.HQ.id);
+        org.compiere.model.MRole.getDefault(user, false).loadAccess(true);
+
+        assertThat(RagAccess.canRead(user, Map.of("source_table", "AD_Column", "source_id", String.valueOf(column),
+            "rag_access", "column", "access_id", String.valueOf(orderTable)))).as("column").isFalse();
+        int field = DB.getSQLValueEx(getTrxName(), "SELECT MIN(AD_Field_ID) FROM AD_Field WHERE AD_Column_ID=?",
+            column);
+        int window = DB.getSQLValueEx(getTrxName(), "SELECT tab.AD_Window_ID FROM AD_Field f JOIN AD_Tab tab"
+            + " ON tab.AD_Tab_ID=f.AD_Tab_ID WHERE f.AD_Field_ID=?", field);
+        assertThat(RagAccess.canRead(user, Map.of("source_table", "AD_Field", "source_id", String.valueOf(field),
+            "rag_access", "field", "access_id", String.valueOf(window), RagAccess.COLUMN_ID, String.valueOf(column),
+            RagAccess.COLUMN_TABLE_ID, String.valueOf(orderTable)))).as("field").isFalse();
+    }
 }

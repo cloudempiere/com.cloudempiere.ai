@@ -3,9 +3,13 @@ package com.cloudempiere.ai.test.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.adempiere.base.Service;
@@ -23,8 +27,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.rag.IRagService;
+import com.cloudempiere.ai.rag.RagAccess;
 import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
 import com.cloudempiere.ai.rag.embedding.UsageCountingEmbeddingModel;
+import com.cloudempiere.ai.rag.ingest.ADMetadataIngestor;
+import com.cloudempiere.ai.rag.ingest.ADMetadataIngestor.Select;
+import com.cloudempiere.ai.rag.ingest.ADMetadataIngestor.TextColumn;
+import com.cloudempiere.ai.rag.ingest.DictionarySources;
+import com.cloudempiere.ai.rag.ingest.DictionarySources.Source;
 import com.cloudempiere.ai.test.categories.IntegrationTest;
 
 import dev.langchain4j.data.embedding.Embedding;
@@ -117,6 +127,13 @@ class DictionaryIngestTest extends AbstractTestCase {
             Env.getAD_Client_ID(Env.getCtx()));
     }
 
+    /** @return the workflow rows in a language */
+    private int workflowRows(String language) {
+        return DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
+            + " AND AD_Language=? AND Metadata->>'entity_type'='workflow'", SOURCE, Env.getAD_Client_ID(Env.getCtx()),
+            language);
+    }
+
     /** @param language null for every language */
     private int rows(String language) {
         return DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
@@ -129,11 +146,17 @@ class DictionaryIngestTest extends AbstractTestCase {
         assertThat(first.isError()).as(first.getSummary()).isFalse();
 
         String base = Language.getBaseAD_Language();
-        assertThat(rows(base)).as("one row per workflow in the base language").isEqualTo(workflows());
+        // Garden World owns workflows; any other kind it owns (CLD-3166 added list values, references, validation
+        // rules) only has to carry its own rule
+        assertThat(workflowRows(base)).as("one row per workflow in the base language").isEqualTo(workflows());
         assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
-            + " AND (Metadata->>'rag_access' <> 'workflow' OR Metadata->>'entity_type' <> 'workflow'"
+            + " AND Metadata->>'entity_type' = 'workflow' AND (Metadata->>'rag_access' <> 'workflow'"
             + " OR SourceTable <> 'AD_Workflow' OR TextSegment NOT LIKE 'Workflow: %')",
-            SOURCE, Env.getAD_Client_ID(Env.getCtx()))).as("rows that are not workflows with their rule").isZero();
+            SOURCE, Env.getAD_Client_ID(Env.getCtx()))).as("workflow rows without their rule").isZero();
+        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
+            + " AND (Metadata->>'rag_access' IS NULL OR (Metadata->>'rag_access' IN ('field', 'column', 'listvalue')"
+            + " AND Metadata->>'access_id' IS NULL))", SOURCE, Env.getAD_Client_ID(Env.getCtx())))
+            .as("rows without their rule, or without the parent their rule checks").isZero();
         // a language gets a row only where its text differs from the base language's
         assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding e JOIN AIG_Embedding b"
             + " ON b.SourceType=e.SourceType AND b.AD_Client_ID=e.AD_Client_ID AND b.SourceID=e.SourceID"
@@ -169,5 +192,53 @@ class DictionaryIngestTest extends AbstractTestCase {
         assertThat(rows(null)).isEqualTo(before);
         assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND SourceID='-1'",
             SOURCE)).isZero();
+    }
+
+    @Test
+    @DisplayName("The SELECT of every kind runs on the System dictionary, in the base language and a translated one (CLD-3166)")
+    void everyKindsSelectRuns() throws SQLException {
+        List<Source> sources = new ArrayList<>(DictionarySources.BUILT_IN);
+        // off by default, so not in BUILT_IN: their SQL must work before a migration switches them on
+        sources.add(new Source("field", RagAccess.Rule.FIELD, Map.of("IsDisplayed", "Y")));
+        sources.add(new Source("column", RagAccess.Rule.COLUMN, Map.of()));
+        for (Source source : sources) {
+            List<TextColumn> columns = ADMetadataIngestor.textColumns(source.table());
+            assertThat(columns).as(source.kind() + " has text columns").isNotEmpty();
+            List<String> whereColumns = new ArrayList<>();
+            List<Object> whereValues = new ArrayList<>();
+            for (Map.Entry<String, String> w : source.where().entrySet()) {
+                whereColumns.add(ADMetadataIngestor.dictionaryColumn(source.table(), w.getKey()));
+                whereValues.add(w.getValue());
+            }
+            for (boolean base : new boolean[] { true, false }) {
+                Select select = ADMetadataIngestor.selectSql(source, columns, whereColumns, base);
+                int expectedColumns = 2 + ADMetadataIngestor.checkIds(source.rule()).size() + columns.size()
+                    + ADMetadataIngestor.details(source.rule()).size();
+                PreparedStatement pstmt = DB.prepareStatement(select.sql() + " LIMIT 5", getTrxName());
+                ResultSet rs = null;
+                try {
+                    int p = 1;
+                    for (int i = 0; i < select.languageParams(); i++) {
+                        pstmt.setString(p++, "sk_SK");
+                    }
+                    pstmt.setInt(p++, 0);
+                    for (Object value : whereValues) {
+                        pstmt.setObject(p++, value);
+                    }
+                    rs = pstmt.executeQuery();
+                    assertThat(rs.getMetaData().getColumnCount()).as(source.kind()).isEqualTo(expectedColumns);
+                    int rows = 0;
+                    while (rs.next()) {
+                        rows++;
+                        if (source.rule().byParent()) {
+                            assertThat(rs.getInt(2)).as(source.kind() + " access_id").isPositive();
+                        }
+                    }
+                    assertThat(rows).as(source.kind() + (base ? " base" : " sk_SK") + " rows").isPositive();
+                } finally {
+                    DB.close(rs, pstmt);
+                }
+            }
+        }
     }
 }

@@ -85,8 +85,34 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
     @Reference
     private IEmbeddingStoreProvider storeProvider;
 
+    /** Rows embedded in one call of the embedding model */
+    static final int BATCH = 32;
+
     /** A text column of a dictionary table. */
     public record TextColumn(String name, boolean translated) {
+    }
+
+    /**
+     * A line some kinds add after the text columns: a label and fixed SQL on alias {@code o}; {@code trlSql}, when
+     * set, reads the name in a language ({@code ?}) and falls back to {@code sql}.
+     */
+    public record Detail(String label, String sql, String trlSql) {
+        public Detail(String label, String sql) {
+            this(label, sql, null);
+        }
+    }
+
+    /** The SELECT of one kind in one language; its first {@code languageParams} parameters are the language. */
+    public record Select(String sql, int languageParams) {
+    }
+
+    private static String referenceName(String idColumn) {
+        return "(SELECT r.Name FROM AD_Reference r WHERE r.AD_Reference_ID = o." + idColumn + ")";
+    }
+
+    private static String referenceNameTrl(String idColumn) {
+        return "(SELECT rt.Name FROM AD_Reference_Trl rt WHERE rt.AD_Reference_ID = o." + idColumn
+            + " AND rt.AD_Language = ?)";
     }
 
     @Override
@@ -178,13 +204,14 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
 
     /**
      * @return the text columns of a dictionary table: identifiers first, then translated columns, Description and
-     *         Help; translated only when the table has a {@code _Trl} table
+     *         Help; translated only when its {@code _Trl} table has the column
      */
     public static List<TextColumn> textColumns(String tableName) {
-        boolean hasTrl = DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AD_Table WHERE UPPER(TableName)=UPPER(?)",
-            tableName + "_Trl") > 0;
         List<TextColumn> columns = new ArrayList<>();
-        String sql = "SELECT c.ColumnName, c.IsTranslated FROM AD_Column c"
+        String sql = "SELECT c.ColumnName, CASE WHEN c.IsTranslated = 'Y' AND EXISTS (SELECT 1 FROM AD_Column tc"
+            + " JOIN AD_Table tt ON tt.AD_Table_ID = tc.AD_Table_ID WHERE UPPER(tt.TableName) = UPPER(t.TableName || '_Trl')"
+            + " AND UPPER(tc.ColumnName) = UPPER(c.ColumnName) AND tc.IsActive = 'Y') THEN 'Y' ELSE 'N' END"
+            + " FROM AD_Column c"
             + " JOIN AD_Table t ON t.AD_Table_ID = c.AD_Table_ID"
             + " WHERE UPPER(t.TableName) = UPPER(?) AND c.IsActive = 'Y' AND (c.ColumnSQL IS NULL OR c.ColumnSQL = '')"
             + " AND c.AD_Reference_ID IN (" + TEXT_REFERENCES + ")"
@@ -201,7 +228,7 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             while (rs.next()) {
                 String name = rs.getString(1);
                 if (NAME.matcher(name).matches()) {
-                    columns.add(new TextColumn(name, hasTrl && "Y".equals(rs.getString(2))));
+                    columns.add(new TextColumn(name, "Y".equals(rs.getString(2))));
                 }
             }
         } catch (SQLException e) {
@@ -221,32 +248,120 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
         return name != null && NAME.matcher(name).matches() ? name : null;
     }
 
+    private static final String TABLE_OF_FIRST_TAB = "(SELECT tb.TableName FROM AD_Tab tab"
+        + " JOIN AD_Table tb ON tb.AD_Table_ID = tab.AD_Table_ID"
+        + " WHERE tab.AD_Window_ID = o.AD_Window_ID AND tab.IsActive = 'Y' ORDER BY tab.TabLevel, tab.SeqNo LIMIT 1)";
+    private static final String TABLE_OF_OBJECT = "(SELECT tb.TableName FROM AD_Table tb"
+        + " WHERE tb.AD_Table_ID = o.AD_Table_ID)";
+
     /**
-     * A detail some kinds add: the table a window (its first tab), info window or workflow works on. Fixed SQL per
-     * rule, on alias {@code o}.
+     * The lines some kinds add after their text columns: where an object is (the window and tab of a field, the table
+     * of a column) and what it allows (a column's type, list and validation). Names of windows, tabs and references in
+     * the row's language. Fixed SQL per rule, on alias {@code o}.
      */
-    public static String detailSql(RagAccess.Rule rule) {
+    public static List<Detail> details(RagAccess.Rule rule) {
         switch (rule) {
             case WINDOW:
-                return "(SELECT tb.TableName FROM AD_Tab tab JOIN AD_Table tb ON tb.AD_Table_ID = tab.AD_Table_ID"
-                    + " WHERE tab.AD_Window_ID = o.AD_Window_ID AND tab.IsActive = 'Y'"
-                    + " ORDER BY tab.TabLevel, tab.SeqNo LIMIT 1)";
+                return List.of(new Detail("Table", TABLE_OF_FIRST_TAB));
             case INFO_WINDOW:
             case WORKFLOW:
-                return "(SELECT tb.TableName FROM AD_Table tb WHERE tb.AD_Table_ID = o.AD_Table_ID)";
+                return List.of(new Detail("Table", TABLE_OF_OBJECT));
+            case FIELD:
+                return List.of(
+                    new Detail("Window", "(SELECT w.Name FROM AD_Tab tab JOIN AD_Window w"
+                        + " ON w.AD_Window_ID = tab.AD_Window_ID WHERE tab.AD_Tab_ID = o.AD_Tab_ID)",
+                        "(SELECT wt.Name FROM AD_Tab tab JOIN AD_Window_Trl wt ON wt.AD_Window_ID = tab.AD_Window_ID"
+                        + " AND wt.AD_Language = ? WHERE tab.AD_Tab_ID = o.AD_Tab_ID)"),
+                    new Detail("Tab", "(SELECT tab.Name FROM AD_Tab tab WHERE tab.AD_Tab_ID = o.AD_Tab_ID)",
+                        "(SELECT tt.Name FROM AD_Tab_Trl tt WHERE tt.AD_Tab_ID = o.AD_Tab_ID AND tt.AD_Language = ?)"),
+                    new Detail("Column", "(SELECT tb.TableName || '.' || c.ColumnName FROM AD_Column c"
+                        + " JOIN AD_Table tb ON tb.AD_Table_ID = c.AD_Table_ID WHERE c.AD_Column_ID = o.AD_Column_ID)"));
+            case COLUMN:
+                return List.of(
+                    new Detail("Table", TABLE_OF_OBJECT),
+                    new Detail("Type", referenceName("AD_Reference_ID"), referenceNameTrl("AD_Reference_ID")),
+                    new Detail("Values", referenceName("AD_Reference_Value_ID"),
+                        referenceNameTrl("AD_Reference_Value_ID")),
+                    new Detail("Validation", "(SELECT v.Name FROM AD_Val_Rule v WHERE v.AD_Val_Rule_ID = o.AD_Val_Rule_ID)"),
+                    new Detail("Mandatory", "CASE WHEN o.IsMandatory = 'Y' THEN 'Yes' END"),
+                    // an @SQL= default shows how the system works inside, not what the column allows
+                    new Detail("Default", "CASE WHEN o.DefaultValue LIKE '@SQL=%' THEN NULL ELSE o.DefaultValue END"));
+            case LIST_VALUE:
+                return List.of(
+                    new Detail("Code", "o.Value"),
+                    new Detail("List", referenceName("AD_Reference_ID"), referenceNameTrl("AD_Reference_ID")));
+            case REFERENCE:
+                return List.of(
+                    new Detail("Type", "CASE o.ValidationType WHEN 'L' THEN 'List' WHEN 'T' THEN 'Table'"
+                        + " WHEN 'D' THEN 'Data type' END"),
+                    new Detail("Table", "(SELECT tb.TableName FROM AD_Ref_Table rt JOIN AD_Table tb"
+                        + " ON tb.AD_Table_ID = rt.AD_Table_ID WHERE rt.AD_Reference_ID = o.AD_Reference_ID)"));
+            case VALIDATION_RULE:
+                return List.of(new Detail("Rule", "SUBSTRING(o.Code, 1, 1000)"));
+            default:
+                return List.of();
+        }
+    }
+
+    /**
+     * @return the SQL of the id the rule checks instead of the object ({@link RagAccess.Rule#byParent()}): the window
+     *         of a field, the table of a column, the list of a list value; null for the other rules
+     */
+    public static String accessIdSql(RagAccess.Rule rule) {
+        switch (rule) {
+            case FIELD:
+                return "(SELECT tab.AD_Window_ID FROM AD_Tab tab WHERE tab.AD_Tab_ID = o.AD_Tab_ID)";
+            case COLUMN:
+                return "o.AD_Table_ID";
+            case LIST_VALUE:
+                return "o.AD_Reference_ID";
             default:
                 return null;
         }
     }
 
     /**
-     * The SELECT of one kind in one language: key, text columns (translated ones from {@code _Trl} unless
-     * {@code base}), the detail, filtered by tenant, IsActive and the entry's conditions.
+     * Ids a rule checks besides its parent, stored in the row's metadata under the label: the column of a field, for
+     * the role's column access (ADR-067). A row without them is not written.
      */
-    public static String selectSql(Source source, List<TextColumn> columns, List<String> whereColumns, boolean base) {
+    public static List<Detail> checkIds(RagAccess.Rule rule) {
+        if (rule == RagAccess.Rule.FIELD) {
+            return List.of(new Detail(RagAccess.COLUMN_ID, "o.AD_Column_ID"),
+                new Detail(RagAccess.COLUMN_TABLE_ID,
+                    "(SELECT c.AD_Table_ID FROM AD_Column c WHERE c.AD_Column_ID = o.AD_Column_ID)"));
+        }
+        return List.of();
+    }
+
+    /** @return a condition on alias {@code o} some kinds add: the field's tab and window are active */
+    public static String conditionSql(RagAccess.Rule rule) {
+        switch (rule) {
+            case FIELD:
+                return "EXISTS (SELECT 1 FROM AD_Tab tab JOIN AD_Window w ON w.AD_Window_ID = tab.AD_Window_ID"
+                    + " WHERE tab.AD_Tab_ID = o.AD_Tab_ID AND tab.IsActive = 'Y' AND w.IsActive = 'Y')";
+            case COLUMN:
+                return "EXISTS (SELECT 1 FROM AD_Table tb WHERE tb.AD_Table_ID = o.AD_Table_ID AND tb.IsActive = 'Y')";
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * The SELECT of one kind in one language: key, the id the rule checks, the other ids it checks, text columns
+     * (translated ones from {@code _Trl} unless {@code base}), the details, filtered by tenant, IsActive, the kind's
+     * condition and the entry's conditions. Parameters: the language ({@link Select#languageParams()} times), the
+     * tenant, the values of the entry's conditions.
+     */
+    public static Select selectSql(Source source, List<TextColumn> columns, List<String> whereColumns, boolean base) {
         String table = source.table();
         String key = table + "_ID";
-        StringBuilder sql = new StringBuilder("SELECT o.").append(key);
+        String accessId = accessIdSql(source.rule());
+        StringBuilder sql = new StringBuilder("SELECT o.").append(key).append(", ")
+            .append(accessId == null ? "NULL" : accessId);
+        for (Detail id : checkIds(source.rule())) {
+            sql.append(", ").append(id.sql());
+        }
+        int languageParams = 0;
         boolean joinTrl = false;
         for (TextColumn c : columns) {
             if (c.translated() && !base) {
@@ -256,25 +371,37 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                 sql.append(", o.").append(c.name());
             }
         }
-        String detail = detailSql(source.rule());
-        sql.append(", ").append(detail == null ? "NULL" : detail);
+        for (Detail detail : details(source.rule())) {
+            if (detail.trlSql() != null && !base) {
+                sql.append(", COALESCE(").append(detail.trlSql()).append(", ").append(detail.sql()).append(")");
+                languageParams++;
+            } else {
+                sql.append(", ").append(detail.sql());
+            }
+        }
         sql.append(" FROM ").append(table).append(" o");
         if (joinTrl) {
             sql.append(" LEFT JOIN ").append(table).append("_Trl trl ON trl.").append(key).append(" = o.").append(key)
                 .append(" AND trl.AD_Language = ?");
+            languageParams++;
         }
         sql.append(" WHERE o.IsActive = 'Y' AND o.AD_Client_ID = ?");
+        String condition = conditionSql(source.rule());
+        if (condition != null) {
+            sql.append(" AND ").append(condition);
+        }
         for (String column : whereColumns) {
             sql.append(" AND o.").append(column).append(" = ?");
         }
-        return sql.append(" ORDER BY o.").append(key).toString();
+        return new Select(sql.append(" ORDER BY o.").append(key).toString(), languageParams);
     }
 
     /**
      * The text of one object: the kind and the first identifier, then one line per other column with a value, then
-     * the detail.
+     * one line per detail with a value.
      */
-    public static String buildText(String kind, List<TextColumn> columns, List<String> values, String detail) {
+    public static String buildText(String kind, List<TextColumn> columns, List<String> values, List<Detail> details,
+            List<String> detailValues) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < columns.size(); i++) {
             String value = values.get(i);
@@ -284,15 +411,28 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             String label = sb.length() == 0 ? kindLabel(kind) : columnLabel(columns.get(i).name());
             sb.append(label).append(": ").append(value.trim()).append('\n');
         }
-        if (sb.length() > 0 && detail != null && !detail.isBlank()) {
-            sb.append("Table: ").append(detail).append('\n');
+        if (sb.length() == 0) {
+            return "";
+        }
+        for (int i = 0; i < details.size(); i++) {
+            String value = detailValues.get(i);
+            if (value != null && !value.isBlank()) {
+                sb.append(details.get(i).label()).append(": ").append(value.trim()).append('\n');
+            }
         }
         return sb.toString();
     }
 
     public static String kindLabel(String kind) {
-        if ("infowindow".equals(kind)) {
-            return "Info window";
+        switch (kind) {
+            case "infowindow":
+                return "Info window";
+            case "listvalue":
+                return "List value";
+            case "validationrule":
+                return "Validation rule";
+            default:
+                break;
         }
         return kind.substring(0, 1).toUpperCase(Locale.ROOT) + kind.substring(1);
     }
@@ -330,19 +470,23 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             whereValues.add(w.getValue());
         }
 
+        List<Detail> details = details(source.rule());
+        List<Detail> checkIds = checkIds(source.rule());
+        int firstText = 3 + checkIds.size();
         Map<Integer, String> baseTexts = new HashMap<>();
+        List<TextSegment> pending = new ArrayList<>(BATCH);
         int embedded = 0;
         int unchanged = 0;
         int sameAsBase = 0;
         for (String language : languages) {
             boolean base = language.equals(languages.get(0));
-            String sql = selectSql(source, columns, whereColumns, base);
+            Select select = selectSql(source, columns, whereColumns, base);
             PreparedStatement pstmt = null;
             ResultSet rs = null;
             try {
-                pstmt = DB.prepareStatement(sql, null);
+                pstmt = DB.prepareStatement(select.sql(), null);
                 int p = 1;
-                if (sql.contains("trl.AD_Language = ?")) {
+                for (int i = 0; i < select.languageParams(); i++) {
                     pstmt.setString(p++, language);
                 }
                 pstmt.setInt(p++, clientId);
@@ -352,18 +496,30 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                 rs = pstmt.executeQuery();
                 while (rs.next()) {
                     int id = rs.getInt(1);
+                    int accessId = rs.getInt(2);
+                    Map<String, Integer> ids = new HashMap<>();
+                    for (int i = 0; i < checkIds.size(); i++) {
+                        ids.put(checkIds.get(i).label(), rs.getInt(3 + i));
+                    }
                     List<String> values = new ArrayList<>(columns.size());
                     for (int i = 0; i < columns.size(); i++) {
-                        values.add(rs.getString(i + 2));
+                        values.add(rs.getString(firstText + i));
                     }
-                    String text = buildText(source.kind(), columns, values, rs.getString(columns.size() + 2));
+                    List<String> detailValues = new ArrayList<>(details.size());
+                    for (int i = 0; i < details.size(); i++) {
+                        detailValues.add(rs.getString(firstText + columns.size() + i));
+                    }
+                    String text = buildText(source.kind(), columns, values, details, detailValues);
                     if (text.isEmpty()) {
                         result.incrementSkipped();
                         continue;
                     }
+                    // translated or not by the object's own text: a translated window or list name in the details
+                    // alone would give a row in mixed languages
+                    String ownText = buildText(source.kind(), columns, values, List.of(), List.of());
                     if (base) {
-                        baseTexts.put(id, text);
-                    } else if (text.equals(baseTexts.get(id))) {
+                        baseTexts.put(id, ownText);
+                    } else if (ownText.equals(baseTexts.get(id))) {
                         // not translated: the search falls back to the base language's row (ADR-071)
                         sameAsBase++;
                         result.incrementSkipped();
@@ -379,20 +535,28 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                         .put("ad_language", language)
                         // another embedding model makes every row stale: its vectors are not comparable
                         .put("embedding_model", String.valueOf(embeddingModel.modelName()));
-                    TextSegment segment = TextSegment.from(text, metadata);
-                    try {
-                        if (!forceRefresh && keepIfUnchanged(segment)) {
-                            unchanged++;
+                    if (source.rule().byParent()) {
+                        // the id the rule checks: without it the row would be denied to everyone
+                        if (accessId <= 0) {
                             result.incrementSkipped();
                             continue;
                         }
-                        Embedding embedding = embeddingModel.embed(segment).content();
-                        AIGEmbeddingStore.addBySource(store, embedding, segment);
-                        embedded++;
-                        result.incrementAdded();
-                    } catch (Exception e) {
-                        log.log(Level.WARNING, "Failed to ingest " + source.kind() + " " + id, e);
-                        result.addError(source.kind() + " " + id + ": " + e.getMessage());
+                        metadata.put(RagAccess.ACCESS_ID, String.valueOf(accessId));
+                    }
+                    if (ids.values().stream().anyMatch(v -> v <= 0)) {
+                        result.incrementSkipped();
+                        continue;
+                    }
+                    ids.forEach((k, v) -> metadata.put(k, String.valueOf(v)));
+                    TextSegment segment = TextSegment.from(text, metadata);
+                    if (!forceRefresh && keepIfUnchanged(segment)) {
+                        unchanged++;
+                        result.incrementSkipped();
+                        continue;
+                    }
+                    pending.add(segment);
+                    if (pending.size() >= BATCH) {
+                        embedded += embedBatch(source, pending, store, embeddingModel, result);
                     }
                 }
             } catch (SQLException e) {
@@ -400,10 +564,43 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
                 result.addError(source.kind() + " query failed: " + e.getMessage());
             } finally {
                 DB.close(rs, pstmt);
+                // the rows read before a failed query are stored too
+                embedded += embedBatch(source, pending, store, embeddingModel, result);
             }
         }
         log.warning("Dictionary source " + source.kind() + ": " + baseTexts.size() + " objects, " + embedded
             + " rows embedded, " + unchanged + " unchanged, " + sameAsBase + " not translated");
+    }
+
+    /**
+     * Embeds and stores the pending rows in one call of the model, then empties the list. A failed call is one error
+     * for its rows; the run goes on with the next batch, and the clean-up is skipped.
+     *
+     * @return the rows stored
+     */
+    private static int embedBatch(Source source, List<TextSegment> pending, EmbeddingStore<TextSegment> store,
+            EmbeddingModel embeddingModel, IngestResult result) {
+        if (pending.isEmpty()) {
+            return 0;
+        }
+        int stored = 0;
+        try {
+            List<Embedding> embeddings = embeddingModel.embedAll(pending).content();
+            for (int i = 0; i < pending.size(); i++) {
+                AIGEmbeddingStore.addBySource(store, embeddings.get(i), pending.get(i));
+                stored++;
+                result.incrementAdded();
+            }
+        } catch (Exception e) {
+            String first = pending.get(stored).metadata().getString("source_id");
+            log.log(Level.WARNING, "Failed to embed " + (pending.size() - stored) + " " + source.kind()
+                + " rows from id " + first, e);
+            result.addError(source.kind() + " " + (pending.size() - stored) + " rows from id " + first + ": "
+                + e.getMessage());
+        } finally {
+            pending.clear();
+        }
+        return stored;
     }
 
     /**
@@ -417,6 +614,16 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
         if (hash == null) {
             return false;
         }
+        try {
+            return keepRow(segment, hash);
+        } catch (Exception e) {
+            // embedded again: costs tokens, loses nothing
+            log.log(Level.WARNING, "Cannot check row " + segment.metadata().getString("source_id"), e);
+            return false;
+        }
+    }
+
+    private boolean keepRow(TextSegment segment, String hash) {
         return DB.executeUpdateEx("UPDATE " + storeProvider.getTableName() + " SET Updated = now()"
             // the columns are VARCHAR or UUID / JSONB depending on how the table was made: cast as the store does
             + " WHERE AIG_Embedding_UU::text = ? AND TextSegmentHash = ? AND Metadata::jsonb = CAST(? AS jsonb)",
