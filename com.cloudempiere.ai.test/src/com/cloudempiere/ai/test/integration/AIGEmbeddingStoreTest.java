@@ -97,9 +97,25 @@ class AIGEmbeddingStoreTest extends AbstractTestCase {
         assertThat(RagAccess.canRead(Env.getCtx(), Map.of("title", "no source"))).isTrue();
         assertThat(RagAccess.canRead(Env.getCtx(), Map.of("source_table", "C_Order"))).isTrue();
         assertThat(RagAccess.canRead(Env.getCtx(), Map.of("source_table", "No_Such_Table", "source_id", "1"))).isFalse();
-        assertThat(RagAccess.canRead(Env.getCtx(), Map.of("source_table", "AD_Window", "source_id", "-1"))).isFalse();
+        assertThat(RagAccess.canRead(Env.getCtx(), Map.of("source_table", "AD_Window", "source_id", "-1",
+            "rag_access", "window"))).isFalse();
+        String orderTable = String.valueOf(MTable.getTable_ID("C_Order"));
         assertThat(RagAccess.canRead(Env.getCtx(),
-            Map.of("source_table", "AD_Table", "source_id", String.valueOf(MTable.getTable_ID("C_Order"))))).isTrue();
+            Map.of("source_table", "AD_Table", "source_id", orderTable, "rag_access", "table"))).isTrue();
+    }
+
+    @Test
+    void dictionaryRowsAreDeniedWithoutTheirOwnRule() {
+        // ADR-072: a dictionary row is shown only through the rule of its table; rows written before carry none
+        String orderTable = String.valueOf(MTable.getTable_ID("C_Order"));
+        assertThat(RagAccess.canRead(Env.getCtx(), Map.of("source_table", "AD_Table", "source_id", orderTable)))
+            .as("no rule").isFalse();
+        assertThat(RagAccess.canRead(Env.getCtx(), Map.of("source_type", "ad_metadata", "source_table", "AD_Table",
+            "source_id", orderTable, "rag_access", "field"))).as("unknown rule").isFalse();
+        assertThat(RagAccess.canRead(Env.getCtx(), Map.of("source_table", "AD_Window", "source_id", orderTable,
+            "rag_access", "table"))).as("the rule of another table").isFalse();
+        assertThat(RagAccess.canRead(Env.getCtx(), Map.of("source_type", "ad_metadata", "title", "no source")))
+            .as("a dictionary row without a source").isFalse();
     }
 
     @Test
@@ -152,8 +168,21 @@ class AIGEmbeddingStoreTest extends AbstractTestCase {
             + " WHERE a.AD_Window_ID=w.AD_Window_ID AND a.AD_Role_ID=? AND a.IsActive='Y')",
             DictionaryIDs.AD_Role.GARDEN_WORLD_ADMIN.id, DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id);
         assumeTrue(windowId > 0, "no window only the admin role has");
-        Map<String, Object> window = Map.of("source_table", "AD_Window", "source_id", String.valueOf(windowId));
+        Map<String, Object> window = Map.of("source_table", "AD_Window", "source_id", String.valueOf(windowId),
+            "rag_access", "window");
         assertThat(RagAccess.canRead(admin, window)).isTrue();
         assertThat(RagAccess.canRead(user, window)).isFalse();
+
+        // a process or report only the admin role has
+        int processId = DB.getSQLValueEx(getTrxName(), "SELECT MIN(p.AD_Process_ID) FROM AD_Process p"
+            + " WHERE p.IsActive='Y' AND EXISTS (SELECT 1 FROM AD_Process_Access a WHERE a.AD_Process_ID=p.AD_Process_ID"
+            + " AND a.AD_Role_ID=? AND a.IsActive='Y') AND NOT EXISTS (SELECT 1 FROM AD_Process_Access a"
+            + " WHERE a.AD_Process_ID=p.AD_Process_ID AND a.AD_Role_ID=? AND a.IsActive='Y')",
+            DictionaryIDs.AD_Role.GARDEN_WORLD_ADMIN.id, DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id);
+        assumeTrue(processId > 0, "no process only the admin role has");
+        Map<String, Object> process = Map.of("source_table", "AD_Process", "source_id", String.valueOf(processId),
+            "rag_access", "process");
+        assertThat(RagAccess.canRead(admin, process)).isTrue();
+        assertThat(RagAccess.canRead(user, process)).isFalse();
     }
 }

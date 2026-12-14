@@ -99,6 +99,25 @@ setting takes its default.
 | MCP | `mcpMaxRequestBytes` | 1048576 | `AI_MCP_MAX_REQUEST_BYTES` | Largest request body of `/ai-mcp` |
 | MCP | `mcpMaxEmbeddedKb` | 2048 | `AI_MCP_MAX_EMBEDDED_KB` | Largest file `/ai-mcp` returns inline |
 
+## Knowledge search: dictionary sources
+
+Schema `ai/rag-sources` 1.0.0 (document `ai.rag-sources`, System only, no anchors): which kinds of dictionary objects
+AI > RAG Ingestion embeds, in every system language (ADR-072). No document overrides it: the schema default is the list,
+and a migration that replaces the default changes it. Without the schema the built-in list applies (`DictionarySources.BUILT_IN`).
+
+| Kind | Table | Condition | Shown to a role that may |
+|---|---|---|---|
+| `window` | `AD_Window` | | open the window |
+| `process` | `AD_Process` | `IsReport` = N | run the process |
+| `report` | `AD_Process` | `IsReport` = Y | run the report |
+| `form` | `AD_Form` | | open the form |
+| `infowindow` | `AD_InfoWindow` | | open the info window |
+| `workflow` | `AD_Workflow` | | open the workflow |
+| `table` | `AD_Table` | `IsView` = N | read the table |
+
+An entry is `{"kind", "table", "where", "enabled"}`; the table decides the access rule, so only these six tables can be
+listed. `findADEntity` filters by kind.
+
 ## System Configurator
 
 | Key | Default | Why it stays |

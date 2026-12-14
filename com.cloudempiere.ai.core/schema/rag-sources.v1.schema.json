@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.cloudempiere.com/ai/rag-sources/1.0.0",
+  "title": "AI knowledge search: dictionary sources",
+  "description": "Which kinds of Application Dictionary objects the knowledge search (RAG) embeds, in every system language. System only: the list applies to every tenant. A run of AI > RAG Ingestion embeds the objects of the running tenant: as System the shared dictionary.",
+  "$comment": "CLD-3132, ADR-072. Read by com.cloudempiere.ai.rag.ingest.DictionarySources through AIDatasets (System, no anchor: the default here is the list); the default must equal DictionarySources.BUILT_IN (DictionarySourcesTest). Registered as AD_JsonSchema ai/rag-sources 1.0.0; keep migration 202612142100_CLD-3132 in step. To change the list without a release, a migration replaces the default.",
+  "type": "object",
+  "additionalProperties": false,
+  "x-anchors": [],
+  "properties": {
+    "sources": {
+      "type": "array",
+      "title": "Sources",
+      "description": "One entry per kind of object. The table decides the access rule: a user finds an object only if the role may open it (window, process or report, form, info window, workflow) or read the table.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "table"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*$",
+            "description": "Name of the kind, shown to the AI and used by findADEntity to filter, e.g. window or report."
+          },
+          "table": {
+            "type": "string",
+            "enum": ["AD_Window", "AD_Process", "AD_Form", "AD_InfoWindow", "AD_Workflow", "AD_Table"],
+            "description": "Dictionary table of the objects. Only tables with an access rule can be listed."
+          },
+          "where": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Column = value conditions on the table, e.g. {\"IsReport\": \"Y\"}. Columns must exist in the table."
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Off: the kind is not embedded, and its rows go at the next run."
+          }
+        }
+      },
+      "default": [
+        { "kind": "window", "table": "AD_Window" },
+        { "kind": "process", "table": "AD_Process", "where": { "IsReport": "N" } },
+        { "kind": "report", "table": "AD_Process", "where": { "IsReport": "Y" } },
+        { "kind": "form", "table": "AD_Form" },
+        { "kind": "infowindow", "table": "AD_InfoWindow" },
+        { "kind": "workflow", "table": "AD_Workflow" },
+        { "kind": "table", "table": "AD_Table", "where": { "IsView": "N" } }
+      ]
+    }
+  }
+}

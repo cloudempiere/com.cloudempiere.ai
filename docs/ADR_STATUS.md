@@ -2,7 +2,8 @@
 
 > **Checked against the code:** 2026-12-11, `origin/master` at `0422a74` (CLD-3133); rows 069 and 070 and the
 > settings and model rows updated 2026-12-13 at `cc7de72` (CLD-3146, CLD-3145), row 069 updated 2026-12-14 (dataset
-> API, CLD-3148/CLD-3149), row 037 updated 2026-12-14 at `040c5c7` (logging, CLD-3132); ADR-058 backend covered by an integration test (CLD-2541).
+> API, CLD-3148/CLD-3149), row 037 updated 2026-12-14 at `040c5c7` (logging, CLD-3132), row 072 updated 2026-12-14 at `d88d941` (dictionary
+> ingestion, CLD-3132); ADR-058 backend covered by an integration test (CLD-2541).
 > Every row was traced from the live entry points — chat (`AIService`, `AIChatWidget`, streaming classes), MCP
 > (`McpServlet`), DS components in `OSGI-INF/` and AD/migration registrations. A class that exists but is not
 > reached from those counts as *present, not called*.
@@ -136,7 +137,7 @@
 | [069](adr/069-ai-settings-in-one-place.md) | AI Settings in One Place | ✅ Implemented — AD_Dataset documents `ai.provider` (AIG_Provider, schema `ai/provider-settings`) and `ai.settings` (AD_Role → AD_Org → AD_Client, schema `ai/settings`) read through core.base's dataset API (`Datasets.resolve`, a System provider `Datasets.systemDefaults()`, iDempiereCLDE ADR-043) by `AIDatasets` (cached per tenant); read by `ProviderSettings` and `AISettings`, defaults in `AIDefaults`, list in `docs/reference/SETTINGS.md`; AI Provider tab and save check wait for iDempiereCLDE PR #7657 |
 | [070](adr/070-no-model-knowledge-in-the-plugin.md) | No Model Knowledge in the Plugin | ✅ Implemented — models, request settings and prices are data; `MessagesRequest`, `bedrockParameters`, `ModelPrices.matches` (CLD-3145, `ModelRequestTest`, `LiveModelTest`) |
 | [071](adr/071-rag-rows-per-language.md) | RAG Rows per Language | ✅ Implemented — `ad_language` on every row, row id with the language (`AIGEmbeddingStore.idFor`), search in the user's language first (`RagService.search`) (CLD-3132, `RagIngestTest`, `EmbeddingUsageTest`) |
-| [072](adr/072-generic-dictionary-ingestion.md) | Generic Dictionary Ingestion for RAG | 📋 Proposed — design only; today `ADMetadataIngestor` hardcodes windows, processes and tables (CLD-3132, plan of 18 Dec) |
+| [072](adr/072-generic-dictionary-ingestion.md) | Generic Dictionary Ingestion for RAG | 🚧 Partial — first step: list of sources in schema `ai/rag-sources` (`DictionarySources`), generic text in every system language (`ADMetadataIngestor`), access rules `RagAccess.Rule` with deny by default, `findADEntity` filters by kind; fields and list values not yet (CLD-3132, `DictionarySourcesTest`, `DictionaryIngestTest`, `AIGEmbeddingStoreTest`) |
 | [073](adr/073-postgresql-only.md) | PostgreSQL Only | ✅ Implemented — a rule, no code: new migrations only in `migration/postgresql`; `migration/oracle` is history (CLD-3132) |
 
 ---
@@ -146,8 +147,8 @@
 | Status | Count | ADRs |
 |--------|-------|------|
 | ✅ Implemented | 32 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069, 070, 071, 073 |
-| 🚧 Partial / present, not called | 20 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063 |
-| 📋 Not started | 13 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064, 072 |
+| 🚧 Partial / present, not called | 21 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063, 072 |
+| 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |
 | ⚠️ Superseded | 1 | 005 (→ ADR-012) |
 

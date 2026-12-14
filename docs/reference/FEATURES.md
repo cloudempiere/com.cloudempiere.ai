@@ -184,7 +184,7 @@ The AI Hub architecture decouples AI provider versions from iDempiere runtime, e
 | **Structured Outputs** | - | 🔴 v0.10.0 | LangChain4j | Java records as response schemas |
 | **Input/Output Guards** | 0.12.0 | ✅ Done | LangChain4j | InputGuard, OutputGuard, ExecutionGuard |
 | **Usage recording (Observability)** | vNext | ✅ Done | LangChain4j | UsageCountingChatModel, UsageRecorder, ModelPrices, CostGuard (CLD-3135, ADR-065); embedding tokens (CLD-3136) |
-| **RAG store (pgvector)** | vNext | ✅ Done | pgvector, LangChain4j EmbeddingStore | AIGEmbeddingStore on AIG_Embedding, vector(1024), tenant and role filter, process RAG Ingestion (maintenance); one row per record and language, search in the user's language first (CLD-3136, ADR-066, CLD-3132, ADR-071) |
+| **RAG store (pgvector)** | vNext | ✅ Done | pgvector, LangChain4j EmbeddingStore | AIGEmbeddingStore on AIG_Embedding, vector(1024), tenant and role filter, process RAG Ingestion (maintenance); one row per record and language, search in the user's language first (CLD-3136, ADR-066, CLD-3132, ADR-071); dictionary objects from the list `ai/rag-sources` (windows, processes, reports, forms, info windows, workflows, tables) in every system language, an access rule per row, `findADEntity` by kind (ADR-072) |
 | **Agentic Patterns** | - | 🔴 v0.11.0 | LangChain4j | Sequential, parallel, conditional workflows |
 | **Agents as Tools** | - | 🟡 v0.11.0 | LangChain4j | Agent-to-Agent delegation |
 

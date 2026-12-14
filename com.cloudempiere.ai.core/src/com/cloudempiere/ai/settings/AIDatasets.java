@@ -42,6 +42,9 @@ public final class AIDatasets {
     public static final String PROVIDER_SCHEMA = "ai/provider-settings";
     public static final String SETTINGS_DOCUMENT = "ai.settings";
     public static final String SETTINGS_SCHEMA = "ai/settings";
+    /** The kinds of dictionary objects the knowledge search embeds; System only, the schema default is the list (ADR-072) */
+    public static final String RAG_SOURCES_DOCUMENT = "ai.rag-sources";
+    public static final String RAG_SOURCES_SCHEMA = "ai/rag-sources";
 
     /** Key: tenant|document|anchors; value: the resolved values, or "" when the schema is missing */
     private static final CCache<String, Resolved> cache = new CCache<>(I_AD_Dataset.Table_Name, "AI settings", 50, 5, false);
@@ -121,8 +124,9 @@ public final class AIDatasets {
             LinkedHashMap<String, Integer> anchors) {
         Optional<ResolvedDocument> r = read(ctx, clientId, documentName, schemaName, anchors);
         if (r.isEmpty()) {
-            log.warning("JSON schema " + schemaName + " is not installed (migration 202612121600_CLD-3146): "
-                + documentName + " uses the built-in defaults, free SQL stays off; not cached, retried next time");
+            // the settings schemas come with migration 202612121600_CLD-3146, ai/rag-sources with 202612142100_CLD-3132
+            log.warning("JSON schema " + schemaName + " is not installed: " + documentName
+                + " uses the built-in defaults (for ai.settings free SQL stays off); not cached, retried next time");
             return Resolved.FAILED;
         }
         return new Resolved(r.get().getValuesJson(), r.get().getSource());
