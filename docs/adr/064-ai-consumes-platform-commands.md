@@ -76,7 +76,7 @@ the AI plugin.
   or — only where a policy allows it later — runs without a click (`AUTO_APPROVE`). Until such a policy exists, every
   AI-originated write needs a click, whatever `assessRisk` returns.
 - Over MCP, external agents get the same `VALIDATE` tools. `APPLY` for an external agent needs an explicit grant per
-  role and command (open point 2).
+  role and command (open point 2; the proposal there is not to offer it for now).
 
 ### 3. One access check in every channel
 
@@ -109,6 +109,8 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
   when the role is denied the command.
 - A tool call returns a `VALIDATE` result; no record is committed.
 - Apply from the chat commits through the command and writes an audit row with both identities.
+- Apply of a dictionary command (`ad.addColumn`) writes a migration file and commits no AD record; a tenant role gets
+  the access-denied message.
 - `ExecutionGuard` returns `BLOCK` for a prohibited plan and the Apply button is not offered.
 - No class in `com.cloudempiere.ai.*` calls `save()`, `saveEx()` or `processIt()` on a business document.
 
@@ -138,7 +140,8 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
 ### Order of work in the AI plugin
 
 1. Walking skeleton (ADR-136), proposed order (CLD-3167): first `ad.addColumn` (or `ad.addListValue`) under the System
-   role, whose Apply writes a PostgreSQL migration script for review in a PR (ADR-073) and never changes the database;
+   role, whose Apply writes a PostgreSQL migration script for review in a PR (PostgreSQL only, as ADR-073 does for this plugin; in the
+   `migration/postgresql` folder of the repo that owns the change) and never changes the database;
    the AI finds what exists through the knowledge search first (ADR-072). Then `order.createSales`. The command tool
    provider in the command lib (open point 1); `ExecutionGuard` as the gate. The chat CSV dataset with a read-only grid
    follows in CLD-3138.
@@ -162,8 +165,11 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
 Proposed answers (AI team, 2026-12-14, CLD-3167), to be accepted with ADR-136:
 
 1. Whether the command tool provider lives in `ai.core` or in the command lib (it needs no AI types beyond the SPI).
-   **Proposal:** in the command lib. It needs only the tool-provider SPI, so the AI plugin does not depend on commands
-   and the commands do not depend on the AI plugin.
+   **Proposal:** in neither: a small bridge bundle (working name `com.cloudempiere.command.ai`) that depends on both.
+   The SPI (`IAIToolProvider`, `ToolHints`) lives in `ai.core` and returns LangChain4j tool objects, so a provider in
+   the command lib would make the commands depend on the AI plugin and LangChain4j (Decision Driver 4). With a bridge,
+   `ai.core` does not know commands and the command lib does not know AI. Moving the SPI into `com.cloudempiere.ai.api`
+   (decision 4) would also work, but only once that API is free of LangChain4j types.
 2. `APPLY` for external MCP agents: per-role, per-command grant, or never. **Proposal:** never, for now; decided again
    when a use case needs it.
 3. How the chat renders a plan with many rows (grid in a side pane vs. summary plus link), shared with ADR-136's UI lib.
