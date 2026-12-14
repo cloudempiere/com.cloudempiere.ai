@@ -157,6 +157,10 @@ What CLD-3132 built, and where it is simpler than the proposal above:
   one.
 - `AD_Reference` is not an access object for list values (as decided above); a reference as a kind of its own is
   shown only with the window that maintains references.
+- A field's text is its own name, description and help, as the core reads it (`AD_Field_v` / `AD_Field_vt`, no
+  fallback to the column: a centrally maintained field gets its element's texts when the element is saved). A list
+  value names the first five columns that use its list (`Used by: C_Order.PriorityRule (Priority)`), so the AI can
+  say what the value is for; these columns may belong to tables the role cannot read (dictionary names, no data).
 - A list value follows table access, not column access: a role that reads a table with a column using the list
   sees the list's values even when that column is excluded for it. The values describe the list, not data of the
   column.

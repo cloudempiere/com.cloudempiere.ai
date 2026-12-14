@@ -241,4 +241,18 @@ class DictionaryIngestTest extends AbstractTestCase {
             }
         }
     }
+
+    @Test
+    @DisplayName("A list value names the columns that use its list (CLD-3166)")
+    void aListValueNamesItsColumns() {
+        String usedBy = ADMetadataIngestor.details(RagAccess.Rule.LIST_VALUE).stream()
+            .filter(d -> d.label().equals("Used by")).findFirst().orElseThrow().sql();
+        int priorityList = DB.getSQLValueEx(getTrxName(), "SELECT c.AD_Reference_Value_ID FROM AD_Column c"
+            + " JOIN AD_Table t ON t.AD_Table_ID = c.AD_Table_ID WHERE t.TableName = 'C_Order'"
+            + " AND c.ColumnName = 'PriorityRule'");
+        String text = DB.getSQLValueStringEx(getTrxName(), "SELECT " + usedBy + " FROM AD_Ref_List o"
+            + " WHERE o.AD_Reference_ID = ? ORDER BY o.AD_Ref_List_ID LIMIT 1", priorityList);
+        assertThat(text).contains("C_Order.PriorityRule (");
+        assertThat(text.split(", ")).hasSizeLessThanOrEqualTo(5);
+    }
 }

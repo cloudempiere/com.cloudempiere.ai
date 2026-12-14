@@ -106,6 +106,9 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
     public record Select(String sql, int languageParams) {
     }
 
+    /** Columns using a list shown with a list value; DocStatus alone is used by a hundred tables */
+    static final int USED_BY = 5;
+
     private static String referenceName(String idColumn) {
         return "(SELECT r.Name FROM AD_Reference r WHERE r.AD_Reference_ID = o." + idColumn + ")";
     }
@@ -289,7 +292,13 @@ public class ADMetadataIngestor implements IKnowledgeIngestor {
             case LIST_VALUE:
                 return List.of(
                     new Detail("Code", "o.Value"),
-                    new Detail("List", referenceName("AD_Reference_ID"), referenceNameTrl("AD_Reference_ID")));
+                    new Detail("List", referenceName("AD_Reference_ID"), referenceNameTrl("AD_Reference_ID")),
+                    // what the list is for: the columns that use it, with their names
+                    new Detail("Used by", "(SELECT string_agg(u.x, ', ') FROM (SELECT tb.TableName || '.'"
+                        + " || c.ColumnName || ' (' || c.Name || ')' AS x FROM AD_Column c JOIN AD_Table tb"
+                        + " ON tb.AD_Table_ID = c.AD_Table_ID WHERE c.AD_Reference_Value_ID = o.AD_Reference_ID"
+                        + " AND c.IsActive = 'Y' AND tb.IsActive = 'Y' ORDER BY tb.TableName, c.ColumnName LIMIT "
+                        + USED_BY + ") u)"));
             case REFERENCE:
                 return List.of(
                     new Detail("Type", "CASE o.ValidationType WHEN 'L' THEN 'List' WHEN 'T' THEN 'Table'"

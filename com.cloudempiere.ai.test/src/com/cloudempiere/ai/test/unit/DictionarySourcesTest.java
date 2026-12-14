@@ -138,6 +138,8 @@ public class DictionarySourcesTest {
         assertThat(ADMetadataIngestor.kindLabel("validationrule")).isEqualTo("Validation rule");
         assertThat(ADMetadataIngestor.details(RagAccess.Rule.FIELD)).extracting(Detail::label)
             .containsExactly("Window", "Tab", "Column");
+        assertThat(ADMetadataIngestor.details(RagAccess.Rule.LIST_VALUE)).extracting(Detail::label)
+            .containsExactly("Code", "List", "Used by");
     }
 
     @Test
@@ -156,6 +158,7 @@ public class DictionarySourcesTest {
         // outside the base language: the window and tab names, then the field's own translation
         Select translated = ADMetadataIngestor.selectSql(field, List.of(new TextColumn("Name", true)),
             List.of("IsDisplayed"), false);
+        // window, tab, the field's _Trl join; a field's text is its own, as in the core view AD_Field_vt
         assertThat(translated.languageParams()).isEqualTo(3);
         assertThat(translated.sql()).contains("AD_Window_Trl wt").contains("AD_Tab_Trl tt")
             .contains("LEFT JOIN AD_Field_Trl trl");
