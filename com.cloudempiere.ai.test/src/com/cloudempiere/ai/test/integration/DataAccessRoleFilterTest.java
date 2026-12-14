@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Properties;
 
 import org.compiere.model.MRole;
-import org.compiere.model.MTable;
 import org.compiere.model.MSysConfig;
 import org.compiere.model.Query;
 import org.compiere.model.X_AD_Column_Access;
@@ -45,7 +44,13 @@ import com.cloudempiere.ai.guardrails.dto.GuardResult;
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.langchain4j.ERPTools;
 import com.cloudempiere.ai.settings.AIDatasets;
+import com.cloudempiere.ai.settings.AISettings;
 import com.cloudempiere.ai.test.categories.IntegrationTest;
+import com.cloudempiere.core.base.dataset.Anchor;
+import com.cloudempiere.core.base.dataset.Caller;
+import com.cloudempiere.core.base.dataset.Datasets;
+import com.cloudempiere.core.base.dataset.DocumentDataset;
+import com.cloudempiere.core.base.dataset.Outcome;
 
 /**
  * The AI's data tools as a restricted role (CLD-2546): role Garden World User gets a table it may not open and a
@@ -66,7 +71,7 @@ class DataAccessRoleFilterTest extends AbstractTestCase {
     private String tableAccessUU;
     private String columnAccessUU;
     /** The AI settings document a test wrote; only that one is removed again */
-    private int datasetId;
+    private DocumentDataset dataset;
     private MAIProvider provider;
 
     @BeforeEach
@@ -111,9 +116,10 @@ class DataAccessRoleFilterTest extends AbstractTestCase {
                 new Object[] { columnAccessUU }, null);
             columnAccessUU = null;
         }
-        if (datasetId > 0) {
-            DB.executeUpdateEx("DELETE FROM AD_Dataset WHERE AD_Dataset_ID=?", new Object[] { datasetId }, null);
-            datasetId = 0;
+        if (dataset != null) {
+            Outcome removed = dataset.delete(dataset.read().map(d -> d.getRevision()).orElse(0), Caller.ADMIN);
+            assertThat(removed.isOk()).as("cleanup: " + removed.getErrors()).isTrue();
+            dataset = null;
             AIDatasets.reset();
         }
         if (start != null) {
@@ -196,17 +202,14 @@ class DataAccessRoleFilterTest extends AbstractTestCase {
     void aTenantCanSwitchFreeSqlOff() {
         // the tenant's AI settings document (CLD-3146), written outside the test transaction as a window save would
         int clientId = Env.getAD_Client_ID(Env.getCtx());
-        assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AD_Dataset WHERE Value=? AND AD_Client_ID=? AND AD_Table_ID=?"
-            + " AND Record_ID=?", AIDatasets.SETTINGS_DOCUMENT, clientId, MTable.getTable_ID("AD_Client"), clientId))
-            .as("the tenant has no AI settings document of its own").isZero();
-        datasetId = DB.getNextID(clientId, "AD_Dataset", null);
-        DB.executeUpdateEx("INSERT INTO AD_Dataset (AD_Dataset_ID,AD_Dataset_UU,AD_Client_ID,AD_Org_ID,IsActive,Created,"
-            + "CreatedBy,Updated,UpdatedBy,Value,Name,AD_Table_ID,Record_ID,AD_JsonSchema_ID,DatasetType,Revision,jsondata)"
-            + " SELECT ?,generate_uuid(),?,0,'Y',statement_timestamp(),100,statement_timestamp(),100,?,?,?,?,AD_JsonSchema_ID,"
-            + "'D',1,CAST(? AS JSONB) FROM AD_JsonSchema WHERE Value=? AND IsActive='Y'",
-            new Object[] { datasetId, clientId, AIDatasets.SETTINGS_DOCUMENT,
-                AIDatasets.SETTINGS_DOCUMENT, MTable.getTable_ID("AD_Client"), clientId,
-                "{\"" + ERPTools.SETTING_QUERY_DATABASE_ENABLED + "\":false}", AIDatasets.SETTINGS_SCHEMA }, null);
+        Anchor tenant = Anchor.of("AD_Client", clientId, null);
+        DocumentDataset settings = Datasets.document(tenant, AIDatasets.SETTINGS_DOCUMENT, null);
+        assertThat(settings.read().filter(d -> !d.isSystemDefault()))
+            .as("the tenant has no AI settings document of its own").isEmpty();
+        Outcome outcome = settings.write(AISettings.SCHEMA_URI,
+            "{\"" + ERPTools.SETTING_QUERY_DATABASE_ENABLED + "\":false}", 0, Caller.ADMIN);
+        assertThat(outcome.isOk()).as(String.valueOf(outcome.getErrors())).isTrue();
+        dataset = settings;
         AIDatasets.reset();
 
         String answer = tools().queryDatabase("SELECT Name FROM " + TABLE, 5, "test");

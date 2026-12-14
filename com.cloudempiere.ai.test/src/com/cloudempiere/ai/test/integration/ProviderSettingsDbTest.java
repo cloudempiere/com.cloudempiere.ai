@@ -19,8 +19,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Properties;
+import java.util.function.Supplier;
 
-import org.compiere.model.MTable;
+import org.adempiere.util.ServerContext;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
 import org.idempiere.test.AbstractTestCase;
@@ -35,6 +37,12 @@ import com.cloudempiere.ai.settings.AIDefaults;
 import com.cloudempiere.ai.settings.AISettings;
 import com.cloudempiere.ai.settings.ProviderSettings;
 import com.cloudempiere.ai.test.categories.IntegrationTest;
+import com.cloudempiere.core.base.dataset.Anchor;
+import com.cloudempiere.core.base.dataset.Caller;
+import com.cloudempiere.core.base.dataset.Datasets;
+import com.cloudempiere.core.base.dataset.DocumentDataset;
+import com.cloudempiere.core.base.dataset.Outcome;
+import com.cloudempiere.core.base.dataset.StoredDocument;
 
 /**
  * AI settings as AD_Dataset documents (CLD-3146, ADR-069): ai.provider on a provider, ai.settings on role, organization
@@ -47,49 +55,101 @@ import com.cloudempiere.ai.test.categories.IntegrationTest;
 @DisplayName("AI settings as AD_Dataset documents")
 class ProviderSettingsDbTest extends AbstractTestCase {
 
-    private final List<Integer> inserted = new ArrayList<>();
+    private static final int SUPER_USER = 100;
+    private static final int SYSTEM_ROLE = 0;
+
+    /** Removes what a test wrote outside the test transaction, newest first: documents through the dataset API */
+    private final List<Runnable> cleanup = new ArrayList<>();
+
+    /** Deletes a document this test wrote, at its current revision */
+    private static boolean delete(DocumentDataset document) {
+        Outcome outcome = document.delete(document.read().map(StoredDocument::getRevision).orElse(0), Caller.ADMIN);
+        assertThat(outcome.isOk()).as("cleanup: " + outcome.getErrors()).isTrue();
+        return true;
+    }
 
     @AfterEach
     void removeDocuments() {
-        for (int id : inserted) {
-            DB.executeUpdateEx("DELETE FROM AD_Dataset WHERE AD_Dataset_ID=?", new Object[] { id }, null);
+        AssertionError failed = null;
+        for (int i = cleanup.size() - 1; i >= 0; i--) {
+            try { // every step runs, so one failure leaves no other row behind
+                cleanup.get(i).run();
+            } catch (RuntimeException | AssertionError e) {
+                if (failed == null) {
+                    failed = new AssertionError("cleanup failed", e);
+                } else {
+                    failed.addSuppressed(e);
+                }
+            }
         }
-        inserted.clear();
+        cleanup.clear();
         AIDatasets.reset();
+        if (failed != null) {
+            throw failed;
+        }
     }
 
-    /** Writes a document as a window save would, so the reader sees it */
-    private void document(int clientId, String table, int recordId, String name, String schema, String json) {
-        int id = DB.getNextID(clientId, "AD_Dataset", null);
-        int schemaId = DB.getSQLValueEx(null, "SELECT AD_JsonSchema_ID FROM AD_JsonSchema WHERE Value=? AND IsActive='Y'",
-            schema);
-        DB.executeUpdateEx("INSERT INTO AD_Dataset (AD_Dataset_ID,AD_Dataset_UU,AD_Client_ID,AD_Org_ID,IsActive,Created,"
-            + "CreatedBy,Updated,UpdatedBy,Value,Name,AD_Table_ID,Record_ID,AD_JsonSchema_ID,DatasetType,Revision,jsondata) "
-            + "VALUES (?,generate_uuid(),?,0,'Y',statement_timestamp(),100,statement_timestamp(),100,?,?,?,?,?,'D',1,"
-            + "CAST(? AS JSONB))",
-            new Object[] { id, clientId, name, name, MTable.getTable_ID(table), recordId, schemaId, json }, null);
-        inserted.add(id);
+    /** Runs as System: a System provider and its System document are written in a System session only */
+    private static <T> T asSystem(Supplier<T> task) {
+        Properties current = ServerContext.getCurrentInstance(); // the real one: Env.getCtx() is a wrapper of it
+        Properties ctx = new Properties();
+        ctx.putAll(current);
+        Env.setContext(ctx, Env.AD_CLIENT_ID, 0);
+        Env.setContext(ctx, Env.AD_ORG_ID, 0);
+        Env.setContext(ctx, Env.AD_USER_ID, SUPER_USER);
+        Env.setContext(ctx, Env.AD_ROLE_ID, SYSTEM_ROLE);
+        ServerContext.setCurrentInstance(ctx);
+        try {
+            return task.get();
+        } finally {
+            ServerContext.setCurrentInstance(current);
+        }
+    }
+
+    /**
+     * Writes a document through the dataset API as the Dataset window would (CLD-3148), outside the test transaction
+     * so the reader, which uses none, sees it.
+     */
+    private Outcome write(String table, int recordId, String name, String schemaUri, String json) {
+        DocumentDataset document = Datasets.document(Anchor.of(table, recordId, null), name, null);
+        Outcome outcome = document.write(schemaUri, json, 0, Caller.ADMIN);
+        if (outcome.isOk()) {
+            cleanup.add(() -> delete(document));
+        }
         AIDatasets.reset();
+        return outcome;
+    }
+
+    private void document(String table, int recordId, String name, String schemaUri, String json) {
+        Outcome outcome = write(table, recordId, name, schemaUri, json);
+        assertThat(outcome.isOk()).as(table + " " + name + ": " + outcome.getErrors()).isTrue();
+    }
+
+    /** A provider saved outside the test transaction: a document needs its anchor record to exist */
+    private MAIProvider provider(String name, String type) {
+        MAIProvider provider = new MAIProvider(Env.getCtx(), 0, null);
+        provider.setName(name);
+        provider.setAIGProviderType(type);
+        provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
+        provider.saveEx();
+        cleanup.add(() -> provider.deleteEx(true));
+        return provider;
     }
 
     @Test
     void bothSchemasAreInstalled() {
         String sql = "SELECT COUNT(*) FROM AD_JsonSchema WHERE JsonSchemaURI=? AND IsActive='Y' AND IsJsonSchemaPublished='Y'";
         assertThat(DB.getSQLValueEx(null, sql, ProviderSettings.SCHEMA_URI)).isEqualTo(1);
-        assertThat(DB.getSQLValueEx(null, sql, "https://schemas.cloudempiere.com/ai/settings/1.0.0")).isEqualTo(1);
+        assertThat(DB.getSQLValueEx(null, sql, AISettings.SCHEMA_URI)).isEqualTo(1);
     }
 
     @Test
     void providerSettingsComeFromItsDocument() {
-        MAIProvider provider = new MAIProvider(Env.getCtx(), 0, getTrxName());
-        provider.setName("CLD-3146 test provider");
-        provider.setAIGProviderType(MAIProvider.AIGPROVIDERTYPE_AWSBedrock);
-        provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
-        provider.saveEx();
+        MAIProvider provider = provider("CLD-3146 test provider", MAIProvider.AIGPROVIDERTYPE_AWSBedrock);
         assertThat(provider.getProviderSettings()).isEqualTo(ProviderSettings.DEFAULTS);
 
-        document(provider.getAD_Client_ID(), "AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
-            AIDatasets.PROVIDER_SCHEMA, "{\"thinking\":\"on\",\"effort\":\"low\",\"region\":\"eu-central-1\",\"logRequests\":true}");
+        document("AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
+            ProviderSettings.SCHEMA_URI, "{\"thinking\":\"on\",\"effort\":\"low\",\"region\":\"eu-central-1\",\"logRequests\":true}");
         ProviderSettings settings = provider.getProviderSettings();
         assertThat(settings.budgetThinking()).isTrue();
         assertThat(settings.thinkingBudget()).isEqualTo(2048);
@@ -102,38 +162,93 @@ class ProviderSettingsDbTest extends AbstractTestCase {
     @Test
     void aDocumentOfAnotherTenantIsIgnored() {
         int clientId = Env.getAD_Client_ID(Env.getCtx());
-        int recordId = 999_999_901; // the reader does not need the record to exist
-        document(clientId, "AIG_Provider", recordId, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA,
+        MAIProvider provider = provider("CLD-3148 tenant document", MAIProvider.AIGPROVIDERTYPE_Ollama);
+        document("AIG_Provider", provider.get_ID(), AIDatasets.PROVIDER_DOCUMENT, ProviderSettings.SCHEMA_URI,
             "{\"maxTokens\":2048}");
         LinkedHashMap<String, Integer> anchors = new LinkedHashMap<>();
-        anchors.put("AIG_Provider", recordId);
-        assertThat(AIDatasets.resolve(clientId, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
+        anchors.put("AIG_Provider", provider.get_ID());
+        assertThat(AIDatasets.resolve(Env.getCtx(), clientId, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
             .isSet("maxTokens")).isTrue();
-        assertThat(AIDatasets.resolve(0, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
+        assertThat(AIDatasets.resolve(Env.getCtx(), 0, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
             .isSet("maxTokens")).as("System reads only System documents").isFalse();
+        assertThat(Env.getAD_Client_ID(Env.getCtx())).as("the thread's tenant is back").isEqualTo(clientId);
+        assertThat(AIDatasets.resolve(Env.getCtx(), clientId + 1, AIDatasets.PROVIDER_DOCUMENT, AIDatasets.PROVIDER_SCHEMA, anchors)
+            .failed()).as("another tenant's documents are never read").isTrue();
     }
 
     @Test
-    void theRoleOverridesTheTenantAndAWrongValueIsSkipped() {
+    void theCallersContextCountsOnAThreadOfAnotherTenant() {
+        int clientId = Env.getAD_Client_ID(Env.getCtx());
+        document("AD_Client", clientId, AIDatasets.SETTINGS_DOCUMENT, AISettings.SCHEMA_URI, "{\"queryMaxRows\":7}");
+        Properties caller = new Properties();
+        caller.putAll(Env.getCtx()); // what a chat captures before LangChain4j calls a tool on its own thread
+        // the thread's own context is System, as on a LangChain4j callback thread; the cache is cold
+        assertThat(asSystem(() -> AISettings.queryMaxRows(caller))).as("the tenant's limit, not the default")
+            .isEqualTo(7);
+        AIDatasets.reset();
+        assertThat(asSystem(() -> AISettings.queryMaxRows(caller))).isEqualTo(7);
+        AIDatasets.reset();
+        assertThat(asSystem(() -> AISettings.queryMaxRows(clientId))).as("a tenant named by its ID").isEqualTo(7);
+        MAIProvider provider = provider("CLD-3132 provider read on another thread", MAIProvider.AIGPROVIDERTYPE_Ollama);
+        document("AIG_Provider", provider.get_ID(), AIDatasets.PROVIDER_DOCUMENT, ProviderSettings.SCHEMA_URI,
+            "{\"maxTokens\":2048}");
+        AIDatasets.reset();
+        assertThat(asSystem(() -> ProviderSettings.of(provider).maxTokens())).as("a tenant provider, read on a System thread")
+            .isEqualTo(2048);
+        assertThat(Env.getAD_Client_ID(Env.getCtx())).as("the thread's tenant is back").isEqualTo(clientId);
+    }
+
+    @Test
+    void aSystemProviderTakesTheSystemDocumentNotTheTenants() {
+        MAIProvider provider = asSystem(() -> {
+            MAIProvider p = new MAIProvider(Env.getCtx(), 0, null);
+            p.setName("CLD-3149 System provider");
+            p.setAIGProviderType(MAIProvider.AIGPROVIDERTYPE_Ollama);
+            p.setAD_User_ID(SUPER_USER);
+            p.saveEx();
+            cleanup.add(() -> asSystem(() -> p.delete(true)));
+            Anchor anchor = Anchor.of(MAIProvider.Table_Name, p.get_ID(), null);
+            Outcome outcome = Datasets.asSystem().document(anchor, AIDatasets.PROVIDER_DOCUMENT, null)
+                .write(ProviderSettings.SCHEMA_URI, "{\"maxTokens\":3000}", 0, Caller.ADMIN);
+            assertThat(outcome.isOk()).as(String.valueOf(outcome.getErrors())).isTrue();
+            cleanup.add(() -> asSystem(
+                () -> delete(Datasets.asSystem().document(anchor, AIDatasets.PROVIDER_DOCUMENT, null))));
+            return p;
+        });
+        AIDatasets.reset();
+        assertThat(provider.getAD_Client_ID()).isZero();
+        assertThat(provider.getProviderSettings().maxTokens()).as("the System document, read from the tenant")
+            .isEqualTo(3000);
+
+        // a tenant's own document on the shared System provider is not read: the built model is shared
+        document(MAIProvider.Table_Name, provider.get_ID(), AIDatasets.PROVIDER_DOCUMENT, ProviderSettings.SCHEMA_URI,
+            "{\"maxTokens\":2000}");
+        assertThat(provider.getProviderSettings().maxTokens()).isEqualTo(3000);
+    }
+
+    @Test
+    void theRoleOverridesTheTenantAndAWrongValueIsRefused() {
         int clientId = Env.getAD_Client_ID(Env.getCtx());
         int roleId = Env.getAD_Role_ID(Env.getCtx());
         assertThat(roleId).as("test role").isPositive();
-        document(clientId, "AD_Client", clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA,
-            "{\"queryMaxRows\":42,\"chatStreaming\":false,\"ragMaxResults\":0}");
-        document(clientId, "AD_Role", roleId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA,
+        document("AD_Client", clientId, AIDatasets.SETTINGS_DOCUMENT, AISettings.SCHEMA_URI,
+            "{\"queryMaxRows\":42,\"chatStreaming\":false}");
+        document("AD_Role", roleId, AIDatasets.SETTINGS_DOCUMENT, AISettings.SCHEMA_URI,
             "{\"queryMaxRows\":7}");
 
         assertThat(AISettings.queryMaxRows(clientId)).isEqualTo(7);
         assertThat(AISettings.chatStreaming(clientId)).isFalse();
-        assertThat(AISettings.ragMaxResults(clientId)).as("0 is below the schema minimum")
-            .isEqualTo(AIDefaults.RAG_MAX_RESULTS);
+        assertThat(write("AD_Org", GARDEN_WORLD_HQ_ORG, AIDatasets.SETTINGS_DOCUMENT, AISettings.SCHEMA_URI,
+            "{\"ragMaxResults\":0}").getRefusal()).as("0 is below the schema minimum: the dataset API refuses it")
+            .contains(Outcome.Refusal.INVALID);
+        assertThat(AISettings.ragMaxResults(clientId)).isEqualTo(AIDefaults.RAG_MAX_RESULTS);
         assertThat(AISettings.chatMemoryMessages(clientId)).isEqualTo(AIDefaults.CHAT_MEMORY_MESSAGES);
     }
 
     @Test
     void everyAiSettingIsReadFromTheTenantDocument() {
         int clientId = Env.getAD_Client_ID(Env.getCtx());
-        document(clientId, "AD_Client", clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA, """
+        document("AD_Client", clientId, AIDatasets.SETTINGS_DOCUMENT, AISettings.SCHEMA_URI, """
             {"queryDatabaseEnabled":false,"queryMaxRows":11,"queryTimeoutSeconds":12,"queryMaxFailures":13,
              "readTableDefaultRows":14,"readTableMaxRows":15,"ragMinScore":0.55,"ragMaxResults":16,
              "chatMemoryMessages":17,"chatStreaming":false,
@@ -158,22 +273,19 @@ class ProviderSettingsDbTest extends AbstractTestCase {
     @Test
     void mcpServersCountOnlyOnTheTenant() {
         int clientId = Env.getAD_Client_ID(Env.getCtx());
-        document(clientId, "AD_Role", Env.getAD_Role_ID(Env.getCtx()), AIDatasets.SETTINGS_DOCUMENT,
-            AIDatasets.SETTINGS_SCHEMA, "{\"mcpServers\":[{\"name\":\"x\",\"transport\":\"http\"}]}");
-        assertThat(AISettings.mcpServers(clientId)).as("x-anchors AD_Client").isEmpty();
+        assertThat(write("AD_Role", Env.getAD_Role_ID(Env.getCtx()), AIDatasets.SETTINGS_DOCUMENT, AISettings.SCHEMA_URI,
+            "{\"mcpServers\":[{\"name\":\"x\",\"transport\":\"http\"}]}").getRefusal())
+            .as("x-anchors AD_Client: the dataset API refuses it on a role").contains(Outcome.Refusal.INVALID);
+        assertThat(AISettings.mcpServers(clientId)).isEmpty();
     }
 
     @Test
     void everyProviderSettingIsReadAndAChangeRebuildsTheModel() {
-        MAIProvider provider = new MAIProvider(Env.getCtx(), 0, getTrxName());
-        provider.setName("CLD-3146 wiring provider");
-        provider.setAIGProviderType(MAIProvider.AIGPROVIDERTYPE_Ollama);
-        provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
-        provider.saveEx();
+        MAIProvider provider = provider("CLD-3146 wiring provider", MAIProvider.AIGPROVIDERTYPE_Ollama);
         Object before = LangChain4jProviderFactory.buildStamp(provider);
 
-        document(provider.getAD_Client_ID(), "AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
-            AIDatasets.PROVIDER_SCHEMA, """
+        document("AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
+            ProviderSettings.SCHEMA_URI, """
             {"thinking":"on","effort":"high","maxTokens":2000,"temperature":0.2,"embeddingModel":"emb-x",
              "region":"eu-west-1","timeoutSeconds":60,"logRequests":true}""");
         ProviderSettings s = provider.getProviderSettings();
@@ -206,14 +318,11 @@ class ProviderSettingsDbTest extends AbstractTestCase {
 
     @Test
     void theModelComesFromTheProvider() {
-        MAIProvider provider = new MAIProvider(Env.getCtx(), 0, getTrxName());
-        provider.setName("CLD-3145 provider with model");
-        provider.setAIGProviderType(MAIProvider.AIGPROVIDERTYPE_Ollama);
-        provider.setAD_User_ID(Env.getAD_User_ID(Env.getCtx()));
+        MAIProvider provider = provider("CLD-3145 provider with model", MAIProvider.AIGPROVIDERTYPE_Ollama);
         provider.setModelName("any-model-id");
         provider.saveEx();
-        document(provider.getAD_Client_ID(), "AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
-            AIDatasets.PROVIDER_SCHEMA, "{\"embeddingModel\":\"any-embedding-id\"}");
+        document("AIG_Provider", provider.getAIG_Provider_ID(), AIDatasets.PROVIDER_DOCUMENT,
+            ProviderSettings.SCHEMA_URI, "{\"embeddingModel\":\"any-embedding-id\"}");
         assertThat(LangChain4jProviderFactory.create(provider)).isNotNull();
         assertThat(LangChain4jProviderFactory.createStreaming(provider)).isNotNull();
         assertThat(LangChain4jProviderFactory.createEmbeddingModel(provider)).isNotNull();

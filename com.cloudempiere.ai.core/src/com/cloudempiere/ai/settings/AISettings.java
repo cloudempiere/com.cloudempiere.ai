@@ -20,6 +20,9 @@ import org.json.JSONObject;
  */
 public final class AISettings {
 
+    /** The {@code $id} of the schema {@value AIDatasets#SETTINGS_SCHEMA} version this reader follows */
+    public static final String SCHEMA_URI = "https://schemas.cloudempiere.com/ai/settings/1.0.0";
+
     /**
      * Browser origins allowed to call /ai-mcp, comma separated; empty = none. Stays a System Configurator entry: the
      * origin is checked before the caller's tenant is known.
@@ -39,7 +42,7 @@ public final class AISettings {
     }
 
     public static boolean queryDatabaseEnabled(int clientId) {
-        return queryDatabaseEnabled(Env.getCtx(), clientId);
+        return queryDatabaseEnabled(AIDatasets.tenantContext(clientId), clientId);
     }
 
     private static boolean queryDatabaseEnabled(Properties ctx, int clientId) {
@@ -56,7 +59,7 @@ public final class AISettings {
     }
 
     public static int queryMaxRows(int clientId) {
-        return integer(Env.getCtx(), clientId, "queryMaxRows", AIDefaults.QUERY_MAX_ROWS);
+        return integer(AIDatasets.tenantContext(clientId), clientId, "queryMaxRows", AIDefaults.QUERY_MAX_ROWS);
     }
 
     public static int queryTimeoutSeconds(Properties ctx) {
@@ -64,7 +67,7 @@ public final class AISettings {
     }
 
     public static int queryTimeoutSeconds(int clientId) {
-        return integer(Env.getCtx(), clientId, "queryTimeoutSeconds", AIDefaults.QUERY_TIMEOUT_SECONDS);
+        return integer(AIDatasets.tenantContext(clientId), clientId, "queryTimeoutSeconds", AIDefaults.QUERY_TIMEOUT_SECONDS);
     }
 
     public static int queryMaxFailures(Properties ctx) {
@@ -72,7 +75,7 @@ public final class AISettings {
     }
 
     public static int queryMaxFailures(int clientId) {
-        return integer(Env.getCtx(), clientId, "queryMaxFailures", AIDefaults.QUERY_MAX_FAILURES);
+        return integer(AIDatasets.tenantContext(clientId), clientId, "queryMaxFailures", AIDefaults.QUERY_MAX_FAILURES);
     }
 
     /** Never more than {@link #readTableMaxRows(Properties)} */
@@ -81,7 +84,7 @@ public final class AISettings {
     }
 
     public static int readTableDefaultRows(int clientId) {
-        return readTableDefaultRows(Env.getCtx(), clientId);
+        return readTableDefaultRows(AIDatasets.tenantContext(clientId), clientId);
     }
 
     private static int readTableDefaultRows(Properties ctx, int clientId) {
@@ -94,7 +97,7 @@ public final class AISettings {
     }
 
     public static int readTableMaxRows(int clientId) {
-        return integer(Env.getCtx(), clientId, "readTableMaxRows", AIDefaults.READTABLE_MAX_ROWS);
+        return integer(AIDatasets.tenantContext(clientId), clientId, "readTableMaxRows", AIDefaults.READTABLE_MAX_ROWS);
     }
 
     public static double ragMinScore(Properties ctx) {
@@ -102,7 +105,7 @@ public final class AISettings {
     }
 
     public static double ragMinScore(int clientId) {
-        return ragMinScore(Env.getCtx(), clientId);
+        return ragMinScore(AIDatasets.tenantContext(clientId), clientId);
     }
 
     private static double ragMinScore(Properties ctx, int clientId) {
@@ -115,7 +118,7 @@ public final class AISettings {
     }
 
     public static int ragMaxResults(int clientId) {
-        return integer(Env.getCtx(), clientId, "ragMaxResults", AIDefaults.RAG_MAX_RESULTS);
+        return integer(AIDatasets.tenantContext(clientId), clientId, "ragMaxResults", AIDefaults.RAG_MAX_RESULTS);
     }
 
     public static int chatMemoryMessages(Properties ctx) {
@@ -123,7 +126,7 @@ public final class AISettings {
     }
 
     public static int chatMemoryMessages(int clientId) {
-        return integer(Env.getCtx(), clientId, "chatMemoryMessages", AIDefaults.CHAT_MEMORY_MESSAGES);
+        return integer(AIDatasets.tenantContext(clientId), clientId, "chatMemoryMessages", AIDefaults.CHAT_MEMORY_MESSAGES);
     }
 
     public static boolean chatStreaming(Properties ctx) {
@@ -131,7 +134,7 @@ public final class AISettings {
     }
 
     public static boolean chatStreaming(int clientId) {
-        return bool(Env.getCtx(), clientId, "chatStreaming", AIDefaults.CHAT_STREAMING);
+        return bool(AIDatasets.tenantContext(clientId), clientId, "chatStreaming", AIDefaults.CHAT_STREAMING);
     }
 
     /**
@@ -141,7 +144,7 @@ public final class AISettings {
      * @return the JSON array of external MCP servers, "" when none
      */
     public static String mcpServers(int clientId) {
-        Object v = value(Env.getCtx(), clientId, "mcpServers", false);
+        Object v = value(AIDatasets.tenantContext(clientId), clientId, "mcpServers", false);
         if (v instanceof JSONArray a) {
             return a.isEmpty() ? "" : a.toString();
         }
@@ -153,7 +156,7 @@ public final class AISettings {
     }
 
     public static boolean mcpServerEnabled(int clientId) {
-        return bool(Env.getCtx(), clientId, "mcpServerEnabled", AIDefaults.MCP_SERVER_ENABLED);
+        return bool(AIDatasets.tenantContext(clientId), clientId, "mcpServerEnabled", AIDefaults.MCP_SERVER_ENABLED);
     }
 
     /** System-wide: the origin is checked before the caller's tenant is known */
@@ -166,7 +169,7 @@ public final class AISettings {
     }
 
     public static int mcpMaxRequestBytes(int clientId) {
-        return integer(Env.getCtx(), clientId, "mcpMaxRequestBytes", AIDefaults.MCP_MAX_REQUEST_BYTES);
+        return integer(AIDatasets.tenantContext(clientId), clientId, "mcpMaxRequestBytes", AIDefaults.MCP_MAX_REQUEST_BYTES);
     }
 
     public static int mcpMaxEmbeddedKb(Properties ctx) {
@@ -174,7 +177,7 @@ public final class AISettings {
     }
 
     public static int mcpMaxEmbeddedKb(int clientId) {
-        return integer(Env.getCtx(), clientId, "mcpMaxEmbeddedKb", AIDefaults.MCP_MAX_EMBEDDED_KB);
+        return integer(AIDatasets.tenantContext(clientId), clientId, "mcpMaxEmbeddedKb", AIDefaults.MCP_MAX_EMBEDDED_KB);
     }
 
     /**
@@ -201,7 +204,7 @@ public final class AISettings {
             anchors.put("AD_Org", Env.getAD_Org_ID(ctx));
         }
         anchors.put("AD_Client", clientId);
-        return AIDatasets.resolve(clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA, anchors);
+        return AIDatasets.resolve(ctx, clientId, AIDatasets.SETTINGS_DOCUMENT, AIDatasets.SETTINGS_SCHEMA, anchors);
     }
 
     private static int integer(Properties ctx, int clientId, String key, int fallback) {
