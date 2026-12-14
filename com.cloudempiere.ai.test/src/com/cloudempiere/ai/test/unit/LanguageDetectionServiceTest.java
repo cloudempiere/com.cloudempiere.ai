@@ -19,7 +19,13 @@ import com.cloudempiere.ai.test.support.TestLogger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -771,5 +777,40 @@ class LanguageDetectionServiceTest {
             lang = service.getSessionLanguage(null, 0);
             assertThat(lang).isEqualTo("en_US");
         }
+    }
+
+    @Test
+    @UnitTest
+    @DisplayName("An undetected language logs no error and never the user's text")
+    void anUndetectedLanguageLogsNoErrorAndNoUserText() {
+        Logger logger = Logger.getLogger(LanguageDetectionService.class.getName());
+        List<LogRecord> records = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        handler.setLevel(Level.ALL);
+        Level level = logger.getLevel();
+        logger.setLevel(Level.ALL);
+        logger.addHandler(handler);
+        try {
+            assertThat(service.detectInputLanguage("howdy")).isEmpty();
+        } finally {
+            logger.removeHandler(handler);
+            logger.setLevel(level);
+        }
+        assertThat(records).as("the detection steps are logged (at least WARNING, repo rule)").isNotEmpty();
+        assertThat(records).noneMatch(r -> r.getLevel().intValue() >= Level.SEVERE.intValue());
+        assertThat(records).noneMatch(r -> String.valueOf(r.getMessage()).contains("howdy"));
     }
 }

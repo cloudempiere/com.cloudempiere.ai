@@ -504,7 +504,8 @@ public class LanguageDetectionService {
                     return Optional.of(lang.getAD_Language());
                 }
 
-                log.warning("[LANGUAGE] Unrecognized language name in request: " + languageName);
+                // the unrecognised word is the user's text: log its length only
+                log.warning("[LANGUAGE] Unrecognized language name in a change request (" + languageName.length() + " characters)");
             }
         }
 
@@ -530,7 +531,8 @@ public class LanguageDetectionService {
             return Optional.empty();
         }
 
-        log.warning("[LANGUAGE] Detecting input language from text: " + text.substring(0, Math.min(100, text.length())));
+        // the user's text stays out of the log: only its length
+        log.warning("[LANGUAGE] Detecting input language from a text of " + text.length() + " characters");
         String normalized = text.toLowerCase().trim();
 
         // 1. Script-based detection (non-Latin scripts are distinctive)
@@ -689,10 +691,9 @@ public class LanguageDetectionService {
             return Optional.of("sl_SI");
         }
 
-        // Cannot determine - log error and return empty
-        log.severe("[LANGUAGE] ERROR: Cannot auto-detect language from text: " + normalized.substring(0, Math.min(100, normalized.length())));
-        log.severe("[LANGUAGE] ERROR: No distinctive patterns found (scripts, diacritics, or common words)");
-        log.severe("[LANGUAGE] ERROR: Will fall back to user login or tenant language");
+        // Cannot determine (e.g. a short greeting): the caller falls back to the login or tenant language, as designed,
+        // and says so (AIService). Not an error; the user's text stays out of the server log.
+        log.warning("[LANGUAGE] No language detected in a text of " + normalized.length() + " characters");
         return Optional.empty();
     }
 

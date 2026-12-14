@@ -1064,8 +1064,7 @@ public class AIService implements IAIService {
 
         if (!hasOverride) {
             // No session language set yet - detect from input
-            log.warning("[LANGUAGE] No override set - attempting auto-detection from message");
-            log.warning("[LANGUAGE] Message preview: " + processedMessage.substring(0, Math.min(200, processedMessage.length())));
+            log.warning("[LANGUAGE] No override set - attempting auto-detection from the message");
 
             java.util.Optional<String> detectedLang = languageService.detectInputLanguage(processedMessage);
             if (detectedLang.isPresent()) {
@@ -1087,8 +1086,9 @@ public class AIService implements IAIService {
                 languageService.setOverrideLanguage(chatId, detected);
                 callback.onProgress("language", getLocalizedProgressMessage(ctx, "AIG_LanguageDetected") + " " + detectedLangName);
             } else {
-                log.warning("[LANGUAGE] Could not auto-detect language from input");
-                log.warning("[LANGUAGE] Will use login language: " + loginLangName);
+                // one warning for the designed fallback; the message text is never logged
+                log.warning("[LANGUAGE] No language detected in the message (" + processedMessage.length()
+                    + " characters); using the login language " + loginLangName);
             }
         } else {
             log.warning("[LANGUAGE] Override already exists - checking for explicit language change requests");
