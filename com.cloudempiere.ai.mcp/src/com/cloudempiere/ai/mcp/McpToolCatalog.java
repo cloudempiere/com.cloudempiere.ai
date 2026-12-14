@@ -14,6 +14,7 @@ import org.compiere.util.CLogger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeTool;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolHints;
 
 import dev.langchain4j.agent.tool.Tool;
@@ -22,6 +23,7 @@ import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.agent.tool.ToolSpecifications;
 import dev.langchain4j.internal.JsonSchemaElementUtils;
 import dev.langchain4j.service.tool.DefaultToolExecutor;
+import dev.langchain4j.service.tool.ToolExecutor;
 
 /**
  * The MCP view of LangChain4j {@code @Tool} objects (CLD-2542).
@@ -51,6 +53,17 @@ public final class McpToolCatalog {
      * @param toolObjects tool objects; null entries are skipped
      */
     public static McpToolCatalog of(Object... toolObjects) {
+        return of(List.of(), toolObjects);
+    }
+
+    /**
+     * Build a catalog from tool objects and runtime tools (AI ADR-064 decision 1). The tool objects come first; a
+     * runtime tool whose name is already taken is skipped, as a second tool object of that name is.
+     *
+     * @param runtimeTools runtime tools from the providers; null entries are skipped
+     * @param toolObjects  tool objects; null entries are skipped
+     */
+    public static McpToolCatalog of(List<RuntimeTool> runtimeTools, Object... toolObjects) {
         Map<String, Entry> tools = new LinkedHashMap<>();
         for (Object toolObject : toolObjects) {
             if (toolObject == null) {
@@ -94,7 +107,20 @@ public final class McpToolCatalog {
                             + method.getName() + " skipped: LangChain4j cannot describe it: " + e, e);
                     continue;
                 }
-                tools.put(spec.name(), new Entry(spec, executor, method));
+                ToolHints hints = method.getAnnotation(ToolHints.class);
+                tools.put(spec.name(), new Entry(spec, executor, hints != null ? RuntimeTool.Hints.of(hints) : null));
+            }
+        }
+        if (runtimeTools != null) {
+            for (RuntimeTool tool : runtimeTools) {
+                if (tool == null) {
+                    continue;
+                }
+                if (tools.containsKey(tool.name())) {
+                    log.warning("MCP runtime tool '" + tool.name() + "' skipped: the name is already taken");
+                    continue;
+                }
+                tools.put(tool.name(), new Entry(tool.specification(), tool.executor(), tool.hints()));
             }
         }
         return new McpToolCatalog(Collections.unmodifiableMap(tools));
@@ -119,7 +145,7 @@ public final class McpToolCatalog {
                 tool.put("description", entry.spec.description());
             }
             tool.put("inputSchema", inputSchema(entry.spec));
-            JSONObject annotations = annotations(entry.method);
+            JSONObject annotations = annotations(entry.hints);
             if (annotations != null) {
                 tool.put("annotations", annotations);
             }
@@ -129,11 +155,11 @@ public final class McpToolCatalog {
     }
 
     /**
-     * MCP tool annotations from {@link ToolHints}, or null for a method without it, so MCP's defaults apply
-     * (may write, may destroy). The destructive and idempotent hints are written only for write tools.
+     * MCP tool annotations from the hints ({@link ToolHints} of a method, or a runtime tool's), or null for a method
+     * without them, so MCP's defaults apply (may write, may destroy). The destructive and idempotent hints are
+     * written only for write tools.
      */
-    private static JSONObject annotations(Method method) {
-        ToolHints hints = method.getAnnotation(ToolHints.class);
+    private static JSONObject annotations(RuntimeTool.Hints hints) {
         if (hints == null) {
             return null;
         }
@@ -198,13 +224,14 @@ public final class McpToolCatalog {
 
     private static final class Entry {
         final ToolSpecification spec;
-        final DefaultToolExecutor executor;
-        final Method method;
+        final ToolExecutor executor;
+        /** Null for an {@code @Tool} method without {@link ToolHints}. */
+        final RuntimeTool.Hints hints;
 
-        Entry(ToolSpecification spec, DefaultToolExecutor executor, Method method) {
+        Entry(ToolSpecification spec, ToolExecutor executor, RuntimeTool.Hints hints) {
             this.spec = spec;
             this.executor = executor;
-            this.method = method;
+            this.hints = hints;
         }
     }
 }

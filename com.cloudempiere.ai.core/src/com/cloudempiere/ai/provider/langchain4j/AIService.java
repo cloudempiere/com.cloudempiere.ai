@@ -5,6 +5,7 @@ import com.cloudempiere.ai.settings.AISettings;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -45,12 +46,15 @@ import com.cloudempiere.ai.observability.UsageRecorder;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.provider.langchain4j.mcp.MCPToolProviderFactory;
 import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeTool;
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
 import com.cloudempiere.ai.rag.IRagService;
 import com.cloudempiere.ai.util.SecuritySanitizer;
 
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.agent.tool.ToolSpecifications;
+import dev.langchain4j.service.tool.ToolExecutor;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.UserMessage;
@@ -268,6 +272,40 @@ public class AIService implements IAIService {
             }
         }
         return all.toArray();
+    }
+
+    /**
+     * The runtime tools to add next to the tool objects (AI ADR-064 decision 1). A tool whose name is already used,
+     * by a tool object or an earlier runtime tool, is dropped with a WARNING, as {@link #buildToolObjects} drops a
+     * provider object: LangChain4j refuses an agent with two tools of one name.
+     *
+     * @param toolObjects  the tool objects from {@link #buildToolObjects}
+     * @param runtimeTools the runtime tools from the providers
+     * @return the specifications and executors in provider order
+     */
+    public static Map<ToolSpecification, ToolExecutor> runtimeTools(Object[] toolObjects, List<RuntimeTool> runtimeTools) {
+        Set<String> usedNames = new HashSet<>();
+        for (Object toolObject : toolObjects)
+            usedNames.addAll(toolNamesOrEmpty(toolObject));
+        Map<ToolSpecification, ToolExecutor> tools = new LinkedHashMap<>();
+        if (runtimeTools != null) {
+            for (RuntimeTool tool : runtimeTools) {
+                if (tool == null)
+                    continue;
+                if (!usedNames.add(tool.name())) {
+                    log.log(Level.WARNING, "Runtime tool '" + tool.name() + "' dropped: the name is already used");
+                    continue;
+                }
+                tools.put(tool.specification(), tool.executor());
+            }
+        }
+        return tools;
+    }
+
+    /** The {@link RuntimeToolContext} of the chat for this provider. */
+    private static RuntimeToolContext chatTools(MAIProvider provider) {
+        return new RuntimeToolContext(RuntimeToolContext.CHAT, provider.getAIG_Provider_ID(),
+                Math.max(provider.getAD_User_ID(), 0));
     }
 
     /** Names of the {@code @Tool} methods of a tool object. */
@@ -697,6 +735,7 @@ public class AIService implements IAIService {
                 String systemPrompt = buildSystemPromptWithLanguage(ctx, chat.getCM_Chat_ID(), true, provider.getAIG_Provider_ID());
                 AiServices<ERPAgent> erpAgentBuilder = agentBuilder(ERPAgent.class, model, systemPrompt)
                     .tools(toolsList)
+                    .tools(runtimeTools(toolsList, AIToolProviders.collectRuntime(ctx, chatTools(provider))))
                     .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER)
                     .chatMemoryProvider(memoryId -> memoryForProvider);
                 ToolProvider mcpToolProvider = MCPToolProviderFactory.forCaller(ctx, provider);
@@ -1263,6 +1302,7 @@ public class AIService implements IAIService {
             AiServices<ERPStreamingAgent> erpStreamingAgentBuilder = AiServices.builder(ERPStreamingAgent.class)
                 .streamingChatModel(streamingModel)
                 .tools(toolsList)
+                .tools(runtimeTools(toolsList, AIToolProviders.collectRuntime(ctx, chatTools(provider))))
                 .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER)
                 .chatMemoryProvider(memoryId -> memoryForProvider)
                 .systemMessageProvider(memoryId -> systemPrompt);
@@ -1885,6 +1925,7 @@ public class AIService implements IAIService {
                         buildSystemPromptWithLanguage(ctx, 0, true, provider.getAIG_Provider_ID()))
                     .chatMemory(MessageWindowChatMemory.withMaxMessages(AISettings.chatMemoryMessages(ctx)))
                     .tools(toolsList)
+                    .tools(runtimeTools(toolsList, AIToolProviders.collectRuntime(ctx, chatTools(provider))))
                     .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER);
                 ToolProvider mcpToolProviderExecute = MCPToolProviderFactory.forCaller(ctx, provider);
                 if (mcpToolProviderExecute != null) {
@@ -1962,6 +2003,7 @@ public class AIService implements IAIService {
             return agentBuilder(ERPAgent.class, model,
                     buildSystemPromptWithLanguage(ctx, 0, true, provider.getAIG_Provider_ID()))
                 .tools(toolsList)
+                .tools(runtimeTools(toolsList, AIToolProviders.collectRuntime(ctx, chatTools(provider))))
                 .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER)
                 .chatMemory(memory)
                 .build();
