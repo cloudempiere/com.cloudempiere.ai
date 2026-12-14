@@ -611,7 +611,7 @@ log.severe("[LANGUAGE] ⚠ ERROR: Will fall back to user login or tenant languag
 
 **Impact:** Detection failures are now clearly visible in production logs for troubleshooting.
 
-**Amended 2026-12-14 (CLD-3132):** on production a short greeting ("howdy") logged three ERROR lines and the start
+**Amended 2026-12-14 (CLD-3132, amendment in place approved by the epic's owner):** on production a short greeting ("howdy") logged three ERROR lines and the start
 of the user's chat text, and two more warnings repeated the text, although the fallback to the login or tenant
 language is the designed behaviour. A detection failure is now a warning, not an error ("No language detected in
 the message (N characters); using the login language …"); the steps stay at WARNING so they show in the server
