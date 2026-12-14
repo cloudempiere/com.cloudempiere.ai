@@ -5,7 +5,7 @@
 **Deciders**: Cloudempiere AI Team
 **Phase**: 3 (Future)
 
-**See also:** [ADR-064](064-ai-consumes-platform-commands.md) (2026-12-11, Proposed) — normalisation runs as inbound-engine contracts (workspace ADR-136) whose AI steps only propose, targeting commands in `VALIDATE`.
+**See also:** [ADR-064](064-ai-consumes-platform-commands.md) (Accepted 2026-12-14) — normalisation runs as inbound-engine contracts (workspace ADR-136) whose AI steps only propose, targeting commands in `VALIDATE`.
 **Related**: [ADR-002](002-langchain4j-strategic-adoption.md), [ADR-009](009-domain-boundaries-agent-scope.md), [MVP Documentation](../iDempiere-AI-Assistant-MVP-Documentation.md)
 
 ## Context
