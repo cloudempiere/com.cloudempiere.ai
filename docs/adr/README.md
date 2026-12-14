@@ -57,6 +57,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 | [069](069-ai-settings-in-one-place.md) | AI Settings in One Place: AD_Dataset Documents with JSON Schemas | Accepted | 2026-12-12 |
 | [070](070-no-model-knowledge-in-the-plugin.md) | No Model Knowledge in the Plugin: Models, Request Settings and Prices Are Data | Accepted | 2026-12-13 |
 | [071](071-rag-rows-per-language.md) | RAG Rows per Language, Search in the User's Language First | Accepted (search fallback amended 2026-12-13) | 2026-12-13 |
+| [072](072-generic-dictionary-ingestion.md) | Generic Dictionary Ingestion for RAG | Proposed | 2026-12-14 |
 | [014](014-guardrails-and-safety.md) | Guardrails and Safety | Accepted | 2025-12-01 |
 | [015](015-conversational-ux-patterns.md) | Conversational UX Patterns | Accepted | 2025-12-01 |
 | [048](048-comprehensive-security-strategy.md) | Comprehensive Security Strategy | Accepted (violation schema superseded by 067) | 2025-12-19 |
