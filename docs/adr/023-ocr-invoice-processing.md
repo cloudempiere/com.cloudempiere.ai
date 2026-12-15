@@ -4,9 +4,10 @@
 
 Proposed, rewritten 2026-12-15 (CLD-3176) to the plan of the Linear project
 [Vendor invoice inbox](https://linear.app/cloudempiere/project/vendor-invoice-inbox-every-received-invoice-to-a-draft-ap-invoice-e1e319886413)
-(P-CLD-76). The decisions below were agreed with the project lead on 2026-12-15; two points are still open
+(P-CLD-76). The decisions below were agreed with the project lead on 2026-12-15; one point is still open
 (see *Open points*). Milestone 1, the command and the chat card, is built (CLD-3176: cloudempiere/iDempiereCLDE#7734
-and cloudempiere/com.cloudempiere.ai#128); the rest is not.
+and cloudempiere/com.cloudempiere.ai#128). Milestone 2, the review in the queue inbox and `invoice.reviewVendor`, is in
+review (CLD-3177: cloudempiere/iDempiereCLDE#7738 and its follow-up); the rest is not built.
 
 The version of 2025-12-03 (a vision model reads the invoice, `InvoiceExtractionAgent`, `InvoiceMatchingAgent`,
 `AIInvoiceCreator`, creation above a confidence level) is replaced: see *What changed from the 2025 version*.
@@ -129,7 +130,10 @@ The command follows ADR-064 and workspace ADR-136, as `request.create` does (CLD
   check. The AI may call it.
 - **`APPLY`**: runs `ApInvoiceFromEInvoice`. A button for the person, gated by `ExecutionGuard`, which gets the
   invoice amount. The AI can't call it. It runs as the person; the AI user is recorded as the one that prepared it.
-- The chat card, the review form and REST all use this one command.
+- The chat card and REST use this command; the review in the inbox creates the draft through the same writer.
+- **`invoice.reviewVendor`** (CLD-3177) saves corrections without creating the draft. `VALIDATE` saves in a transaction
+  that is rolled back, `APPLY` is the person's click. It has no amount, so `ExecutionGuard` sets no limit: nothing is
+  booked.
 
 The command lives in the e-invoice capability, not in the AI plugin: the plan and the creator are not exported from
 that bundle, and the AI plugin reaches commands only through the bridge (`CommandProposalProvider`).
@@ -265,7 +269,7 @@ caller's `ctx`, never from `Env.getCtx()` (ADR-069). Logs hold no invoice text.
 | Milestone | Issue | Content |
 |-----------|-------|---------|
 | 1. Command over the e-invoice inbox | CLD-3176 | `invoice.importVendor`, edits per line and range, the chat card |
-| 2. Review form | CLD-3177 | The ZK form, paging, bulk edit |
+| 2. Review form | CLD-3177 | The review inside the queue inbox, paging, bulk edit by supplier product code, `invoice.reviewVendor` |
 | 3. Ways in | CLD-3178 | Chat drop and DMS upload into the DMS and the inbox |
 | 4. OCR into `UblDocument` | CLD-3179 | Tika, Textract, Claude for gaps; large scans |
 | 5. E-mail gateway | CLD-3180 | Attachments into the inbox |
@@ -277,11 +281,13 @@ Milestone 1 needs no OCR: it works on the Peppol invoices that already wait in `
 1. Textract: the cost per page, and the region (eu-west-1), with whether invoice data may leave the tenant's region.
    Claude vision as the fallback where Textract can't be used.
 
-Also to settle:
-
-2. Where the person's edits live between the chat and the form. In milestone 1 they are a list of line ranges in the
-   command's draft: the model sends all of them again in every call, and nothing is kept on the server. A form that
-   shows the edits of the chat, and the other way round, needs a stored draft: decide it in milestone 2 (CLD-3177).
+Settled with milestone 2 (CLD-3177): the person's edits are kept as JSON in the queue message (`AD_Queue_Message.JsonData`,
+key `review`), apart from what was read; no new table. The review in the queue inbox and the chat read and change the same
+edits. The AI still writes nothing: the command `invoice.reviewVendor` saves corrections when the person presses Apply,
+without creating the draft, and `invoice.importVendor` creates the draft with what is saved plus what its call adds.
+In the inbox a second person is told when somebody else changed the invoice. An Apply in the chat has no such check: it adds
+to what is saved at that moment, and the same field of the same line takes the new value. The card names the lines whose
+saved value it replaces, as of when the card was made.
 
 Settled on 2026-12-15: the name is `invoice.importVendor`. ADR-064 names `invoice.createVendor` as an example, but this
 command works on a received document, not on a draft the model wrote.
