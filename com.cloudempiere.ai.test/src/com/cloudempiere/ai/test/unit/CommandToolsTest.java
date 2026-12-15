@@ -86,7 +86,11 @@ public class CommandToolsTest {
         }
     }
 
-    record Dispatch(String command, Mode mode, String channel, String draft, Properties ctx, int actorId) {
+    record Dispatch(String command, Mode mode, String channel, String draft, Properties ctx, int actorId,
+            int preparedById) {
+        Dispatch(String command, Mode mode, String channel, String draft, Properties ctx, int actorId) {
+            this(command, mode, channel, draft, ctx, actorId, 0);
+        }
     }
 
     static class Registry implements ICommandRegistry {
@@ -114,7 +118,13 @@ public class CommandToolsTest {
         @Override
         public CommandResult dispatch(String command, Mode mode, String channel, String draft, Properties ctx,
                 int actorId) {
-            calls.add(new Dispatch(command, mode, channel, draft, ctx, actorId));
+            return dispatch(command, mode, channel, draft, ctx, actorId, 0);
+        }
+
+        @Override
+        public CommandResult dispatch(String command, Mode mode, String channel, String draft, Properties ctx,
+                int actorId, int preparedById) {
+            calls.add(new Dispatch(command, mode, channel, draft, ctx, actorId, preparedById));
             return result;
         }
     }

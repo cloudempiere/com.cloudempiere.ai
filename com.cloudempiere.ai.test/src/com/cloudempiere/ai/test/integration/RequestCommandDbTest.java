@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 
 import org.adempiere.base.Service;
@@ -29,6 +30,7 @@ import org.compiere.model.MTableAccess;
 import org.compiere.util.CacheMgt;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
+import org.compiere.util.Msg;
 import org.compiere.util.Trx;
 import org.idempiere.test.AbstractTestCase;
 import org.idempiere.test.DictionaryIDs;
@@ -45,6 +47,7 @@ import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.langchain4j.AIAccessDeniedException;
 import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeTool;
 import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposal;
 import com.cloudempiere.ai.test.categories.IntegrationTest;
 import com.cloudempiere.command.CommandContext;
 import com.cloudempiere.command.CommandResult;
@@ -53,7 +56,10 @@ import com.cloudempiere.command.ICommandDispatcher;
 import com.cloudempiere.command.ICommandRegistry;
 import com.cloudempiere.command.Mode;
 import com.cloudempiere.command.UserError;
+import com.cloudempiere.command.ai.CommandProposalProvider;
 import com.cloudempiere.command.ai.CommandToolProvider;
+
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
 
 /**
  * {@code request.create} (com.cloudempiere.command.request) through the command registry, the dispatcher and the AI
@@ -61,8 +67,9 @@ import com.cloudempiere.command.ai.CommandToolProvider;
  * checks the windows make, workspace ADR-136 *Amendment 2026-12-15: the access check*), the chat rule's AI access
  * (ADR-058), the lookups as the caller sees them, VALIDATE saving nothing and APPLY saving one request.
  *
- * <p>The dispatcher runs in transactions of its own; only VALIDATE goes through it here, which it rolls back. APPLY is
- * run on the command with the test transaction, which is rolled back after the test. The test roles are committed,
+ * <p>The dispatcher runs in transactions of its own: VALIDATE is rolled back; the one APPLY through it, the chat's Apply
+ * button, is committed and its request deleted after the test. The other APPLY is run on the command with the test
+ * transaction, which is rolled back after the test. The test roles are committed,
  * because roles are loaded without a transaction; they are deleted after the test.
  */
 @IntegrationTest
@@ -342,6 +349,54 @@ class RequestCommandDbTest extends AbstractTestCase {
         assertThat(request.getSalesRep_ID()).isEqualTo(Env.getAD_User_ID(Env.getCtx()));
         assertThat(request.getR_RequestType().getName()).isEqualTo(REQUEST_TYPE);
         assertThat(request.getDocumentNo()).isEqualTo(new JSONObject(result.value()).getString("documentNo"));
+    }
+
+    @Test
+    void theChatsApplyButtonSavesTheRequestForThePerson() {
+        role.set_ValueNoCheck(MAIProvider.COLUMNNAME_AIAccessLevel, MAIProvider.AIACCESSLEVEL_All);
+        assumeTrue(MAIProvider.getForUser(Env.getCtx(), null) != null, "needs an active AI provider for Garden World");
+        Properties ctx = caller();
+        String draft = draft("JoeBlock");
+        // the AI's tool validates; the chat turns its result into the Apply button
+        RuntimeTool tool = new CommandToolProvider(registry, dispatcher).createRuntimeTools(ctx, CHAT).stream()
+            .filter(t -> t.name().equals("request_create")).findFirst().orElseThrow();
+        String toolResult = tool.executor()
+            .execute(ToolExecutionRequest.builder().name("request_create").arguments(draft).build(), null);
+        int before = requests();
+
+        Optional<ToolProposal> proposal = new CommandProposalProvider(registry, dispatcher).propose(ctx,
+                CHAT, "request_create", draft, toolResult);
+
+        assertThat(proposal).as(toolResult).isPresent();
+        assertThat(requests()).as("the button alone saves nothing").isEqualTo(before);
+
+        // the person's click: APPLY through the dispatcher, in a transaction of its own, committed
+        ToolProposal.Outcome outcome = proposal.get().apply(ctx);
+        try {
+            assertThat(outcome.ok()).as(outcome.message()).isTrue();
+            assertThat(outcome.tableName()).isEqualTo(MRequest.Table_Name);
+            MRequest request = new MRequest(Env.getCtx(), outcome.recordId(), null);
+            assertThat(request.getC_BPartner_ID()).isEqualTo(JOE_BLOCK);
+            assertThat(request.getSalesRep_ID()).isEqualTo(Env.getAD_User_ID(Env.getCtx()));
+            assertThat(request.getCreatedBy()).as("the person, not an AI user, saved it")
+                .isEqualTo(Env.getAD_User_ID(Env.getCtx()));
+            assertThat(outcome.documentNo()).isEqualTo(request.getDocumentNo());
+            // the card's text comes from migration 202612151400_CLD-3167; a database without it shows the key
+            if (DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AD_Message WHERE Value='AI_ProposalSaved'") > 0)
+                assertThat(Msg.getMsg(Env.getCtx(), "AI_ProposalSaved", new Object[] { outcome.documentNo() }))
+                    .isEqualTo("Saved: " + request.getDocumentNo());
+            assertThat(requests()).isEqualTo(before + 1);
+        } finally {
+            deleteRequest(outcome.recordId());
+        }
+    }
+
+    /** Deletes a request the dispatcher committed, with the rows saving it wrote. */
+    private static void deleteRequest(int id) {
+        if (id <= 0)
+            return;
+        for (String table : List.of("R_RequestAction", "R_RequestUpdate", "R_RequestUpdates", "R_Request"))
+            DB.executeUpdateEx("DELETE FROM " + table + " WHERE R_Request_ID=?", new Object[] { id }, null);
     }
 
     /**

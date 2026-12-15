@@ -30,6 +30,10 @@ import org.zkoss.zul.Div;
 import org.zkoss.zul.Html;
 import org.zkoss.zul.Timer;
 
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
+import org.compiere.model.MTable;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolLabels;
 import com.cloudempiere.ai.util.ChunkCleaner;
 import com.cloudempiere.ai.util.MarkdownSyntaxSanitizer;
 import com.cloudempiere.ai.util.StreamingMarkdownRenderer;
@@ -95,6 +99,14 @@ public class AIChatStreamingMessage extends Div {
 
     /** Tool execution events */
     private List<ToolEvent> toolEvents = new ArrayList<>();
+
+    /** Changes the tools of this answer prepared for the person to apply (AI ADR-064 decision 2, CLD-3167) */
+    /** What each tool step said when it started, by indicator id: the finished step keeps it. */
+    private final java.util.Map<String, String> toolLabels = new java.util.HashMap<>();
+    private final java.util.Map<String, ToolProposals.Offer> proposals = new java.util.LinkedHashMap<>();
+
+    /** The channel and AI user of the tool calls, recorded as having prepared what the person applies */
+    private RuntimeToolContext toolContext = new RuntimeToolContext(RuntimeToolContext.CHAT, 0, 0);
 
     /** Whether thinking section is expanded */
     private boolean isThinkingExpanded = false;
@@ -335,6 +347,14 @@ public class AIChatStreamingMessage extends Div {
             ".ai-thinking-toggle { transition: transform 0.2s; }" +
             ".ai-thinking-toggle.expanded { transform: rotate(90deg); }" +
             ".ai-thinking-content { padding: 12px; font-size: 11px; color: #555; line-height: 1.5; max-height: 200px; overflow-y: auto; border-top: 1px solid #E8E8E8; background: #FDFDFD; }" +
+
+            // Apply card (AIProposalCard, AI ADR-064 decision 2)
+            ".clde-ai-proposal { border: 1px solid #D0D5DD; border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #F9FAFB; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }" +
+            ".clde-ai-proposal-title, .clde-ai-proposal-saved { font-weight: 600; }" +
+            ".clde-ai-proposal-note { color: #667085; }" +
+            ".clde-ai-proposal-error { color: #B42318; }" +
+            ".clde-ai-proposal-saved { color: #067647; }" +
+            ".clde-ai-proposal-action { width: fit-content; margin-top: 4px; }" +
 
             // Tools timeline
             ".ai-tools-timeline { padding: 8px 12px; background: #F8F9FA; border-radius: 8px; border-left: 3px solid #1976D2; }" +
@@ -602,8 +622,11 @@ public class AIChatStreamingMessage extends Div {
         String toolId = componentId + "_tool_" + (toolIdCounter++);
         toolIndicatorIds.put(toolName, toolId);
 
-        // Get user-friendly display name
-        String displayName = getToolDisplayName(toolName);
+        // what the step works on (ToolLabels); the finished step keeps the same words
+        String displayName = ToolLabels.describe(getToolDisplayName(toolName),
+                ToolLabels.detail(arguments, this::tableLabel));
+        toolLabels.put(toolId, displayName);
+        displayName = displayName + "…";
 
         // Inject inline tool indicator HTML with CSS classes
         String toolHtml = String.format(
@@ -637,7 +660,7 @@ public class AIChatStreamingMessage extends Div {
         // Update inline indicator via JavaScript with retry logic
         String toolId = toolIndicatorIds.get(toolName);
         if (toolId != null) {
-            String displayName = getToolDisplayName(toolName);
+            String displayName = toolLabels.getOrDefault(toolId, ToolLabels.describe(getToolDisplayName(toolName), ""));
 
             // Create "complete" state HTML with CSS classes
             String completeHtml = String.format(
@@ -681,10 +704,34 @@ public class AIChatStreamingMessage extends Div {
             if (event.getName().equals(toolName) && event.getStatus() == ToolStatus.RUNNING) {
                 event.setStatus(ToolStatus.COMPLETE);
                 event.setResult(truncateResult(result, 100));
+                collectProposal(toolName, event.getArguments(), result);
                 break;
             }
         }
     }
+
+    /** The channel and AI user of this answer's tool calls (AI ADR-064 decision 2). */
+    public void setToolContext(RuntimeToolContext toolContext) {
+        if (toolContext != null)
+            this.toolContext = toolContext;
+    }
+
+    /** Keeps what the call prepared to apply, shown with an Apply button when the answer is complete. */
+    private void collectProposal(String toolName, String arguments, String result) {
+        try {
+            ToolProposals.collect(proposals, toolName, ToolProposals.find(ctx, toolContext, toolName, arguments, result));
+        } catch (RuntimeException e) {
+            log.warn("Proposal of tool " + toolName + " not shown: " + e);
+        }
+    }
+
+    /** The Apply cards, under the answer and above the copy button. */
+    private void renderProposals() {
+        for (ToolProposals.Offer offer : proposals.values()) {
+            insertBefore(new AIProposalCard(ctx, offer), copyButton);
+        }
+    }
+
 
     /**
      * Show tool error inline (CLD-1704).
@@ -698,7 +745,7 @@ public class AIChatStreamingMessage extends Div {
         // Update inline indicator via JavaScript with retry logic
         String toolId = toolIndicatorIds.get(toolName);
         if (toolId != null) {
-            String displayName = getToolDisplayName(toolName);
+            String displayName = toolLabels.getOrDefault(toolId, ToolLabels.describe(getToolDisplayName(toolName), ""));
 
             // Create "error" state HTML with CSS classes
             String errorHtml = String.format(
@@ -815,6 +862,7 @@ public class AIChatStreamingMessage extends Div {
         captureRenderedHtml();
 
         enableCopyButton();
+        renderProposals();
 
         // Transition to COMPLETE state
         transitionTo(StreamingState.COMPLETE);
@@ -1092,7 +1140,8 @@ public class AIChatStreamingMessage extends Div {
                 statusClass = "";
         }
 
-        String displayName = getToolDisplayName(event.getName());
+        String displayName = ToolLabels.describe(getToolDisplayName(event.getName()),
+                ToolLabels.detail(event.getArguments(), this::tableLabel));
 
         return String.format(
             "<div class='tool-event tool-%s' style='display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 11px; color: #555;'>" +
@@ -1154,10 +1203,20 @@ public class AIChatStreamingMessage extends Div {
             // Use iDempiere's Msg.getMsg() which automatically handles language from context
             String message = Msg.getMsg(ctx, messageKey);
             // If message not found, fall back to tool name
-            return (message != null && !message.equals(messageKey)) ? message : toolName + "...";
+            return (message != null && !message.equals(messageKey)) ? message : ToolLabels.label(toolName);
         }
 
-        return toolName + "...";
+        return ToolLabels.label(toolName);
+    }
+
+    /** A table's name in the person's language, for the timeline ("C_BPartner" becomes "Business Partner"). */
+    private String tableLabel(String tableName) {
+        try {
+            MTable table = MTable.get(ctx, tableName);
+            return table == null ? tableName : table.get_Translation(MTable.COLUMNNAME_Name);
+        } catch (RuntimeException e) {
+            return tableName;
+        }
     }
 
     /**
@@ -1349,19 +1408,7 @@ public class AIChatStreamingMessage extends Div {
      * @return a JavaScript string literal (including quotes)
      */
     private String escapeForJavaScript(String text) {
-        if (text == null) {
-            return "''";
-        }
-        // Use JSON-style escaping which is safe for JavaScript
-        String escaped = text
-            .replace("\\", "\\\\")
-            .replace("'", "\\'")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-            .replace("\t", "\\t")
-            .replace("</script>", "<\\/script>");
-        return "'" + escaped + "'";
+        return ChatScripts.jsString(text);
     }
 
     /**
