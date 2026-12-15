@@ -709,11 +709,12 @@ public class MarkdownTableRenderer {
 
         // Process bold (** or __) - must come before italic to avoid conflicts
         escaped = escaped.replaceAll("\\*\\*([^*]+)\\*\\*", "<strong>$1</strong>");
-        escaped = escaped.replaceAll("__([^_]+)__", "<strong>$1</strong>");
+        // underscores inside a word are text, as in the document number SK1201_SB5_A
+        escaped = escaped.replaceAll("(?<![\\p{L}\\p{N}_])__([^_]+)__(?![\\p{L}\\p{N}_])", "<strong>$1</strong>");
 
         // Process italic (* or _)
         escaped = escaped.replaceAll("\\*([^*]+)\\*", "<em>$1</em>");
-        escaped = escaped.replaceAll("_([^_]+)_", "<em>$1</em>");
+        escaped = escaped.replaceAll("(?<![\\p{L}\\p{N}_])_([^_]+)_(?![\\p{L}\\p{N}_])", "<em>$1</em>");
 
         return escaped;
     }
