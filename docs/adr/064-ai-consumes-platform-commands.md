@@ -4,7 +4,8 @@
 
 Accepted (2026-12-14, CLD-3167), with workspace ADR-136. Open points 1–5 are decided (see *Open points*). Decision 1
 (the SPI extension and the bridge bundle) and the channel rules of decision 3 are implemented (2026-12-15, see
-*Amendment 2026-12-15*); Apply from the chat, `ExecutionGuard` and decisions 4–6 are not yet.
+*Amendment 2026-12-15 (CLD-3167): the bridge*); Apply from the chat, `ExecutionGuard` and decisions 4–6 are not yet. The first command is
+`request.create`, not `ad.addColumn` (*Amendment 2026-12-15: the first command*).
 
 ## Date
 
@@ -114,6 +115,9 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
   when the role is denied the command.
 - A tool call returns a `VALIDATE` result; no record is committed.
 - Apply from the chat commits through the command and writes an audit row with both identities.
+- Apply of `request.create` creates the request; a role without write access to `R_Request` does not see the tool and
+  gets the access-denied message (*Amendment 2026-12-15: the first command*; the dictionary item below waits until a
+  dictionary command is built).
 - Apply of a dictionary command (`ad.addColumn`) writes a migration file and commits no AD record; a tenant role gets
   the access-denied message.
 - `ExecutionGuard` returns `BLOCK` for a prohibited plan and the Apply button is not offered.
@@ -144,7 +148,8 @@ the SPI. Their writes come from domain commands, not from new `@Tool` methods.
 
 ### Order of work in the AI plugin
 
-1. Walking skeleton (ADR-136, CLD-3167): first `ad.addColumn` (or `ad.addListValue`) under the System role. Its
+1. Walking skeleton (ADR-136, CLD-3167): since *Amendment 2026-12-15: the first command*, the first command is
+   `request.create`. The plan as accepted, kept as a design example: first `ad.addColumn` (or `ad.addListValue`) under the System role. Its
    `VALIDATE` is a dry run of the script generator; its Apply writes a PostgreSQL migration script for review in a PR
    (PostgreSQL only, as ADR-073 does for this plugin; how the file leaves the server is ADR-136 open point 16) and commits
    no AD record (the command is still journalled, ADR-136 decision 1). The AI finds what exists through the knowledge search first (ADR-072). Then
@@ -189,7 +194,7 @@ Decided 2026-12-14 (CLD-3167), with ADR-136:
    it. Applying it on a dev database is not part of the command. How the file leaves the server (download, journal
    attachment, folder or a PR through clde-hub) is ADR-136 open point 16, decided when `ad.addColumn` is built.
 
-### Amendment 2026-12-15 (CLD-3167)
+### Amendment 2026-12-15 (CLD-3167): the bridge
 
 What the implementation of decision 1 settled, and what the ADR-136 amendment of 2026-12-14 changes here:
 
@@ -198,9 +203,9 @@ What the implementation of decision 1 settled, and what the ADR-136 amendment of
   AI user, which the dispatcher needs as actor. The chat and `McpToolCatalog` add these tools after the `@Tool`
   objects; a name already taken is skipped with a warning.
 - **Hints:** from `ICommand.tables()`, not from a `command.writes` property (workspace ADR-136 *Amendment
-  2026-12-15*, point 1): no tables → `readOnly=true`; tables → `readOnly=false, destructive=true`. "Unless the command
+  2026-12-15: AI tool hints*, point 1): no tables → `readOnly=true`; tables → `readOnly=false, destructive=true`. "Unless the command
   declares itself additive" waits until a command needs it.
-- **`command.aiExposed`:** deferred (ADR-136 *Amendment 2026-12-15*, point 2). Every command the role may run is
+- **`command.aiExposed`:** deferred (ADR-136 *Amendment 2026-12-15: AI tool hints*, point 2). Every command the role may run is
   offered, as a tool that only validates.
 - **Listing:** a command is listed when the role may write every table in `tables()`, the dispatcher's first role
   check. The command's own `authorize` still runs when the tool is called.
@@ -211,6 +216,30 @@ What the implementation of decision 1 settled, and what the ADR-136 amendment of
   log with both identities and no draft text. *Confirmation*'s "audit row with both identities" is that line for now.
 - **Apply of a dictionary command:** the migration file is attached to the `AD_Table` record (ADR-136 open point 16).
   "Commits no AD record" in decision 5 of the open points means no dictionary record; the attachment is the one write.
+
+### Amendment 2026-12-15: the first command (CLD-3167)
+
+Decided by the project lead with workspace ADR-136 *Amendment 2026-12-15: the first command*:
+
+- **The first command is `request.create`** (bundle `com.cloudempiere.command.request` in `iDempiereCLDE/capabilities`):
+  a support request for a business partner, optionally about a sales order, under a tenant role. Requests are used
+  every day; a dictionary command from the chat helps few people, as developers already generate migration scripts
+  with clde-hub. `ad.addColumn`, open points 4 and 5 and *Order of work* step 1's text on it stay as a design example,
+  decided for when a dictionary command is built. `order.createSales` stays second.
+- **Its tool:** `request_create`, with write hints (it writes `R_Request`). It is listed for a role that may write
+  `R_Request`; the tool's `VALIDATE` resolves the names as the caller sees them and returns the plan, or errors with
+  candidates. It does not save, because request notices would not roll back (ADR-136 amendment point 4): Apply can
+  still be refused by `MRequest` or a request handler, and the chat shows that like any other error.
+- **The access check is the windows' check** (workspace ADR-136 *Amendment 2026-12-15: the access check*,
+  iDempiereCLDE #7706): the tool is listed and the command runs only when the role has table access to `R_Request`
+  and may save a new record in the login client and org (`MRole.isTableAccess` and `MRole.canUpdate`).
+- **Tested in the database:** `RequestCommandDbTest` (the role check of the listing and the dispatcher: table access,
+  a System role excluded from the table, an org-level role at org `*`, a System-only table; the `chat` rule's AI
+  access; lookups as the caller sees them; `VALIDATE` saving nothing; `APPLY` saving one request). It needs the
+  command lib of iDempiereCLDE #7706.
+- **The bridge accepts `Env.getCtx()` as the caller's context.** It reads the thread's context, so making it that
+  context made every read call itself; the bridge now runs the call as it is. The chat passes a copy (CLD-2432) and
+  was not affected.
 
 ### Links
 

@@ -17,6 +17,7 @@ import java.util.Properties;
 import java.util.function.Supplier;
 
 import org.adempiere.util.ServerContext;
+import org.adempiere.util.ServerContextPropertiesWrapper;
 
 /**
  * Runs core code with the caller's context as the thread's server context. Core calls such as
@@ -29,6 +30,11 @@ final class CallerContext {
     }
 
     static <T> T call(Properties ctx, Supplier<T> work) {
+        if (ctx instanceof ServerContextPropertiesWrapper) {
+            // Env.getCtx() itself: it already reads the thread's context, and setting it as that context would make
+            // every read call itself (StackOverflowError, CLD-3167)
+            return work.get();
+        }
         Properties previous = ServerContext.getCurrentInstance();
         ServerContext.setCurrentInstance(ctx);
         try {
