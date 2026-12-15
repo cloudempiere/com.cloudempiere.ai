@@ -26,6 +26,7 @@ import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.langchain4j.ERPTools;
 import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
 import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.rag.IRagService;
 import com.cloudempiere.core.base.auth.RequestContextService;
 import com.cloudempiere.core.base.auth.RequestSignals;
@@ -181,7 +182,9 @@ public class McpServlet extends HttpServlet {
             toolObjects.add(new ERPTools(provider, ctx));
             toolObjects.add(ragTools);
             toolObjects.addAll(AIToolProviders.collect(ctx));
-            return McpToolCatalog.of(toolObjects.toArray());
+            return McpToolCatalog.of(AIToolProviders.collectRuntime(ctx, new RuntimeToolContext(
+                    RuntimeToolContext.MCP, provider.getAIG_Provider_ID(), Math.max(provider.getAD_User_ID(), 0))),
+                    toolObjects.toArray());
         }
 
         @Override

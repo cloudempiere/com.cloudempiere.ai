@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 import org.adempiere.base.Service;
@@ -37,14 +38,27 @@ public final class AIToolProviders {
      * Providers are looked up on each call (no caching), so stopped bundles drop out.
      */
     public static List<Object> collect(Properties ctx) {
-        List<?> services;
+        List<?> services = services();
+        return services == null ? new ArrayList<>() : collect(ctx, services);
+    }
+
+    /**
+     * Runtime tools of all available providers ({@link IAIToolProvider#createRuntimeTools}), with the
+     * same order, lookup and failure handling as {@link #collect(Properties)}.
+     */
+    public static List<RuntimeTool> collectRuntime(Properties ctx, RuntimeToolContext call) {
+        List<?> services = services();
+        return services == null ? new ArrayList<>() : collectRuntime(ctx, call, services);
+    }
+
+    /** The provider services, or null when the lookup fails (logged). */
+    private static List<?> services() {
         try {
-            services = Service.locator().list(IAIToolProvider.class).getServices();
+            return Service.locator().list(IAIToolProvider.class).getServices();
         } catch (Exception | LinkageError e) {
             log.log(Level.WARNING, "AI tool providers could not be looked up: " + e, e);
-            return new ArrayList<>();
+            return null;
         }
-        return collect(ctx, services);
     }
 
     /**
@@ -60,6 +74,19 @@ public final class AIToolProviders {
      * @param providers service objects; null entries and non-providers are skipped
      */
     public static List<Object> collect(Properties ctx, List<?> providers) {
+        return collectFrom(providers, provider -> provider.createTools(ctx), ctx);
+    }
+
+    /**
+     * The same as {@link #collectRuntime(Properties, RuntimeToolContext)} over an explicit list of service objects, with the same
+     * rules as {@link #collect(Properties, List)}. Public only so that the separate test bundle can call it.
+     */
+    public static List<RuntimeTool> collectRuntime(Properties ctx, RuntimeToolContext call, List<?> providers) {
+        return collectFrom(providers, provider -> provider.createRuntimeTools(ctx, call), ctx);
+    }
+
+    private static <T> List<T> collectFrom(List<?> providers, Function<IAIToolProvider, List<T>> create,
+            Properties ctx) {
         List<Candidate> sorted = new ArrayList<>();
         if (providers != null) {
             for (Object service : providers) {
@@ -68,7 +95,7 @@ public final class AIToolProviders {
             }
         }
         sorted.sort(Comparator.comparing(Candidate::name));
-        List<Object> tools = new ArrayList<>();
+        List<T> tools = new ArrayList<>();
         for (Candidate candidate : sorted) {
             try {
                 if (!(candidate.service() instanceof IAIToolProvider provider)) {
@@ -78,9 +105,13 @@ public final class AIToolProviders {
                 }
                 if (!provider.isAvailable(ctx))
                     continue;
-                List<Object> created = provider.createTools(ctx);
-                if (created != null)
-                    tools.addAll(created);
+                List<T> created = create.apply(provider);
+                if (created != null) {
+                    for (T tool : created) {
+                        if (tool != null)
+                            tools.add(tool);
+                    }
+                }
             } catch (Exception | LinkageError e) {
                 log.log(Level.WARNING, "AI tool provider " + candidate.label() + " skipped: " + e, e);
             }

@@ -17,9 +17,10 @@ import java.util.List;
 import java.util.Properties;
 
 /**
- * Service provider interface for domain bundles that contribute LangChain4j {@code @Tool} objects
- * to the AI chat and the MCP endpoint. Register an implementation as an OSGi service; the
- * AI core collects them with {@link AIToolProviders#collect(Properties)}.
+ * Service provider interface for domain bundles that contribute LangChain4j {@code @Tool} objects, or tools built
+ * at run time ({@link RuntimeTool}), to the AI chat and the MCP endpoint. Register an implementation as an OSGi
+ * service; the AI core collects them with {@link AIToolProviders#collect(Properties)} and
+ * {@link AIToolProviders#collectRuntime(Properties, RuntimeToolContext)}.
  *
  * <p><b>Thread safety:</b> an implementation is a shared singleton (one OSGi service) and is called concurrently by
  * many chat and MCP requests. Keep no per-request state in its fields; put the caller's state (ctx, role) in the
@@ -35,4 +36,16 @@ public interface IAIToolProvider {
 
     /** {@code @Tool} objects bound to ctx. Return only the objects this caller may use. Never null. */
     List<Object> createTools(Properties ctx);
+
+    /**
+     * Tools built at run time, bound to ctx (AI ADR-064 decision 1): for tools whose names and schemas are not known
+     * when the bundle is compiled, such as platform commands. The same rule as {@link #createTools(Properties)}:
+     * return only the tools this caller may use. Never null.
+     *
+     * @param ctx  the caller's context; bind the tools to it, never to the thread's
+     * @param call the channel and the AI provider the tools are built for
+     */
+    default List<RuntimeTool> createRuntimeTools(Properties ctx, RuntimeToolContext call) {
+        return List.of();
+    }
 }
