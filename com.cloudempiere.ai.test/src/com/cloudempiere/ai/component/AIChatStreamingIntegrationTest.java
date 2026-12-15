@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.test.categories.IntegrationTest;
@@ -30,6 +31,7 @@ import com.cloudempiere.ai.util.MarkdownValidator;
  * @author Cloudempiere
  */
 @IntegrationTest
+@Disabled("needs a ZK execution (Executions.getCurrent()); it has never run in Tycho, CLD-3187")
 @DisplayName("AI Chat Streaming - Integration tests for renderer fixes")
 public class AIChatStreamingIntegrationTest {
 

@@ -251,12 +251,16 @@ class AIGEmbeddingStoreTest extends AbstractTestCase {
         Properties system = asRole(0, 0);
         Env.setContext(system, Env.AD_CLIENT_ID, 0);
         assertThat(RagAccess.canRead(system, referenceRow)).as("System").isTrue();
-        assertThat(RagAccess.canRead(user, referenceRow)).as("tenant user").isFalse();
+        // the tenant user reads them only with the window: not in the seed, but a database can grant it (CLD-3187)
+        org.compiere.model.MRole userRole = org.compiere.model.MRole.getDefault(user, false);
+        assertThat(RagAccess.canRead(user, referenceRow)).as("tenant user")
+            .isEqualTo(userRole.getWindowAccess(MTable.get(Env.getCtx(), "AD_Reference").getAD_Window_ID()) != null);
         int valRule = DB.getSQLValueEx(getTrxName(), "SELECT MIN(AD_Val_Rule_ID) FROM AD_Val_Rule");
         Map<String, Object> valRuleRow = Map.of("source_table", "AD_Val_Rule", "source_id", String.valueOf(valRule),
             "rag_access", "validationrule");
         assertThat(RagAccess.canRead(system, valRuleRow)).as("System").isTrue();
-        assertThat(RagAccess.canRead(user, valRuleRow)).as("tenant user").isFalse();
+        assertThat(RagAccess.canRead(user, valRuleRow)).as("tenant user")
+            .isEqualTo(userRole.getWindowAccess(MTable.get(Env.getCtx(), "AD_Val_Rule").getAD_Window_ID()) != null);
     }
 
     @Test
@@ -265,10 +269,12 @@ class AIGEmbeddingStoreTest extends AbstractTestCase {
         int orderTable = MTable.getTable_ID("C_Order");
         int column = DB.getSQLValueEx(getTrxName(), "SELECT AD_Column_ID FROM AD_Column WHERE AD_Table_ID=?"
             + " AND ColumnName='PriorityRule'", orderTable);
-        // exclude the column for the Garden World user role
+        // exclude the column for the Garden World user role. MRole reads column access outside the test
+        // transaction, so the exclusion is committed and removed afterwards; the role cache hands out copies, so the
+        // cached role is reloaded, not the test's copy (CLD-3187).
         int roleId = DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id;
         org.compiere.model.X_AD_Column_Access access = new org.compiere.model.X_AD_Column_Access(Env.getCtx(), 0,
-            getTrxName());
+            null);
         access.setAD_Role_ID(roleId);
         access.setAD_Table_ID(orderTable);
         access.setAD_Column_ID(column);
@@ -276,16 +282,23 @@ class AIGEmbeddingStoreTest extends AbstractTestCase {
         access.setIsReadOnly(false);
         access.saveEx();
         Properties user = asRole(roleId, DictionaryIDs.AD_Org.HQ.id);
-        org.compiere.model.MRole.getDefault(user, false).loadAccess(true);
+        int userId = Env.getAD_User_ID(Env.getCtx());
+        try {
+            org.compiere.model.MRole.get(Env.getCtx(), roleId, userId, true);
 
-        assertThat(RagAccess.canRead(user, Map.of("source_table", "AD_Column", "source_id", String.valueOf(column),
-            "rag_access", "column", "access_id", String.valueOf(orderTable)))).as("column").isFalse();
-        int field = DB.getSQLValueEx(getTrxName(), "SELECT MIN(AD_Field_ID) FROM AD_Field WHERE AD_Column_ID=?",
-            column);
-        int window = DB.getSQLValueEx(getTrxName(), "SELECT tab.AD_Window_ID FROM AD_Field f JOIN AD_Tab tab"
-            + " ON tab.AD_Tab_ID=f.AD_Tab_ID WHERE f.AD_Field_ID=?", field);
-        assertThat(RagAccess.canRead(user, Map.of("source_table", "AD_Field", "source_id", String.valueOf(field),
-            "rag_access", "field", "access_id", String.valueOf(window), RagAccess.COLUMN_ID, String.valueOf(column),
-            RagAccess.COLUMN_TABLE_ID, String.valueOf(orderTable)))).as("field").isFalse();
+            assertThat(RagAccess.canRead(user, Map.of("source_table", "AD_Column", "source_id",
+                String.valueOf(column), "rag_access", "column", "access_id", String.valueOf(orderTable))))
+                .as("column").isFalse();
+            int field = DB.getSQLValueEx(getTrxName(), "SELECT MIN(AD_Field_ID) FROM AD_Field WHERE AD_Column_ID=?",
+                column);
+            int window = DB.getSQLValueEx(getTrxName(), "SELECT tab.AD_Window_ID FROM AD_Field f JOIN AD_Tab tab"
+                + " ON tab.AD_Tab_ID=f.AD_Tab_ID WHERE f.AD_Field_ID=?", field);
+            assertThat(RagAccess.canRead(user, Map.of("source_table", "AD_Field", "source_id", String.valueOf(field),
+                "rag_access", "field", "access_id", String.valueOf(window), RagAccess.COLUMN_ID, String.valueOf(column),
+                RagAccess.COLUMN_TABLE_ID, String.valueOf(orderTable)))).as("field").isFalse();
+        } finally {
+            access.deleteEx(true);
+            org.compiere.model.MRole.get(Env.getCtx(), roleId, userId, true);
+        }
     }
 }

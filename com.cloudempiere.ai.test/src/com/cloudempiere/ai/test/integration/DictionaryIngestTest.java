@@ -137,7 +137,7 @@ class DictionaryIngestTest extends AbstractTestCase {
     /** @param language null for every language */
     private int rows(String language) {
         return DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND AD_Client_ID=?"
-            + " AND (? IS NULL OR AD_Language=?)", SOURCE, Env.getAD_Client_ID(Env.getCtx()), language, language);
+            + " AND (CAST(? AS VARCHAR) IS NULL OR AD_Language=?)", SOURCE, Env.getAD_Client_ID(Env.getCtx()), language, language);
     }
 
     @Test
