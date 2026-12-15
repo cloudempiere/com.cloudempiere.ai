@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 
+import org.adempiere.util.ServerContextPropertiesWrapper;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
@@ -166,6 +167,21 @@ public class CommandToolsTest {
         assertThat(json.getString("status")).isEqualTo("OK");
         assertThat(json.getJSONObject("plan").getString("sql")).isEqualTo("ALTER TABLE ...");
         assertThat(json.getString("note")).contains("nothing was saved");
+    }
+
+    @Test
+    void envGetCtxItselfIsAcceptedAsTheCallersContext() {
+        // Env.getCtx() is this wrapper; made the thread's context, it read itself until the stack overflowed (CLD-3167)
+        Dispatcher dispatcher = new Dispatcher();
+        Properties ctx = new ServerContextPropertiesWrapper();
+        RuntimeTool tool = provider(new Registry(new FakeCommand("request.create", List.of("R_Request"))), dispatcher)
+            .createRuntimeTools(ctx, CHAT).get(0);
+
+        String answer = tool.executor().execute(ToolExecutionRequest.builder().id("1").name("request_create")
+            .arguments("{}").build(), "memory");
+
+        assertThat(dispatcher.calls).hasSize(1);
+        assertThat(new JSONObject(answer).getString("status")).isEqualTo("OK");
     }
 
     @Test
