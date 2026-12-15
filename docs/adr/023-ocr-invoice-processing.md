@@ -265,7 +265,7 @@ caller's `ctx`, never from `Env.getCtx()` (ADR-069). Logs hold no invoice text.
 | Milestone | Issue | Content |
 |-----------|-------|---------|
 | 1. Command over the e-invoice inbox | CLD-3176 | `invoice.importVendor`, edits per line and range, the chat card |
-| 2. Review form | CLD-3177 | The ZK form, paging, bulk edit |
+| 2. Review form | CLD-3177 | The review inside the queue inbox, paging, bulk edit by supplier product code, `invoice.reviewVendor` |
 | 3. Ways in | CLD-3178 | Chat drop and DMS upload into the DMS and the inbox |
 | 4. OCR into `UblDocument` | CLD-3179 | Tika, Textract, Claude for gaps; large scans |
 | 5. E-mail gateway | CLD-3180 | Attachments into the inbox |
@@ -277,11 +277,10 @@ Milestone 1 needs no OCR: it works on the Peppol invoices that already wait in `
 1. Textract: the cost per page, and the region (eu-west-1), with whether invoice data may leave the tenant's region.
    Claude vision as the fallback where Textract can't be used.
 
-Also to settle:
-
-2. Where the person's edits live between the chat and the form. In milestone 1 they are a list of line ranges in the
-   command's draft: the model sends all of them again in every call, and nothing is kept on the server. A form that
-   shows the edits of the chat, and the other way round, needs a stored draft: decide it in milestone 2 (CLD-3177).
+Settled with milestone 2 (CLD-3177): the person's edits are kept as JSON in the queue message (`AD_Queue_Message.JsonData`,
+key `review`), apart from what was read; no new table. The review in the queue inbox and the chat read and change the same
+edits. The AI still writes nothing: the command `invoice.reviewVendor` saves corrections when the person presses Apply,
+without creating the draft, and `invoice.importVendor` creates the draft with what is saved plus what its call adds.
 
 Settled on 2026-12-15: the name is `invoice.importVendor`. ADR-064 names `invoice.createVendor` as an example, but this
 command works on a received document, not on a draft the model wrote.

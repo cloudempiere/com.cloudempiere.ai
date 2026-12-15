@@ -45,6 +45,7 @@ public class AIProposalCard extends Div {
     private final Properties ctx;
     private final Button applyButton = new Button();
     private final Div outcome = new Div();
+    private final Label note = new Label();
 
     /**
      * @param ctx   the person's context, the one the chat runs with
@@ -59,9 +60,10 @@ public class AIProposalCard extends Div {
         title.setSclass("clde-ai-proposal-title");
         appendChild(title);
         for (String line : proposal.lines()) {
-            appendChild(new Label(line));
+            // not the label of the web client: it takes every "&" for a shortcut mark and drops it ("C&W")
+            appendChild(new org.zkoss.zul.Label(line));
         }
-        Label note = new Label(Msg.getMsg(ctx, "AI_ProposalNothingSaved"));
+        note.setValue(Msg.getMsg(ctx, "AI_ProposalNothingSaved"));
         note.setSclass("clde-ai-proposal-note");
         appendChild(note);
 
@@ -109,6 +111,7 @@ public class AIProposalCard extends Div {
             return;
         }
         applyButton.setVisible(false);
+        note.setVisible(false); // "nothing is saved until you press Apply" is over
         if (result.tableName() != null && result.recordId() > 0) {
             int tableId = MTable.getTable_ID(result.tableName());
             if (tableId > 0) {
