@@ -253,8 +253,8 @@ Decision 2 as built; where it differs from the text above, this amendment holds:
 - **The streaming chat sees runtime tools.** `AIService.runtimeTools(…, callback)` reports each runtime tool call to the
   stream callback, as the `@Tool` methods of `ERPTools` report theirs; a callback that fails never changes the result.
 - **The card.** When the answer is complete, the chat shows each proposal under it (`AIProposalCard`): the plan, "Nothing
-  is saved until you press Apply" and the Apply button. A tool validated again replaces its earlier proposal, so an
-  answer has one Apply per tool. After a save the card shows "Saved: <document number>" and an Open button; after a
+  is saved until you press Apply" and the Apply button. A tool validated again replaces its earlier proposal, and one whose
+  draft then fails validation loses it, so an answer has one Apply per tool, for the draft the model ended with. After a save the card shows "Saved: <document number>" and an Open button; after a
   refusal it shows the reason and Apply stays available. The card is not kept with the chat history: reopening the chat
   shows the answer without the button.
 - **No AI actor.** The click dispatches the validated draft in `APPLY` on the `chat` channel for the person, with actor

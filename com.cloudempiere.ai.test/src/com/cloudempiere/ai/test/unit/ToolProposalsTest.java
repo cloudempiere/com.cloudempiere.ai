@@ -104,6 +104,25 @@ public class ToolProposalsTest {
     }
 
     @Test
+    void theDraftTheModelEndedWithIsTheOneOffered() {
+        java.util.Map<String, ToolProposals.Offer> proposals = new java.util.LinkedHashMap<>();
+        ToolProposals.Offer first = new ToolProposals.Offer(new Proposal("SAVE", List.of("R_Request"), null), true,
+                null);
+        ToolProposals.Offer second = new ToolProposals.Offer(new Proposal("SAVE", List.of("R_Request"), null), true,
+                null);
+        ToolProposals.Offer other = new ToolProposals.Offer(new Proposal("SAVE", List.of("C_Order"), null), true, null);
+
+        ToolProposals.collect(proposals, "request_create", Optional.of(first));
+        ToolProposals.collect(proposals, "order_create", Optional.of(other));
+        ToolProposals.collect(proposals, "request_create", Optional.of(second));
+        assertThat(proposals.values()).containsExactly(other, second);
+
+        // validated again with errors: the model gave the draft up, so its Apply goes
+        ToolProposals.collect(proposals, "request_create", Optional.empty());
+        assertThat(proposals.values()).containsExactly(other);
+    }
+
+    @Test
     void aProviderThatFailsDoesNotHideTheOthers() {
         IToolProposalProvider failing = (ctx, toolName, arguments, result) -> {
             throw new IllegalStateException("broken");

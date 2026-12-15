@@ -72,6 +72,20 @@ public final class ToolProposals {
         return Optional.empty();
     }
 
+    /**
+     * Keeps the latest call of each tool: a tool called again replaces its earlier proposal, and a call that prepared
+     * nothing (its draft failed validation) removes it, so an answer offers Apply only for the draft the model ended
+     * with, once per tool.
+     *
+     * @param proposals the proposals of one answer by tool name, in call order
+     * @param toolName  the tool that finished
+     * @param offer     what the call offers, from {@link #find}
+     */
+    public static void collect(java.util.Map<String, Offer> proposals, String toolName, Optional<Offer> offer) {
+        proposals.remove(toolName);
+        offer.ifPresent(o -> proposals.put(toolName, o));
+    }
+
     /** Whether the guard lets the person apply the proposal from the chat. */
     public static Offer offer(ExecutionGuard guard, ToolProposal proposal) {
         List<String> tables = proposal.tables() == null || proposal.tables().isEmpty() ? List.of("")

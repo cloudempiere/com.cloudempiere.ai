@@ -694,11 +694,7 @@ public class AIChatStreamingMessage extends Div {
     /** Keeps what the call prepared to apply, shown with an Apply button when the answer is complete. */
     private void collectProposal(String toolName, String arguments, String result) {
         try {
-            // a tool called again (the model corrected its draft) replaces its earlier proposal: one Apply per tool
-            ToolProposals.find(ctx, toolName, arguments, result).ifPresent(offer -> {
-                proposals.remove(toolName);
-                proposals.put(toolName, offer);
-            });
+            ToolProposals.collect(proposals, toolName, ToolProposals.find(ctx, toolName, arguments, result));
         } catch (RuntimeException e) {
             log.warn("Proposal of tool " + toolName + " not shown: " + e);
         }
@@ -711,10 +707,6 @@ public class AIChatStreamingMessage extends Div {
         }
     }
 
-    /** The proposals collected so far, for tests. */
-    List<ToolProposals.Offer> getProposals() {
-        return new ArrayList<>(proposals.values());
-    }
 
     /**
      * Show tool error inline (CLD-1704).
