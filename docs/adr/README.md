@@ -93,7 +93,7 @@ This directory contains architecture decisions for the Cloudempiere AI plugin.
 
 | ADR | Title | Status | Priority | Date |
 |-----|-------|--------|----------|------|
-| [023](023-ocr-invoice-processing.md) | OCR Invoice Processing | Accepted | P3 | 2025-12-03 |
+| [023](023-ocr-invoice-processing.md) | Vendor Invoice Inbox and OCR Invoice Processing | Proposed (rewritten 2026-12-15) | P3 | 2025-12-03 |
 | [024](024-import-data-normalization.md) | Import Data Normalization | Accepted | P3 | 2025-12-03 |
 | [025](025-idempiere-development-assistant.md) | iDempiere Development Assistant | Accepted | P3 | 2025-12-03 |
 
@@ -349,10 +349,10 @@ Each ADR includes:
 
 ### Use Cases - Phase 3
 
-**ADR-023: OCR Invoice Processing**
-- Vision LLM (Claude 3.5) for document extraction
-- 3-way match validation (PO, receipt, invoice)
-- Draft C_Invoice generation
+**ADR-023: Vendor Invoice Inbox and OCR Invoice Processing**
+- One inbox on the queue framework for Peppol, e-mail, a chat drop and a DMS upload; setup at System, data per tenant
+- Reading into `UblDocument`: parser, Tika, Textract; Claude fills the gaps
+- Command `invoice.importVendor`: the AI validates, a person applies; the invoice stays a draft
 
 **ADR-024: Import Data Normalization**
 - Pipeline architecture for name, address, phone, email

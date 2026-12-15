@@ -57,7 +57,7 @@
 | [020](adr/020-email-gateway-enhancement.md) | Email Gateway Enhancement | 📋 Not started — none of `SignatureDetector`, `EmailImageFilter`, `TextCleaner`, `EmailEnhancement*` exist |
 | [021](adr/021-product-catalog-enhancement.md) | Product Catalog Enhancement | 📋 Not started — `ProductCatalogAgent`, `ProductContextProvider`, `BrandVoiceConfig` do not exist |
 | [022](adr/022-translation-wizard.md) | Translation Wizard | 📋 Not started — `TranslationAgent`, `TranslationService`, `AIG_TranslationGlossary` do not exist |
-| [023](adr/023-ocr-invoice-processing.md) | OCR Invoice Processing | 📋 Not started — extraction and matching agents, `AIInvoiceCreator` do not exist |
+| [023](adr/023-ocr-invoice-processing.md) | Vendor Invoice Inbox and OCR Invoice Processing | 📋 Not started — rewritten 2026-12-15 (CLD-3176): the command `invoice.importVendor` over the e-invoice inbox replaces the extraction and matching agents and `AIInvoiceCreator`; issues CLD-3176 to CLD-3180 |
 | [024](adr/024-import-data-normalization.md) | Import Data Normalization | 📋 Not started — normalisers, `DuplicateDetector`, `AIImportService` do not exist; now points to ADR-064 (inbound-engine contracts) |
 | [025](adr/025-idempiere-development-assistant.md) | iDempiere Development Assistant | 📋 Not started — dev-assistant agent and tools do not exist; only the AD metadata RAG (`rag/ingest/ADMetadataIngestor.java`, ADR-040) is related |
 | [030](adr/030-ecommerce-operations-automation.md) | E-Commerce Operations Automation | 📋 Not started — import, image and classification agents and their `AIG_*` tables do not exist |
