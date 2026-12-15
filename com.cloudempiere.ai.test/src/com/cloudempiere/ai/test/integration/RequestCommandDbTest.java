@@ -30,6 +30,7 @@ import org.compiere.model.MTableAccess;
 import org.compiere.util.CacheMgt;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
+import org.compiere.util.Msg;
 import org.compiere.util.Trx;
 import org.idempiere.test.AbstractTestCase;
 import org.idempiere.test.DictionaryIDs;
@@ -379,7 +380,9 @@ class RequestCommandDbTest extends AbstractTestCase {
             assertThat(request.getSalesRep_ID()).isEqualTo(Env.getAD_User_ID(Env.getCtx()));
             assertThat(request.getCreatedBy()).as("the person, not an AI user, saved it")
                 .isEqualTo(Env.getAD_User_ID(Env.getCtx()));
-            assertThat(outcome.message()).isEqualTo("Saved: " + request.getDocumentNo());
+            assertThat(outcome.documentNo()).isEqualTo(request.getDocumentNo());
+            assertThat(Msg.getMsg(Env.getCtx(), "AI_ProposalSaved", new Object[] { outcome.documentNo() }))
+                .as("the card's text, from the migration").isEqualTo("Saved: " + request.getDocumentNo());
             assertThat(requests()).isEqualTo(before + 1);
         } finally {
             deleteRequest(outcome.recordId());

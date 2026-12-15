@@ -17,12 +17,13 @@ import java.util.Properties;
 import java.util.logging.Level;
 
 import org.adempiere.webui.apps.AEnv;
+import org.adempiere.webui.component.Button;
+import org.adempiere.webui.component.Label;
 import org.compiere.model.MTable;
 import org.compiere.util.CLogger;
+import org.compiere.util.Msg;
 import org.zkoss.zk.ui.event.Events;
-import org.zkoss.zul.Button;
 import org.zkoss.zul.Div;
-import org.zkoss.zul.Label;
 
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposal;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
@@ -31,6 +32,9 @@ import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
  * A change the AI prepared, shown under its answer with an Apply button (AI ADR-064 decision 2, CLD-3167). The AI only
  * validated it; the person's click applies it for the person. After a save the card shows what was saved and a link to
  * open it; after a refusal it shows why, and Apply stays available.
+ *
+ * <p>Blocks: a card (title, plan lines, note, action button, outcome); styled by the {@code clde-ai-proposal-*} classes
+ * the chat injects ({@link AIChatStreamingMessage}).
  */
 public class AIProposalCard extends Div {
 
@@ -39,7 +43,7 @@ public class AIProposalCard extends Div {
 
     private final transient ToolProposal proposal;
     private final Properties ctx;
-    private final Button applyButton = new Button("Apply");
+    private final Button applyButton = new Button();
     private final Div outcome = new Div();
 
     /**
@@ -49,28 +53,26 @@ public class AIProposalCard extends Div {
     public AIProposalCard(Properties ctx, ToolProposals.Offer offer) {
         this.ctx = ctx;
         this.proposal = offer.proposal();
-        setSclass("ai-proposal-card");
-        setStyle("border: 1px solid #D0D5DD; border-radius: 8px; padding: 10px 12px; margin-top: 8px; "
-                + "background: #F9FAFB; display: flex; flex-direction: column; gap: 4px; font-size: 12px;");
+        setSclass("clde-ai-proposal");
 
         Label title = new Label(proposal.title());
-        title.setStyle("font-weight: 600;");
+        title.setSclass("clde-ai-proposal-title");
         appendChild(title);
         for (String line : proposal.lines()) {
             appendChild(new Label(line));
         }
-        Label note = new Label("Nothing is saved until you press Apply.");
-        note.setStyle("color: #667085;");
+        Label note = new Label(Msg.getMsg(ctx, "AI_ProposalNothingSaved"));
+        note.setSclass("clde-ai-proposal-note");
         appendChild(note);
 
         if (offer.applicable()) {
-            applyButton.setSclass("btn-primary");
-            applyButton.setStyle("width: fit-content; margin-top: 4px;");
+            applyButton.setLabel(Msg.getMsg(ctx, "AI_ProposalApply"));
+            applyButton.setSclass("btn-primary clde-ai-proposal-action");
             applyButton.addEventListener(Events.ON_CLICK, e -> apply());
             appendChild(applyButton);
         } else {
-            Label reason = new Label(offer.reason());
-            reason.setStyle("color: #B42318;");
+            Label reason = new Label(Msg.getMsg(ctx, offer.reason()));
+            reason.setSclass("clde-ai-proposal-error");
             appendChild(reason);
         }
         appendChild(outcome);
@@ -83,15 +85,22 @@ public class AIProposalCard extends Div {
             result = proposal.apply(ctx);
         } catch (RuntimeException e) {
             log.log(Level.WARNING, "Apply of '" + proposal.title() + "' failed: " + e, e);
-            result = new ToolProposal.Outcome(false, "The change could not be saved.", null, 0);
+            result = new ToolProposal.Outcome(false, null, null, 0, null);
         }
         showOutcome(result);
     }
 
     private void showOutcome(ToolProposal.Outcome result) {
         outcome.getChildren().clear();
-        Label message = new Label(result.message());
-        message.setStyle(result.ok() ? "color: #067647; font-weight: 600;" : "color: #B42318;");
+        String text;
+        if (!result.ok())
+            text = result.message() == null || result.message().isBlank() ? Msg.getMsg(ctx, "AI_ProposalNotSaved")
+                    : result.message();
+        else
+            text = Msg.getMsg(ctx, "AI_ProposalSaved", new Object[] { result.documentNo() == null
+                    || result.documentNo().isBlank() ? String.valueOf(result.recordId()) : result.documentNo() });
+        Label message = new Label(text);
+        message.setSclass(result.ok() ? "clde-ai-proposal-saved" : "clde-ai-proposal-error");
         outcome.appendChild(message);
         if (!result.ok()) {
             // a refusal leaves the plan as it was: the person may fix the cause and try again
@@ -102,8 +111,8 @@ public class AIProposalCard extends Div {
         if (result.tableName() != null && result.recordId() > 0) {
             int tableId = MTable.getTable_ID(result.tableName());
             if (tableId > 0) {
-                Button open = new Button("Open");
-                open.setStyle("width: fit-content; margin-top: 4px;");
+                Button open = new Button(Msg.getMsg(ctx, "AI_ProposalOpen"));
+                open.setSclass("clde-ai-proposal-action");
                 open.addEventListener(Events.ON_CLICK, e -> AEnv.zoom(tableId, result.recordId()));
                 outcome.appendChild(open);
             }

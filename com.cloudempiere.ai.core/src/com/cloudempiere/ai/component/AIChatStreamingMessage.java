@@ -344,6 +344,14 @@ public class AIChatStreamingMessage extends Div {
             ".ai-thinking-toggle.expanded { transform: rotate(90deg); }" +
             ".ai-thinking-content { padding: 12px; font-size: 11px; color: #555; line-height: 1.5; max-height: 200px; overflow-y: auto; border-top: 1px solid #E8E8E8; background: #FDFDFD; }" +
 
+            // Apply card (AIProposalCard, AI ADR-064 decision 2)
+            ".clde-ai-proposal { border: 1px solid #D0D5DD; border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #F9FAFB; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }" +
+            ".clde-ai-proposal-title, .clde-ai-proposal-saved { font-weight: 600; }" +
+            ".clde-ai-proposal-note { color: #667085; }" +
+            ".clde-ai-proposal-error { color: #B42318; }" +
+            ".clde-ai-proposal-saved { color: #067647; }" +
+            ".clde-ai-proposal-action { width: fit-content; margin-top: 4px; }" +
+
             // Tools timeline
             ".ai-tools-timeline { padding: 8px 12px; background: #F8F9FA; border-radius: 8px; border-left: 3px solid #1976D2; }" +
             ".tool-event { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 11px; color: #555; }" +

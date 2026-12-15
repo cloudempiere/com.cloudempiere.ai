@@ -86,7 +86,7 @@ public class ToolProposalsTest {
                 List.of(proposing("t", new Proposal("DROP_TABLE", List.of("R_Request"), null))), "t");
 
         assertThat(offer.get().applicable()).isFalse();
-        assertThat(offer.get().reason()).contains("not allowed");
+        assertThat(offer.get().reason()).isEqualTo(ToolProposals.MSG_NOT_ALLOWED);
     }
 
     @Test
@@ -95,7 +95,7 @@ public class ToolProposalsTest {
                 List.of(proposing("t", new Proposal("SAVE", List.of("R_Request"), new BigDecimal("1000000")))), "t");
 
         assertThat(offer.get().applicable()).isFalse();
-        assertThat(offer.get().reason()).contains("supervisor");
+        assertThat(offer.get().reason()).isEqualTo(ToolProposals.MSG_NEEDS_SUPERVISOR);
     }
 
     @Test

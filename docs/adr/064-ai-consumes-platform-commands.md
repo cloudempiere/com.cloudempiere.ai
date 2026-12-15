@@ -77,7 +77,8 @@ builds one tool per command from the command registry: name, description and JSO
 - Tools call commands in `VALIDATE` only. The result (plan, `userErrors`, `AMBIGUOUS` candidates) goes back to the model
   so it can fix its draft or ask the person.
 - `APPLY` is never a tool. The chat shows the validated plan with an Apply button; the person's click calls the command
-  in `APPLY` mode with the person as initiator and the AI user as actor (ADR-007).
+  in `APPLY` mode with the person as initiator and the AI user as actor (ADR-007). *As built:* no actor, the AI user
+  recorded as `preparedById` (*Amendment 2026-12-15: Apply from the chat*).
 - `ExecutionGuard.assessRisk(action, tableName, affectedRecords, amount)` becomes that gate, fed from the plan: Apply is
   offered to the person (`REQUIRE_CONFIRMATION`), needs a supervisor (`REQUIRE_HUMAN_APPROVAL`), is refused (`BLOCK`),
   or — only where a policy allows it later — runs without a click (`AUTO_APPROVE`). Until such a policy exists, every
@@ -214,7 +215,8 @@ What the implementation of decision 1 settled, and what the ADR-136 amendment of
   need AI access (ADR-058: the caller has an AI provider it may use); `mcp` also refuses `APPLY` (open point 2). The
   dispatcher refuses `APPLY` when the actor is an AI user, before any rule.
 - **Journal:** until `AD_CommandJournal` exists (ADR-136 amendment point 3) every run is one WARNING line in the server
-  log with both identities and no draft text. *Confirmation*'s "audit row with both identities" is that line for now.
+  log with both identities and no draft text. *Confirmation*'s "audit row with both identities" is that line for now; for an Apply, which has no actor, the AI user
+  is in it as `preparedBy=` (*Amendment 2026-12-15: Apply from the chat*).
 - **Apply of a dictionary command:** the migration file is attached to the `AD_Table` record (ADR-136 open point 16).
   "Commits no AD record" in decision 5 of the open points means no dictionary record; the attachment is the one write.
 

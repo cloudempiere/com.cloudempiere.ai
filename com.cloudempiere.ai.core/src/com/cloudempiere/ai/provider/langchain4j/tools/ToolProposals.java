@@ -35,12 +35,17 @@ public final class ToolProposals {
 
     private static final CLogger log = CLogger.getCLogger(ToolProposals.class);
 
+    /** AD_Message: the guard refuses the change */
+    public static final String MSG_NOT_ALLOWED = "AI_ProposalNotAllowed";
+    /** AD_Message: the change needs a supervisor, which the chat does not offer */
+    public static final String MSG_NEEDS_SUPERVISOR = "AI_ProposalNeedsSupervisor";
+
     /**
      * A proposal as the chat offers it.
      *
      * @param proposal   the proposal
      * @param applicable whether the Apply button is offered
-     * @param reason     why not, when it is not; null otherwise
+     * @param reason     why not, as an AD_Message key, when it is not; null otherwise
      */
     public record Offer(ToolProposal proposal, boolean applicable, String reason) {
     }
@@ -98,12 +103,13 @@ public final class ToolProposals {
             if (risk == null || one.getLevel().ordinal() > risk.getLevel().ordinal())
                 risk = one;
         }
-        if (risk.isBlocked())
-            return new Offer(proposal, false, "This change is not allowed from the chat: "
-                    + String.join(", ", risk.getReasons()));
+        if (risk.isBlocked()) {
+            // the guard's reasons name actions and tables: for the log, not for the person
+            log.warning("Apply of '" + proposal.title() + "' not offered: " + String.join(", ", risk.getReasons()));
+            return new Offer(proposal, false, MSG_NOT_ALLOWED);
+        }
         if (risk.getDecision() == ApprovalDecision.REQUIRE_HUMAN_APPROVAL)
-            return new Offer(proposal, false, "This change needs a supervisor's approval, which the chat does not "
-                    + "offer yet. Make it in the window.");
+            return new Offer(proposal, false, MSG_NEEDS_SUPERVISOR);
         return new Offer(proposal, true, null);
     }
 }

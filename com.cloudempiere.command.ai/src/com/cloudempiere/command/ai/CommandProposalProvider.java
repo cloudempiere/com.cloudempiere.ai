@@ -150,21 +150,20 @@ public class CommandProposalProvider implements IToolProposalProvider {
         }
     }
 
-    /** What applying did, for the person. */
+    /** What applying did; the chat words it in the person's language, a refusal keeps the dispatcher's text. */
     static ToolProposal.Outcome outcome(ICommand command, CommandResult result) {
         if (!result.isOk()) {
             List<String> messages = new ArrayList<>();
             for (UserError error : result.userErrors())
                 messages.add(error.message());
-            String text = messages.isEmpty() ? "The change could not be saved." : String.join(" ", messages);
-            return new ToolProposal.Outcome(false, text, null, 0);
+            return new ToolProposal.Outcome(false, messages.isEmpty() ? null : String.join(" ", messages), null, 0,
+                    null);
         }
         JSONObject done = parse(result.value());
         int id = done == null ? 0 : done.optInt("id", 0);
-        String documentNo = done == null ? "" : done.optString("documentNo", "");
+        String documentNo = done == null ? null : done.optString("documentNo", null);
         String table = command.tables().size() == 1 ? command.tables().get(0) : null;
-        String text = documentNo.isEmpty() ? "Saved." : "Saved: " + documentNo;
-        return new ToolProposal.Outcome(true, text, table, id);
+        return new ToolProposal.Outcome(true, null, table, id, documentNo);
     }
 
     /** The plan as "Label: value" lines; a matched record shows its name, else its search key. */

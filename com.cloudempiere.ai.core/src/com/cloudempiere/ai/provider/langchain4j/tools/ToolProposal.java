@@ -27,12 +27,14 @@ public interface ToolProposal {
     /**
      * What applying did.
      *
-     * @param ok        whether the change is saved
-     * @param message   for the person: what was saved, or why not
-     * @param tableName the table of the saved record, to open it; null when there is none
-     * @param recordId  the saved record; 0 when there is none
+     * @param ok         whether the change is saved
+     * @param message    why it is not saved, in the person's language (e.g. the dispatcher's refusal); null for the
+     *                   chat's own text
+     * @param tableName  the table of the saved record, to open it; null when there is none
+     * @param recordId   the saved record; 0 when there is none
+     * @param documentNo the saved record's document number, to show; null when there is none
      */
-    record Outcome(boolean ok, String message, String tableName, int recordId) {
+    record Outcome(boolean ok, String message, String tableName, int recordId, String documentNo) {
     }
 
     /** A short title, e.g. "New request". */

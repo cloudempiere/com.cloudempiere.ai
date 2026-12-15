@@ -107,7 +107,7 @@ public class CommandProposalsTest {
 
         assertThat(dispatcher.calls).containsExactly(
                 new Dispatch("request.create", Mode.APPLY, CommandContext.CHANNEL_CHAT, DRAFT, ctx, 0, 1000001));
-        assertThat(outcome).isEqualTo(new ToolProposal.Outcome(true, "Saved: 10042", "R_Request", 1000042));
+        assertThat(outcome).isEqualTo(new ToolProposal.Outcome(true, null, "R_Request", 1000042, "10042"));
     }
 
     @Test
