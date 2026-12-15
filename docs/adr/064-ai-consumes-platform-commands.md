@@ -266,6 +266,11 @@ Decision 2 as built; where it differs from the text above, this amendment holds:
   line, and acts on nothing in it. So the run keeps both identities as decision 2 and ADR-007 ask, the person as
   initiator and the AI user as the one that prepared it, though not as actor. The dispatcher checks the person's role
   again on the click, so a button shown earlier grants nothing. The record's `CreatedBy` is the person.
+- **Apply validates the draft again.** The click sends the draft the model validated, not the ids of the plan shown, so
+  the command resolves the names again: if the data changed since (a second partner of that name), the click is
+  refused, e.g. as `AMBIGUOUS`, and the card shows why. Sending the plan's ids is left for when a command takes them.
+- **Not yet in the person's language:** the card's title (the command's description) and the plan labels (from the
+  plan's keys) are English; the card's own texts are `AD_Message` `AI_Proposal*`.
 - **`ExecutionGuard` is the gate.** It assesses every table the command writes and the strictest result counts. `BLOCK`
   offers no button and says why; `REQUIRE_HUMAN_APPROVAL` offers none either, because the chat has no supervisor
   approval yet; every other result offers the button, so every AI-originated write still needs a click. A command does

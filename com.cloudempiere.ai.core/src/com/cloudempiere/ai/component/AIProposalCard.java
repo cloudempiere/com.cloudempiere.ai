@@ -83,7 +83,8 @@ public class AIProposalCard extends Div {
         ToolProposal.Outcome result;
         try {
             result = proposal.apply(ctx);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
+            // LinkageError: a bundle of the proposal is older than this chat (e.g. a command lib without preparedBy)
             log.log(Level.WARNING, "Apply of '" + proposal.title() + "' failed: " + e, e);
             result = new ToolProposal.Outcome(false, null, null, 0, null);
         }
