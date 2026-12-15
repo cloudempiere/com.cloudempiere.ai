@@ -8,7 +8,7 @@ The tiers follow the three kinds of plugin test on docs.idempiere.org
 | Tier | Runs on | Needs | Where it runs |
 |---|---|---|---|
 | `@UnitTest` | plain JVM, JUnit 5 | the compiled bundles only | every push and PR in GitHub Actions; locally with `./run-unit-tests.sh` |
-| `@IntegrationTest` | OSGi runtime, `org.idempiere.test.AbstractTestCase` | a Garden World database, `idempiere.properties`; provider keys for the provider tests | locally only |
+| `@IntegrationTest` | OSGi runtime, `org.idempiere.test.AbstractTestCase` | a Garden World database, `idempiere.properties`; provider keys for the provider tests | locally with `./run-unit-tests.sh --integration`, not in CI (CLD-3187) |
 | `@E2ETest` | a running server | server, database, browser or MCP client | locally only |
 
 ## Unit tests
@@ -40,9 +40,34 @@ pass `getTrxName()` to every model, `Query` and `DB` call; use `DictionaryIDs`, 
 Garden World records; do not depend on today's date or on test order.
 
 ```bash
-./mvnw clean verify -Pintegration -DskipTests=false -Didempiere.home=/path/to/folder/with/idempiere.properties
-# one class: add -Dtest=UsageRecorderTest -Dsurefire.failIfNoSpecifiedTests=false
+./run-unit-tests.sh --integration                        # all integration tests, on the local v14 database
+./run-unit-tests.sh --integration ProviderAccessDbTest   # one class
+./run-unit-tests.sh --all                                # unit tests, then integration tests
+IDEMPIERE_HOME=/path/to/server ./run-unit-tests.sh --integration   # another database
 ```
+
+The runner takes the database from the `idempiere.properties` in `IDEMPIERE_HOME` (default `~/idempiere-run/v14`:
+`cloudempiere_dev` on port 5435), checks that it answers, and runs
+
+```bash
+./mvnw -B clean verify -Pintegration -DskipTests=false -Didempiere.home=$IDEMPIERE_HOME -P '!cloudempiere-local'
+```
+
+with `-Dtest=<class> -Dsurefire.failIfNoSpecifiedTests=false` for one class; `AI_IT_MAVEN_ARGS` replaces the
+`-P '!cloudempiere-local'`. It ends with one line per class (tests, failed, errors, skipped) from the Surefire
+reports in `com.cloudempiere.ai.test/target/surefire-reports`. The run starts with `clean`, so run `./mvnw compile`
+again before the next unit run if you change main code in between.
+
+The database must have the plugin's migrations (`migration/postgresql`) applied; a test of a missing table or
+setting fails rather than skips. The local database is shared with other servers on the machine: the tests roll
+their transaction back, and the RAG tests delete what they wrote outside it. Two classes must commit, because core
+reads it outside the test transaction: `RequestCommandDbTest` (roles) and `AIGEmbeddingStoreTest` (a column access
+exclusion for the Garden World user role, removed in `finally`). Both are `@Isolated`; while they run, a server on the
+same database can see those rows.
+
+Why not in CI: GitHub's runners cannot reach a local database, and the local one holds tenant data that must not
+leave the machine. Running them in CI needs a Garden World database built there (the upstream seed plus the
+migrations of the published server product); that is left for later (CLD-3187).
 
 `clean` matters: a second run without it fails to install the test runtime ("Only one of the following can be
 installed at once"), because the previous build is still in `com.cloudempiere.ai.test/target/work`. The runner is

@@ -288,20 +288,17 @@ class RagIngestTest extends AbstractTestCase {
         assertThat(DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AIG_Embedding WHERE SourceType=? AND SourceID='999999'"
             + " AND AD_Client_ID=? AND AD_Org_ID=?", SOURCE, clientId, storeCentral)).isEqualTo(1);
 
-        // a chunk about a window only the admin role may open
-        int windowId = DB.getSQLValueEx(null, "SELECT MIN(w.AD_Window_ID) FROM AD_Window w WHERE w.IsActive='Y'"
-            + " AND EXISTS (SELECT 1 FROM AD_Window_Access a WHERE a.AD_Window_ID=w.AD_Window_ID AND a.AD_Role_ID=?"
-            + " AND a.IsActive='Y') AND NOT EXISTS (SELECT 1 FROM AD_Window_Access a WHERE a.AD_Window_ID=w.AD_Window_ID"
-            + " AND a.AD_Role_ID=? AND a.IsActive='Y')",
-            DictionaryIDs.AD_Role.GARDEN_WORLD_ADMIN.id, DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id);
-        assumeTrue(windowId > 0, "no window only the admin role has");
-        String hidden = "CLD-3136 admin window " + start.getTime();
+        // a chunk about a window, saved without an access rule: since ADR-072 a dictionary chunk is readable only
+        // through its rule (rag_access, written by the dictionary ingestion), so no role finds this one. Access by
+        // rule is tested in AIGEmbeddingStoreTest.
+        int windowId = DB.getSQLValueEx(null, "SELECT MIN(AD_Window_ID) FROM AD_Window WHERE IsActive='Y'");
+        String hidden = "CLD-3136 window without a rule " + start.getTime();
         assertThat(trigger.addOrUpdateEmbedding(Env.getCtx(), clientId, 0, SOURCE, String.valueOf(windowId),
-            "AD_Window", hidden, "admin window", null).isSuccess()).isTrue();
+            "AD_Window", hidden, "window", null).isSuccess()).isTrue();
 
         IRagService rag = Service.locator().locate(IRagService.class).getService();
         assertThat(rag.search(asRole(DictionaryIDs.AD_Role.GARDEN_WORLD_ADMIN.id), hidden, SOURCE, 5))
-            .extracting(r -> String.valueOf(r.getMetadata().get("source_table"))).contains("AD_Window");
+            .extracting(r -> String.valueOf(r.getMetadata().get("source_table"))).doesNotContain("AD_Window");
         assertThat(rag.search(asRole(DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id), hidden, SOURCE, 5))
             .extracting(r -> String.valueOf(r.getMetadata().get("source_table"))).doesNotContain("AD_Window");
         assertThat(rag.search(asRole(DictionaryIDs.AD_Role.GARDEN_WORLD_USER.id), text, SOURCE, 5))

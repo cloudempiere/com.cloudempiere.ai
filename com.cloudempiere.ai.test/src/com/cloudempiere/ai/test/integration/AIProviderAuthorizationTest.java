@@ -46,8 +46,11 @@ import dev.langchain4j.model.chat.StreamingChatModel;
  * <ul>
  *   <li>Provider configurations can be loaded from the AIG_Provider table</li>
  *   <li>LangChain4j models can be created for each configured provider</li>
- *   <li>Connection/authorization is successful using credentials from database</li>
  * </ul>
+ *
+ * <p>The calls to Anthropic and AWS Bedrock were removed (CLD-3187): they were paid, ran whenever a key was set,
+ * and named retired models. A real call to a configured provider is {@link LiveModelTest}, run only on request.
+ * The Ollama call stays: it is local and free.
  *
  * <p>Prerequisites:
  * <ul>
@@ -239,30 +242,6 @@ class AIProviderAuthorizationTest extends AbstractTestCase {
             assertNotNull(model, "StreamingChatModel should not be null");
         }
 
-        @Test
-        @IntegrationTest
-@DisplayName("Should make successful API call to Anthropic")
-        void shouldMakeSuccessfulApiCall() {
-            MAIProvider provider = getOrCreateAnthropicProvider();
-
-            assumeTrue(provider != null,
-                "Skipping: No Anthropic provider in DB and ANTHROPIC_API_KEY env var not set");
-
-            String apiKey = provider.getAPIKey();
-            assumeTrue(apiKey != null && !apiKey.isEmpty(),
-                "Skipping: Anthropic provider has no API key configured");
-
-            ChatModel model = LangChain4jProviderFactory.create(provider);
-
-            // Make a minimal API call to verify authorization
-            String response = assertDoesNotThrow(
-                () -> model.chat("Say 'OK' and nothing else."),
-                "Should make successful API call to Anthropic"
-            );
-
-            assertNotNull(response, "Response should not be null");
-            assertTrue(response.length() > 0, "Response should not be empty");
-        }
     }
 
     @Nested
@@ -307,26 +286,6 @@ class AIProviderAuthorizationTest extends AbstractTestCase {
             assertNotNull(model, "StreamingChatModel should not be null");
         }
 
-        @Test
-        @IntegrationTest
-@DisplayName("Should make successful API call to AWS Bedrock")
-        void shouldMakeSuccessfulBedrockApiCall() {
-            MAIProvider provider = getOrCreateBedrockProvider();
-
-            assumeTrue(provider != null,
-                "Skipping: No Bedrock provider in DB and AWS credentials not configured");
-
-            ChatModel model = LangChain4jProviderFactory.create(provider);
-
-            // Make a minimal API call to verify authorization
-            String response = assertDoesNotThrow(
-                () -> model.chat("Say 'OK' and nothing else."),
-                "Should make successful API call to Bedrock"
-            );
-
-            assertNotNull(response, "Response should not be null");
-            assertTrue(response.length() > 0, "Response should not be empty");
-        }
     }
 
     @Nested
@@ -410,62 +369,6 @@ class AIProviderAuthorizationTest extends AbstractTestCase {
             } catch (Exception e) {
                 return false;
             }
-        }
-    }
-
-    @Nested
-    @IntegrationTest
-@DisplayName("Any Available Provider Connection Test")
-    class AnyProviderConnectionTest {
-
-        @Test
-        @IntegrationTest
-@DisplayName("Should connect to any available AI provider")
-        void shouldConnectToAnyAvailableProvider() {
-            // Try to get any provider (DB first, then env fallbacks)
-            MAIProvider provider = getOrCreateAnthropicProvider();
-            if (provider == null) {
-                provider = getOrCreateBedrockProvider();
-            }
-            if (provider == null) {
-                provider = getOrCreateOllamaProvider();
-            }
-
-            // Skip if no provider available at all
-            assumeTrue(provider != null,
-                "Skipping: No AI provider available. Configure one in DB or set ANTHROPIC_API_KEY/AWS credentials/run Ollama");
-
-            String providerType = provider.getAIGProviderType();
-            assertNotNull(providerType, "Provider type should not be null");
-
-            // Create model from configuration
-            final MAIProvider finalProvider = provider;
-            ChatModel model;
-
-            if (X_AIG_Provider.AIGPROVIDERTYPE_Ollama.equals(providerType)) {
-                model = assertDoesNotThrow(
-                    () -> LangChain4jProviderFactory.create(finalProvider, null, OLLAMA_BASE_URL),
-                    "Should create ChatModel for provider without exception"
-                );
-            } else {
-                model = assertDoesNotThrow(
-                    () -> LangChain4jProviderFactory.create(finalProvider),
-                    "Should create ChatModel for provider without exception"
-                );
-            }
-
-            assertNotNull(model, "ChatModel should not be null");
-
-            // Make a minimal API call to verify authorization
-            String response = assertDoesNotThrow(
-                () -> model.chat("Say 'OK' and nothing else."),
-                "Should make successful API call to provider"
-            );
-
-            assertNotNull(response, "Response should not be null");
-            assertTrue(response.length() > 0, "Response should not be empty");
-
-            System.out.println("Successfully connected to " + providerType + " provider");
         }
     }
 }

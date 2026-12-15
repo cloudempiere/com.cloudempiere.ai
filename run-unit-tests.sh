@@ -8,19 +8,29 @@
 #   ./run-unit-tests.sh AIRequestTest             # Run specific test class
 #   ./run-unit-tests.sh -v                        # Run all tests with verbose logging
 #   ./run-unit-tests.sh -v AIMessageTest          # Run specific test with verbose logging
-#   ./run-unit-tests.sh --integration             # Run the @IntegrationTest methods that need no runtime (see below)
-#   ./run-unit-tests.sh --all                     # Run all tests (unit + integration)
+#   ./run-unit-tests.sh --integration             # Run the integration tests on a database (Tycho, see below)
+#   ./run-unit-tests.sh --integration ProviderAccessDbTest   # One integration test class
+#   ./run-unit-tests.sh --all                     # Unit tests, then the integration tests
+#   ./run-unit-tests.sh --integration --live      # Keep the provider keys of this shell (paid calls possible)
 #   ./run-unit-tests.sh --coverage                # Also measure coverage (JaCoCo): target/jacoco/html, report.csv
 #
 # Environment:
 #   IDEMPIERE_DIR   iDempiereCLDE/core to take org.adempiere.base from; without it the bundle Tycho
 #                   downloaded during `mvn compile` (~/.m2/repository/p2/osgi/bundle/org.adempiere.base) is used
+#   IDEMPIERE_HOME  --integration: the folder with the idempiere.properties of the database to test on
+#                   (default ~/idempiere-run/v14, the local v14 server: database cloudempiere_dev on port 5435)
+#   AI_IT_MAVEN_ARGS      --integration: extra Maven arguments (default -P '!cloudempiere-local': the S3 P2 channels)
+#
+# Provider keys (ANTHROPIC_API_KEY, AWS_*, ...) are removed from the integration run unless --live is given, so a
+# normal run never calls a paid model. A paid test also needs its own switch (LiveModelTest: -Dai.live.provider).
 #
 # Testing Pyramid Profiles:
 #   Default: unit tests only (fast, no external deps)
-#   --integration: only @IntegrationTest methods under unit/, which run on a plain JVM. Tests on AbstractTestCase
-#                  (integration/) need an OSGi runtime and a database: run them with Tycho, see docs/TESTING.md
-#   --all: all tests
+#   --integration: every @IntegrationTest, in the OSGi test runtime of Tycho on the database of IDEMPIERE_HOME
+#                  (`mvnw clean verify -Pintegration`, docs/TESTING.md). The tests on AbstractTestCase log in to
+#                  Garden World and roll their transaction back; the RAG tests write outside it and clean up.
+#                  The database needs the plugin's migrations (migration/postgresql) applied.
+#   --all: the unit tests, then the integration tests
 
 set -e
 
@@ -32,6 +42,7 @@ VERBOSE=false
 COVERAGE=false
 TEST_FILTER=""
 TEST_PROFILE="unit"
+LIVE=false
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -49,6 +60,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --coverage)
             COVERAGE=true
+            shift
+            ;;
+        --live)
+            LIVE=true
             shift
             ;;
         *)
@@ -75,6 +90,91 @@ if [ "${JAVA_MAJOR:-0}" -lt 17 ]; then
     fi
     [ -n "$JAVA_HOME" ] && echo "JAVA_HOME is Java ${JAVA_MAJOR:-unknown}, using Java 17 instead"
     export JAVA_HOME="$JAVA_17_HOME"
+fi
+
+# --integration: the integration tests run in Tycho's OSGi test runtime against a real database, not on this
+# script's plain JVM: AbstractTestCase needs the OSGi services and a login to Garden World.
+run_integration_tests() {
+    local home="${IDEMPIERE_HOME:-$HOME/idempiere-run/v14}"
+    local props="$home/idempiere.properties"
+    if [ ! -f "$props" ]; then
+        echo "ERROR: no idempiere.properties in $home"
+        echo "       Set IDEMPIERE_HOME to a server folder whose idempiere.properties points at a Garden World database."
+        return 1
+    fi
+    # where the database is, read from the Connection line; the user and password stay in the file
+    local db_host db_port db_name
+    db_host=$(sed -n 's/.*DBhost\\=\([^,]*\).*/\1/p' "$props" | head -1)
+    db_port=$(sed -n 's/.*DBport\\=\([^,]*\).*/\1/p' "$props" | head -1)
+    db_name=$(sed -n 's/.*DBname\\=\([^,]*\).*/\1/p' "$props" | head -1)
+    echo "=== AI Plugin Integration Tests ==="
+    echo "Java: $JAVA_HOME"
+    echo "idempiere.home: $home"
+    echo "Database: $db_name on $db_host:$db_port"
+    if [ -n "$db_host" ] && [ -n "$db_port" ] && ! (exec 3<>"/dev/tcp/$db_host/$db_port") 2>/dev/null; then
+        echo "ERROR: nothing answers on $db_host:$db_port. Start the database first (docker start <container>)."
+        return 1
+    fi
+    local args=(-B clean verify -Pintegration -DskipTests=false "-Didempiere.home=$home")
+    if [ -n "$TEST_FILTER" ]; then
+        args+=("-Dtest=$TEST_FILTER" -Dsurefire.failIfNoSpecifiedTests=false)
+        echo "Filter: $TEST_FILTER"
+    fi
+    # shellcheck disable=SC2206 # AI_IT_MAVEN_ARGS is a list of words on purpose
+    local extra=(${AI_IT_MAVEN_ARGS:--P !cloudempiere-local})
+    echo ""
+    echo "./mvnw ${args[*]} ${extra[*]}"
+    echo ""
+    # no paid model calls unless asked: the provider keys of this shell stay out of the test JVM
+    local unset=()
+    if [ "$LIVE" != true ]; then
+        local v
+        for v in ANTHROPIC_API_KEY OPENAI_API_KEY GOOGLE_API_KEY GEMINI_API_KEY AWS_ACCESS_KEY_ID \
+                 AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE AWS_BEARER_TOKEN_BEDROCK; do
+            unset+=(-u "$v")
+        done
+        echo "Provider keys removed from the test run (--live keeps them)"
+    else
+        echo "--live: provider keys of this shell are passed on; paid calls are possible"
+    fi
+    local code=0
+    env "${unset[@]}" ./mvnw "${args[@]}" "${extra[@]}" || code=$?
+    local reports="$TEST_BUNDLE_REPORTS"
+    if compgen -G "$reports/*.xml" > /dev/null; then
+        echo ""
+        echo "=== Integration test results ==="
+        # one line per class from the Surefire XML reports; the class name comes from the file name, because a
+        # report's name attribute is the class's @DisplayName
+        local f cls head t fl e sk
+        local tt=0 tf=0 te=0 ts=0
+        for f in "$reports"/TEST-*.xml; do
+            cls=$(basename "$f" .xml); cls=${cls##*.}
+            head=$(grep -m1 -o '<testsuite [^>]*>' "$f")
+            t=$(echo "$head" | sed -n 's/.* tests="\([0-9]*\)".*/\1/p')
+            fl=$(echo "$head" | sed -n 's/.* failures="\([0-9]*\)".*/\1/p')
+            e=$(echo "$head" | sed -n 's/.* errors="\([0-9]*\)".*/\1/p')
+            sk=$(echo "$head" | sed -n 's/.* skipped="\([0-9]*\)".*/\1/p')
+            printf "  %-32s %4d tests  %d failed  %d errors  %d skipped\n" "$cls" "${t:-0}" "${fl:-0}" "${e:-0}" "${sk:-0}"
+            tt=$((tt + ${t:-0})); tf=$((tf + ${fl:-0})); te=$((te + ${e:-0})); ts=$((ts + ${sk:-0}))
+        done
+        printf "  %-32s %4d tests  %d failed  %d errors  %d skipped\n" "TOTAL" "$tt" "$tf" "$te" "$ts"
+        echo "Reports: $reports"
+    fi
+    echo ""
+    if [ $code -eq 0 ]; then echo "=== All Integration Tests Passed ==="; else echo "=== Integration Tests Failed ==="; fi
+    return $code
+}
+TEST_BUNDLE_REPORTS="$SCRIPT_DIR/com.cloudempiere.ai.test/target/surefire-reports"
+
+if [ "$TEST_PROFILE" = "integration" ]; then
+    run_integration_tests
+    exit $?
+fi
+RUN_INTEGRATION_AFTER=false
+if [ "$TEST_PROFILE" = "all" ]; then
+    # the unit tests on this JVM first, then the integration tests in Tycho; a filter applies to both
+    TEST_PROFILE="unit"
+    RUN_INTEGRATION_AFTER=true
 fi
 
 echo "=== AI Plugin Unit Test Runner ==="
@@ -273,21 +373,11 @@ fi
 
 echo "Compiling tests..."
 
-# Find Java files based on test profile
-if [ "$TEST_PROFILE" = "unit" ]; then
-    # Unit tests only (fast, no external deps)
-    # Include: /unit/ directory, test categories, and test support utilities
-    # Exclude: /integration/, /e2e/, /component/ (component tests may need ZK framework)
-    ALL_JAVA_FILES=$(find "$TEST_SRC_DIR" -name "*.java" 2>/dev/null | \
-        grep -E "/(unit|categories|support)/" | \
-        grep -v "/component/" || true)
-elif [ "$TEST_PROFILE" = "integration" ]; then
-    # Integration tests (require API keys, database, etc.)
-    ALL_JAVA_FILES=$(find "$TEST_SRC_DIR" -name "*.java" 2>/dev/null || true)
-else
-    # All tests
-    ALL_JAVA_FILES=$(find "$TEST_SRC_DIR" -name "*.java" 2>/dev/null || true)
-fi
+# Unit tests only (fast, no external deps): /unit/, the test categories and the test support utilities.
+# /integration/ runs in Tycho (--integration); /component/ may need the ZK framework.
+ALL_JAVA_FILES=$(find "$TEST_SRC_DIR" -name "*.java" 2>/dev/null | \
+    grep -E "/(unit|categories|support)/" | \
+    grep -v "/component/" || true)
 
 if [ -z "$ALL_JAVA_FILES" ]; then
     echo "No Java files found in $TEST_SRC_DIR"
@@ -330,12 +420,8 @@ if [ "$VERBOSE" = true ]; then
     DETAILS_MODE="verbose"
 fi
 
-# Apply JUnit 5 tag filtering based on profile
-if [ "$TEST_PROFILE" = "unit" ]; then
-    TAG_OPTS="--include-tag unit --exclude-tag integration --exclude-tag e2e"
-elif [ "$TEST_PROFILE" = "integration" ]; then
-    TAG_OPTS="--include-tag integration"
-fi
+# Unit tests only: an @IntegrationTest method under unit/ runs with --integration, in Tycho
+TAG_OPTS="--include-tag unit --exclude-tag integration --exclude-tag e2e"
 
 JACOCO_DIR="$SCRIPT_DIR/target/jacoco"
 if [ "$COVERAGE" = true ]; then
@@ -399,6 +485,11 @@ if [ $EXIT_CODE -eq 0 ]; then
     echo "=== All Tests Passed ==="
 else
     echo "=== Some Tests Failed ==="
+fi
+
+if [ "$RUN_INTEGRATION_AFTER" = true ]; then
+    echo ""
+    run_integration_tests || EXIT_CODE=$?
 fi
 
 exit $EXIT_CODE
