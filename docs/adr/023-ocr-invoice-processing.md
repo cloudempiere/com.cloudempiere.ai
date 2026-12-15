@@ -4,8 +4,9 @@
 
 Proposed, rewritten 2026-12-15 (CLD-3176) to the plan of the Linear project
 [Vendor invoice inbox](https://linear.app/cloudempiere/project/vendor-invoice-inbox-every-received-invoice-to-a-draft-ap-invoice-e1e319886413)
-(P-CLD-76). The decisions below were agreed with the project lead on 2026-12-15; three points are still open
-(see *Open points*). Nothing of it is built.
+(P-CLD-76). The decisions below were agreed with the project lead on 2026-12-15; two points are still open
+(see *Open points*). Milestone 1, the command and the chat card, is built (CLD-3176: cloudempiere/iDempiereCLDE#7734
+and cloudempiere/com.cloudempiere.ai#128); the rest is not.
 
 The version of 2025-12-03 (a vision model reads the invoice, `InvoiceExtractionAgent`, `InvoiceMatchingAgent`,
 `AIInvoiceCreator`, creation above a confidence level) is replaced: see *What changed from the 2025 version*.
@@ -133,8 +134,12 @@ The command follows ADR-064 and workspace ADR-136, as `request.create` does (CLD
 The command lives in the e-invoice capability, not in the AI plugin: the plan and the creator are not exported from
 that bundle, and the AI plugin reaches commands only through the bridge (`CommandProposalProvider`).
 
-Today `ApInvoiceFromEInvoice.create` takes the message and a supplier override only. The command extends it to take
-the person's edits per line: product, charge, tax and unit.
+It is in the package `peppol` for now and lists only messages received from the Peppol network. When the document inbox
+adds a second source, listing, matching, the edits and the creation of the draft move to a neutral package of the same
+bundle, and `peppol` keeps only the network. The name of the command does not change.
+
+`ApInvoiceFromEInvoice.create` took the message and a supplier override only. The command extends it to take the
+person's edits per line: product, charge, tax and unit.
 
 ### 6. No callouts
 
@@ -277,8 +282,9 @@ Also to settle:
 2. Where the person's edits live between the chat and the form. In milestone 1 they are a list of line ranges in the
    command's draft: the model sends all of them again in every call, and nothing is kept on the server. A form that
    shows the edits of the chat, and the other way round, needs a stored draft: decide it in milestone 2 (CLD-3177).
-3. The name. ADR-064 names `invoice.createVendor` as an example of a command; this one is `invoice.importVendor`
-   because it works on a received document, not on a draft the model wrote. Keep one of them.
+
+Settled on 2026-12-15: the name is `invoice.importVendor`. ADR-064 names `invoice.createVendor` as an example, but this
+command works on a received document, not on a draft the model wrote.
 
 ## What changed from the 2025 version
 

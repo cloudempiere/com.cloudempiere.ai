@@ -57,7 +57,7 @@
 | [020](adr/020-email-gateway-enhancement.md) | Email Gateway Enhancement | 📋 Not started — none of `SignatureDetector`, `EmailImageFilter`, `TextCleaner`, `EmailEnhancement*` exist |
 | [021](adr/021-product-catalog-enhancement.md) | Product Catalog Enhancement | 📋 Not started — `ProductCatalogAgent`, `ProductContextProvider`, `BrandVoiceConfig` do not exist |
 | [022](adr/022-translation-wizard.md) | Translation Wizard | 📋 Not started — `TranslationAgent`, `TranslationService`, `AIG_TranslationGlossary` do not exist |
-| [023](adr/023-ocr-invoice-processing.md) | Vendor Invoice Inbox and OCR Invoice Processing | 📋 Not started — rewritten 2026-12-15 (CLD-3176): the command `invoice.importVendor` over the e-invoice inbox replaces the extraction and matching agents and `AIInvoiceCreator`; issues CLD-3176 to CLD-3180 |
+| [023](adr/023-ocr-invoice-processing.md) | Vendor Invoice Inbox and OCR Invoice Processing | 🚧 Partial — milestone 1 built (CLD-3176, iDempiereCLDE#7734); review form, document inbox and OCR not started. Rewritten 2026-12-15: the command `invoice.importVendor` over the e-invoice inbox replaces the extraction and matching agents and `AIInvoiceCreator`; issues CLD-3176 to CLD-3180 |
 | [024](adr/024-import-data-normalization.md) | Import Data Normalization | 📋 Not started — normalisers, `DuplicateDetector`, `AIImportService` do not exist; now points to ADR-064 (inbound-engine contracts) |
 | [025](adr/025-idempiere-development-assistant.md) | iDempiere Development Assistant | 📋 Not started — dev-assistant agent and tools do not exist; only the AD metadata RAG (`rag/ingest/ADMetadataIngestor.java`, ADR-040) is related |
 | [030](adr/030-ecommerce-operations-automation.md) | E-Commerce Operations Automation | 📋 Not started — import, image and classification agents and their `AIG_*` tables do not exist |
@@ -147,8 +147,8 @@
 | Status | Count | ADRs |
 |--------|-------|------|
 | ✅ Implemented | 32 | 002, 003, 004, 006, 007, 008, 012, 013, 026, 031, 033, 035, 037, 038, 040, 042, 047, 049, 050, 054, 056, 058, 059, 060, 065, 066, 067, 068, 069, 070, 071, 073 |
-| 🚧 Partial / present, not called | 21 | 009, 010, 011, 014, 015, 016, 018, 019, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063, 072 |
-| 📋 Not started | 12 | 017, 020, 021, 022, 023, 024, 025, 030, 034, 041, 053, 064 |
+| 🚧 Partial / present, not called | 22 | 009, 010, 011, 014, 015, 016, 018, 019, 023, 029, 032, 036, 039, 048, 051, 052, 055, 057, 061, 062, 063, 072 |
+| 📋 Not started | 11 | 017, 020, 021, 022, 024, 025, 030, 034, 041, 053, 064 |
 | 📝 Decision only | 3 | 001, 027, 028 |
 | ⚠️ Superseded | 1 | 005 (→ ADR-012) |
 
