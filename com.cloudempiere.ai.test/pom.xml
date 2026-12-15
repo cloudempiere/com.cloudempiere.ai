@@ -133,6 +133,13 @@
                                 <id>com.cloudempiere.ai.deps</id>
                                 <versionRange>0.0.0</versionRange>
                             </requirement>
+                            <!-- request.create for RequestCommandDbTest: only its service is used, so a run-time
+                                 requirement, not Require-Bundle (0-BOUNDARIES rule 3, CLD-3167) -->
+                            <requirement>
+                                <type>eclipse-plugin</type>
+                                <id>com.cloudempiere.command.request</id>
+                                <versionRange>[14.0.0,15.0.0)</versionRange>
+                            </requirement>
                             <requirement>
                                 <type>p2-installable-unit</type>
                                 <id>org.adempiere.server.product</id>
