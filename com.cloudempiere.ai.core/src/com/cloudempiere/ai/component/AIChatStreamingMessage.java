@@ -1390,19 +1390,7 @@ public class AIChatStreamingMessage extends Div {
      * @return a JavaScript string literal (including quotes)
      */
     private String escapeForJavaScript(String text) {
-        if (text == null) {
-            return "''";
-        }
-        // Use JSON-style escaping which is safe for JavaScript
-        String escaped = text
-            .replace("\\", "\\\\")
-            .replace("'", "\\'")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-            .replace("\t", "\\t")
-            .replace("</script>", "<\\/script>");
-        return "'" + escaped + "'";
+        return ChatScripts.jsString(text);
     }
 
     /**

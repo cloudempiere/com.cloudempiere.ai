@@ -658,18 +658,13 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 
 		// Add copy button for user messages (based on screenshot, scaled to 12px base)
 		if (!isAI) {
-			// Escape message text for JavaScript
-			String jsEscapedText = messageText != null ?
-				messageText.replace("\\", "\\\\")
-					.replace("'", "\\'")
-					.replace("\"", "\\\"")
-					.replace("\n", "\\n")
-					.replace("\r", "\\r") : "";
+			// the text as a string literal that cannot end the onclick attribute (ChatScripts)
+			String jsText = ChatScripts.jsString(messageText != null ? messageText : "");
 
 			sb.append("<div class='ai-copy-button-container'>");
 			sb.append("<div class='ai-copy-button' onclick=\"(function(btn){");
 			sb.append("var orig=btn.innerHTML;");
-			sb.append("navigator.clipboard.writeText('").append(jsEscapedText).append("').then(function(){");
+			sb.append("navigator.clipboard.writeText(").append(jsText).append(").then(function(){");
 			sb.append("btn.innerHTML='<span class=\\'ai-copy-success\\'>Copied!</span>';");
 			sb.append("setTimeout(function(){btn.innerHTML=orig;},2000);");
 			sb.append("}).catch(function(err){console.error('Copy failed:',err);});");
