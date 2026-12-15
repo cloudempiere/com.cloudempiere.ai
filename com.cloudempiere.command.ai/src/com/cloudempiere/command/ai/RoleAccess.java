@@ -33,11 +33,11 @@ final class RoleAccess {
     }
 
     static boolean mayRun(Properties ctx, ICommand command) {
-        if (ctx == null || Util.isEmpty(ctx.getProperty(Env.AD_ROLE_ID))
-                || Util.isEmpty(ctx.getProperty(Env.AD_USER_ID)))
+        int roleId = id(ctx, Env.AD_ROLE_ID);
+        int userId = id(ctx, Env.AD_USER_ID);
+        // no role or user, or not a number: denied, as the dispatcher does (0 is the System role, never a default)
+        if (roleId < 0 || userId < 0)
             return false;
-        int roleId = Env.getContextAsInt(ctx, Env.AD_ROLE_ID);
-        int userId = Env.getContextAsInt(ctx, Env.AD_USER_ID);
         return CallerContext.call(ctx, () -> {
             MRole role = MRole.get(ctx, roleId, userId, false);
             if (role == null || role.getAD_Role_ID() != roleId)
@@ -49,5 +49,17 @@ final class RoleAccess {
             }
             return true;
         });
+    }
+
+    /** The id in {@code ctx} under {@code name}; -1 when missing or not a number. */
+    static int id(Properties ctx, String name) {
+        String value = ctx == null ? null : ctx.getProperty(name);
+        if (Util.isEmpty(value, true))
+            return -1;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 }
