@@ -32,6 +32,8 @@ import org.zkoss.zul.Timer;
 
 import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
+import org.compiere.model.MTable;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolLabels;
 import com.cloudempiere.ai.util.ChunkCleaner;
 import com.cloudempiere.ai.util.MarkdownSyntaxSanitizer;
 import com.cloudempiere.ai.util.StreamingMarkdownRenderer;
@@ -99,6 +101,8 @@ public class AIChatStreamingMessage extends Div {
     private List<ToolEvent> toolEvents = new ArrayList<>();
 
     /** Changes the tools of this answer prepared for the person to apply (AI ADR-064 decision 2, CLD-3167) */
+    /** What each tool step said when it started, by indicator id: the finished step keeps it. */
+    private final java.util.Map<String, String> toolLabels = new java.util.HashMap<>();
     private final java.util.Map<String, ToolProposals.Offer> proposals = new java.util.LinkedHashMap<>();
 
     /** The channel and AI user of the tool calls, recorded as having prepared what the person applies */
@@ -618,8 +622,11 @@ public class AIChatStreamingMessage extends Div {
         String toolId = componentId + "_tool_" + (toolIdCounter++);
         toolIndicatorIds.put(toolName, toolId);
 
-        // Get user-friendly display name
-        String displayName = getToolDisplayName(toolName);
+        // what the step works on (ToolLabels); the finished step keeps the same words
+        String displayName = ToolLabels.describe(getToolDisplayName(toolName),
+                ToolLabels.detail(arguments, this::tableLabel));
+        toolLabels.put(toolId, displayName);
+        displayName = displayName + "…";
 
         // Inject inline tool indicator HTML with CSS classes
         String toolHtml = String.format(
@@ -653,7 +660,7 @@ public class AIChatStreamingMessage extends Div {
         // Update inline indicator via JavaScript with retry logic
         String toolId = toolIndicatorIds.get(toolName);
         if (toolId != null) {
-            String displayName = getToolDisplayName(toolName);
+            String displayName = toolLabels.getOrDefault(toolId, ToolLabels.describe(getToolDisplayName(toolName), ""));
 
             // Create "complete" state HTML with CSS classes
             String completeHtml = String.format(
@@ -738,7 +745,7 @@ public class AIChatStreamingMessage extends Div {
         // Update inline indicator via JavaScript with retry logic
         String toolId = toolIndicatorIds.get(toolName);
         if (toolId != null) {
-            String displayName = getToolDisplayName(toolName);
+            String displayName = toolLabels.getOrDefault(toolId, ToolLabels.describe(getToolDisplayName(toolName), ""));
 
             // Create "error" state HTML with CSS classes
             String errorHtml = String.format(
@@ -1133,7 +1140,8 @@ public class AIChatStreamingMessage extends Div {
                 statusClass = "";
         }
 
-        String displayName = getToolDisplayName(event.getName());
+        String displayName = ToolLabels.describe(getToolDisplayName(event.getName()),
+                ToolLabels.detail(event.getArguments(), this::tableLabel));
 
         return String.format(
             "<div class='tool-event tool-%s' style='display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 11px; color: #555;'>" +
@@ -1195,10 +1203,20 @@ public class AIChatStreamingMessage extends Div {
             // Use iDempiere's Msg.getMsg() which automatically handles language from context
             String message = Msg.getMsg(ctx, messageKey);
             // If message not found, fall back to tool name
-            return (message != null && !message.equals(messageKey)) ? message : toolName + "...";
+            return (message != null && !message.equals(messageKey)) ? message : ToolLabels.label(toolName);
         }
 
-        return toolName + "...";
+        return ToolLabels.label(toolName);
+    }
+
+    /** A table's name in the person's language, for the timeline ("C_BPartner" becomes "Business Partner"). */
+    private String tableLabel(String tableName) {
+        try {
+            MTable table = MTable.get(ctx, tableName);
+            return table == null ? tableName : table.get_Translation(MTable.COLUMNNAME_Name);
+        } catch (RuntimeException e) {
+            return tableName;
+        }
     }
 
     /**

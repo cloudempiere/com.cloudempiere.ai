@@ -47,6 +47,7 @@ import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.provider.langchain4j.mcp.MCPToolProviderFactory;
 import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
 import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeTool;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolLabels;
 import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
 import com.cloudempiere.ai.rag.IRagService;
@@ -308,6 +309,7 @@ public class AIService implements IAIService {
                     log.log(Level.WARNING, "Runtime tool '" + tool.name() + "' dropped: the name is already used");
                     continue;
                 }
+                ToolLabels.register(tool.name(), tool.specification().description());
                 tools.put(tool.specification(), callback == null ? tool.executor() : reported(tool, callback));
             }
         }
