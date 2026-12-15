@@ -209,8 +209,8 @@ and order. A new attribute appears in the form without code. The DMS already bui
 
 ## Reuse (code read 2026-12-15)
 
-AI plugin rows are from the branch of PR #127, which is not merged; the rest is `iDempiereCLDE` master and its sibling
-repositories.
+AI plugin rows are from master with PR #127 (the Apply card); the rest is `iDempiereCLDE` master and its sibling
+repositories. The table shows the state before milestone 1.
 
 | Part | Reuse | Change or limit |
 |------|-------|-----------------|
@@ -272,10 +272,11 @@ Milestone 1 needs no OCR: it works on the Peppol invoices that already wait in `
 1. Textract: the cost per page, and the region (eu-west-1), with whether invoice data may leave the tenant's region.
    Claude vision as the fallback where Textract can't be used.
 
-Also to settle in milestone 1:
+Also to settle:
 
-2. Where the person's edits live between chat turns and between the chat and the form. With hundreds of lines it is
-   a server-side draft or a list of edits per message, not the lines in the model's context.
+2. Where the person's edits live between the chat and the form. In milestone 1 they are a list of line ranges in the
+   command's draft: the model sends all of them again in every call, and nothing is kept on the server. A form that
+   shows the edits of the chat, and the other way round, needs a stored draft: decide it in milestone 2 (CLD-3177).
 3. The name. ADR-064 names `invoice.createVendor` as an example of a command; this one is `invoice.importVendor`
    because it works on a received document, not on a draft the model wrote. Keep one of them.
 

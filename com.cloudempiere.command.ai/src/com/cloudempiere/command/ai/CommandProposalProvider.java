@@ -13,11 +13,13 @@
  *****************************************************************************/
 package com.cloudempiere.command.ai;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.osgi.service.component.annotations.Component;
@@ -143,6 +145,11 @@ public class CommandProposalProvider implements IToolProposalProvider {
         }
 
         @Override
+        public BigDecimal amount() {
+            return planAmount(plan);
+        }
+
+        @Override
         public Outcome apply(Properties ctx) {
             CommandResult result = CallerContext.call(ctx, () -> dispatcher.dispatch(command.name(), Mode.APPLY,
                     CommandContext.CHANNEL_CHAT, draft, ctx, NO_ACTOR, preparedBy));
@@ -166,7 +173,19 @@ public class CommandProposalProvider implements IToolProposalProvider {
         return new ToolProposal.Outcome(true, null, table, id, documentNo);
     }
 
-    /** The plan as "Label: value" lines; a matched record shows its name, else its search key. */
+    /**
+     * The {@code amount} of a plan for {@code ExecutionGuard}, by its size: a credit note of 12 000 needs the same care
+     * as an invoice. Null when the plan has none.
+     */
+    static BigDecimal planAmount(JSONObject plan) {
+        BigDecimal amount = plan.optBigDecimal("amount", null);
+        return amount == null ? null : amount.abs();
+    }
+
+    /**
+     * The plan as "Label: value" lines; a matched record shows its name, else its search key. Lists and internal ids
+     * ({@code lines}, {@code messageId}) are for the model, which words them in its answer, and are left out.
+     */
     static List<String> planLines(JSONObject plan) {
         List<String> lines = new ArrayList<>();
         List<String> keys = new ArrayList<>();
@@ -175,6 +194,8 @@ public class CommandProposalProvider implements IToolProposalProvider {
         keys.sort((a, b) -> a.equals("summary") ? -1 : b.equals("summary") ? 1 : a.compareTo(b));
         for (String key : keys) {
             Object value = plan.opt(key);
+            if (value instanceof JSONArray || key.endsWith("Id"))
+                continue;
             String text;
             if (value instanceof JSONObject match)
                 text = match.optString("name", match.optString("value", String.valueOf(match.opt("id"))));

@@ -22,8 +22,10 @@ import java.util.Properties;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
+import com.cloudempiere.ai.guardrails.ExecutionGuard;
 import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposal;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
 import com.cloudempiere.ai.test.categories.UnitTest;
 import com.cloudempiere.ai.test.unit.CommandToolsTest.Dispatch;
 import com.cloudempiere.ai.test.unit.CommandToolsTest.Dispatcher;
@@ -70,6 +72,36 @@ public class CommandProposalsTest {
         assertThat(proposal.lines()).containsExactly("Summary: Late delivery", "Customer: Joe Block",
                 "Priority: medium", "Request type: Complaint");
         assertThat(dispatcher.calls).as("proposing never runs the command").isEmpty();
+    }
+
+    private ToolProposals.Offer offer(String plan) {
+        return ToolProposals.offer(new ExecutionGuard(),
+                propose("request_create", validated(CommandResult.ok(plan))).orElseThrow());
+    }
+
+    @Test
+    void theAmountOfThePlanDecidesWhetherApplyIsOffered() {
+        assertThat(offer("{\"amount\":9999.99}").applicable()).isTrue();
+        assertThat(offer("{\"amount\":10000}").applicable()).isFalse();
+        assertThat(offer("{\"amount\":10000}").reason()).isEqualTo(ToolProposals.MSG_NEEDS_SUPERVISOR);
+        assertThat(offer("{\"amount\":-12000}").applicable()).as("a credit note counts by its size").isFalse();
+        assertThat(offer("{\"amount\":\"15000.00\"}").applicable()).as("an amount written as text").isFalse();
+    }
+
+    @Test
+    void aPlanWithoutAnAmountHasNone() {
+        assertThat(propose("request_create", validated(CommandResult.ok(PLAN))).orElseThrow().amount()).isNull();
+        assertThat(propose("request_create", validated(CommandResult.ok("{\"amount\":\"a lot\"}"))).orElseThrow()
+            .amount()).isNull();
+    }
+
+    @Test
+    void theCardShowsNoListsAndNoInternalIds() {
+        ToolProposal proposal = propose("request_create", validated(CommandResult.ok("{\"summary\":\"Invoice FV-1\","
+                + "\"messageId\":77,\"lineCount\":300,\"lines\":[{\"line\":2,\"text\":\"Bolt\"}]}"))).orElseThrow();
+
+        assertThat(proposal.lines()).containsExactly("Summary: Invoice FV-1", "Line count: 300");
+        assertThat(proposal.affectedRecords()).as("one document, whatever its lines").isEqualTo(1);
     }
 
     @Test

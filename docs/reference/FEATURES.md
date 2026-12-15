@@ -124,6 +124,7 @@ This document tracks features, implementation status, and version compatibility 
 | **Platform Commands as Tools** | vNext | ✅ Done | `com.cloudempiere.command.ai`: commands the role may run become validate-only chat and MCP tools; `chat` and `mcp` channel rules (AI access, no Apply over MCP) (ADR-064, CLD-3167) |
 | **Support Request from the Chat** | vNext | ✅ Done | `request_create`: the AI prepares a support request (customer, contact, sales order, type, priority) and shows the plan; the user's Apply saves it (ADR-064, CLD-3167) |
 | **Apply from the Chat** | vNext | ✅ Done | A change the AI validated is shown with an Apply button, gated by `ExecutionGuard`; the click saves it as the user (`IToolProposalProvider`, ADR-064, CLD-3167) |
+| **Vendor Invoice from the Chat** | vNext | 🚧 In progress | `invoice_importVendor` (command in iDempiereCLDE): lists the received e-invoices that wait, checks one with the user's corrections per line, and Apply creates the draft; amount limit of `ExecutionGuard` (ADR-023, CLD-3176) |
 | **Multi-Tenant Isolation** | 0.3.0 | ✅ Done | Automatic client/org filtering |
 | **Claude Desktop Integration** | - | 🔜 v0.10.0 | Test with Claude Desktop client |
 | **VS Code Extension Support** | - | 🟡 v0.11.0 | MCP for VS Code |
