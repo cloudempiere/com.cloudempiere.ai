@@ -284,6 +284,18 @@ public class AIService implements IAIService {
      * @return the specifications and executors in provider order
      */
     public static Map<ToolSpecification, ToolExecutor> runtimeTools(Object[] toolObjects, List<RuntimeTool> runtimeTools) {
+        return runtimeTools(toolObjects, runtimeTools, null);
+    }
+
+    /**
+     * As {@link #runtimeTools(Object[], List)}, and each call is reported to {@code callback} as the {@code @Tool}
+     * methods of {@link ERPTools} report theirs: the chat shows it and offers what it prepared to apply (AI ADR-064
+     * decision 2, CLD-3167).
+     *
+     * @param callback the streaming callback; null for none
+     */
+    public static Map<ToolSpecification, ToolExecutor> runtimeTools(Object[] toolObjects, List<RuntimeTool> runtimeTools,
+            AIStreamCallback callback) {
         Set<String> usedNames = new HashSet<>();
         for (Object toolObject : toolObjects)
             usedNames.addAll(toolNamesOrEmpty(toolObject));
@@ -296,10 +308,36 @@ public class AIService implements IAIService {
                     log.log(Level.WARNING, "Runtime tool '" + tool.name() + "' dropped: the name is already used");
                     continue;
                 }
-                tools.put(tool.specification(), tool.executor());
+                tools.put(tool.specification(), callback == null ? tool.executor() : reported(tool, callback));
             }
         }
         return tools;
+    }
+
+    /** The executor of {@code tool}, reporting start, result and error to {@code callback}. */
+    static ToolExecutor reported(RuntimeTool tool, AIStreamCallback callback) {
+        ToolExecutor executor = tool.executor();
+        String name = tool.name();
+        return (request, memoryId) -> {
+            report(() -> callback.onToolStart(name, request.arguments()));
+            try {
+                String result = executor.execute(request, memoryId);
+                report(() -> callback.onToolComplete(name, result));
+                return result;
+            } catch (RuntimeException e) {
+                report(() -> callback.onToolError(name, e.getMessage()));
+                throw e;
+            }
+        };
+    }
+
+    /** A callback that fails never changes the tool's result. */
+    private static void report(Runnable event) {
+        try {
+            event.run();
+        } catch (RuntimeException e) {
+            log.log(Level.WARNING, "Tool event callback failed: " + e, e);
+        }
     }
 
     /** The {@link RuntimeToolContext} of the chat for this provider. */
@@ -1302,7 +1340,7 @@ public class AIService implements IAIService {
             AiServices<ERPStreamingAgent> erpStreamingAgentBuilder = AiServices.builder(ERPStreamingAgent.class)
                 .streamingChatModel(streamingModel)
                 .tools(toolsList)
-                .tools(runtimeTools(toolsList, AIToolProviders.collectRuntime(ctx, chatTools(provider))))
+                .tools(runtimeTools(toolsList, AIToolProviders.collectRuntime(ctx, chatTools(provider)), callback))
                 .toolExecutionErrorHandler(ERPTools.TOOL_ERROR_HANDLER)
                 .chatMemoryProvider(memoryId -> memoryForProvider)
                 .systemMessageProvider(memoryId -> systemPrompt);

@@ -30,6 +30,7 @@ import org.zkoss.zul.Div;
 import org.zkoss.zul.Html;
 import org.zkoss.zul.Timer;
 
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
 import com.cloudempiere.ai.util.ChunkCleaner;
 import com.cloudempiere.ai.util.MarkdownSyntaxSanitizer;
 import com.cloudempiere.ai.util.StreamingMarkdownRenderer;
@@ -95,6 +96,9 @@ public class AIChatStreamingMessage extends Div {
 
     /** Tool execution events */
     private List<ToolEvent> toolEvents = new ArrayList<>();
+
+    /** Changes the tools of this answer prepared for the person to apply (AI ADR-064 decision 2, CLD-3167) */
+    private final java.util.Map<String, ToolProposals.Offer> proposals = new java.util.LinkedHashMap<>();
 
     /** Whether thinking section is expanded */
     private boolean isThinkingExpanded = false;
@@ -681,9 +685,35 @@ public class AIChatStreamingMessage extends Div {
             if (event.getName().equals(toolName) && event.getStatus() == ToolStatus.RUNNING) {
                 event.setStatus(ToolStatus.COMPLETE);
                 event.setResult(truncateResult(result, 100));
+                collectProposal(toolName, event.getArguments(), result);
                 break;
             }
         }
+    }
+
+    /** Keeps what the call prepared to apply, shown with an Apply button when the answer is complete. */
+    private void collectProposal(String toolName, String arguments, String result) {
+        try {
+            // a tool called again (the model corrected its draft) replaces its earlier proposal: one Apply per tool
+            ToolProposals.find(ctx, toolName, arguments, result).ifPresent(offer -> {
+                proposals.remove(toolName);
+                proposals.put(toolName, offer);
+            });
+        } catch (RuntimeException e) {
+            log.warn("Proposal of tool " + toolName + " not shown: " + e);
+        }
+    }
+
+    /** The Apply cards, under the answer and above the copy button. */
+    private void renderProposals() {
+        for (ToolProposals.Offer offer : proposals.values()) {
+            insertBefore(new AIProposalCard(ctx, offer), copyButton);
+        }
+    }
+
+    /** The proposals collected so far, for tests. */
+    List<ToolProposals.Offer> getProposals() {
+        return new ArrayList<>(proposals.values());
     }
 
     /**
@@ -815,6 +845,7 @@ public class AIChatStreamingMessage extends Div {
         captureRenderedHtml();
 
         enableCopyButton();
+        renderProposals();
 
         // Transition to COMPLETE state
         transitionTo(StreamingState.COMPLETE);

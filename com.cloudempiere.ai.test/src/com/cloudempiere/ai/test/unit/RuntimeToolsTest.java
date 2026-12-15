@@ -25,6 +25,7 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.mcp.McpToolCatalog;
+import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.mcp.McpToolCatalog.McpToolException;
 import com.cloudempiere.ai.provider.langchain4j.AIService;
 import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
@@ -34,6 +35,7 @@ import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.test.categories.UnitTest;
 
 import dev.langchain4j.agent.tool.Tool;
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.model.chat.request.json.JsonObjectSchema;
 import dev.langchain4j.service.tool.ToolExecutor;
@@ -169,6 +171,56 @@ public class RuntimeToolsTest {
                 List.of(echo("taken", null), echo("fresh", null), echo("fresh", null)));
 
         assertThat(tools.keySet()).extracting(ToolSpecification::name).containsExactly("fresh");
+    }
+
+    @Test
+    void theStreamingChatSeesEachRuntimeToolCall() {
+        List<String> events = new java.util.ArrayList<>();
+        AIStreamCallback callback = AIStreamCallback.builder()
+            .onToolStart((name, args) -> events.add("start " + name + " " + args))
+            .onToolComplete((name, result) -> events.add("complete " + name + " " + result))
+            .onToolError((name, error) -> events.add("error " + name + " " + error))
+            .build();
+        Map<ToolSpecification, ToolExecutor> tools = AIService.runtimeTools(new Object[0],
+                List.of(echo("plan_change", null)), callback);
+
+        String result = tools.values().iterator().next()
+            .execute(ToolExecutionRequest.builder().name("plan_change").arguments("{\"value\":\"x\"}").build(), null);
+
+        assertThat(result).isEqualTo("plan_change:{\"value\":\"x\"}");
+        assertThat(events).containsExactly("start plan_change {\"value\":\"x\"}",
+                "complete plan_change plan_change:{\"value\":\"x\"}");
+    }
+
+    @Test
+    void aFailingRuntimeToolIsReportedAndStillFails() {
+        List<String> events = new java.util.ArrayList<>();
+        AIStreamCallback callback = AIStreamCallback.builder()
+            .onToolError((name, error) -> events.add("error " + name + " " + error))
+            .build();
+        RuntimeTool failing = tool("fails", null, (request, memoryId) -> {
+            throw new IllegalStateException("boom");
+        });
+        ToolExecutor executor = AIService.runtimeTools(new Object[0], List.of(failing), callback).values().iterator()
+            .next();
+
+        assertThatThrownBy(() -> executor.execute(ToolExecutionRequest.builder().name("fails").arguments("{}").build(),
+                null)).isInstanceOf(IllegalStateException.class);
+        assertThat(events).containsExactly("error fails boom");
+    }
+
+    @Test
+    void aFailingCallbackDoesNotChangeTheToolsResult() {
+        AIStreamCallback callback = AIStreamCallback.builder()
+            .onToolComplete((name, result) -> {
+                throw new IllegalStateException("the UI is gone");
+            })
+            .build();
+        ToolExecutor executor = AIService.runtimeTools(new Object[0], List.of(echo("plan_change", null)), callback)
+            .values().iterator().next();
+
+        assertThat(executor.execute(ToolExecutionRequest.builder().name("plan_change").arguments("{}").build(), null))
+            .isEqualTo("plan_change:{}");
     }
 
     @Test

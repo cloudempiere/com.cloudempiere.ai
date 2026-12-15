@@ -4,8 +4,9 @@
 
 Accepted (2026-12-14, CLD-3167), with workspace ADR-136. Open points 1–5 are decided (see *Open points*). Decision 1
 (the SPI extension and the bridge bundle) and the channel rules of decision 3 are implemented (2026-12-15, see
-*Amendment 2026-12-15 (CLD-3167): the bridge*); Apply from the chat, `ExecutionGuard` and decisions 4–6 are not yet. The first command is
-`request.create`, not `ad.addColumn` (*Amendment 2026-12-15: the first command*).
+*Amendment 2026-12-15 (CLD-3167): the bridge*), and so are Apply from the chat and its `ExecutionGuard` gate (*Amendment
+2026-12-15: Apply from the chat*); decisions 4–6 are not yet. The first command is `request.create`, not `ad.addColumn`
+(*Amendment 2026-12-15: the first command*).
 
 ## Date
 
@@ -240,6 +241,36 @@ Decided by the project lead with workspace ADR-136 *Amendment 2026-12-15: the fi
 - **The bridge accepts `Env.getCtx()` as the caller's context.** It reads the thread's context, so making it that
   context made every read call itself; the bridge now runs the call as it is. The chat passes a copy (CLD-2432) and
   was not affected.
+
+### Amendment 2026-12-15: Apply from the chat (CLD-3167)
+
+Decision 2 as built; where it differs from the text above, this amendment holds:
+
+- **Core knows proposals, not commands.** `ai.core` has `ToolProposal` (title, plan lines, action, tables, `apply`) and
+  the OSGi service `IToolProposalProvider`, which turns a finished tool call into a proposal. The bridge registers
+  `CommandProposalProvider`: a command tool whose `VALIDATE` returned `OK` becomes a proposal; errors, a refusal or a
+  command that writes no table offer nothing. Other bundles can offer Apply for their own tools the same way.
+- **The streaming chat sees runtime tools.** `AIService.runtimeTools(…, callback)` reports each runtime tool call to the
+  stream callback, as the `@Tool` methods of `ERPTools` report theirs; a callback that fails never changes the result.
+- **The card.** When the answer is complete, the chat shows each proposal under it (`AIProposalCard`): the plan, "Nothing
+  is saved until you press Apply" and the Apply button. A tool validated again replaces its earlier proposal, so an
+  answer has one Apply per tool. After a save the card shows "Saved: <document number>" and an Open button; after a
+  refusal it shows the reason and Apply stays available. The card is not kept with the chat history: reopening the chat
+  shows the answer without the button.
+- **No AI actor.** The click dispatches the validated draft in `APPLY` on the `chat` channel for the person, with actor
+  0, not the AI user: workspace ADR-136 *Amendment 2026-12-14* has the dispatcher refuse `APPLY` by an AI actor. The
+  dispatcher checks the person's role again then, so a button shown earlier grants nothing. The record's `CreatedBy` is
+  the person; the confirmation item "an audit row with both identities" waits for the command audit (ADR-136).
+- **`ExecutionGuard` is the gate.** It assesses every table the command writes and the strictest result counts. `BLOCK`
+  offers no button and says why; `REQUIRE_HUMAN_APPROVAL` offers none either, because the chat has no supervisor
+  approval yet; every other result offers the button, so every AI-originated write still needs a click. A command does
+  not declare what kind of write it is, so the bridge assesses it as `SAVE` of one record.
+- **Tested:** `ToolProposalsTest`, `CommandProposalsTest` and the callback tests in `RuntimeToolsTest` (unit);
+  `RequestCommandDbTest.theChatsApplyButtonSavesTheRequestForThePerson` validates through the tool, applies through the
+  dispatcher, checks the saved request and its `CreatedBy`, and deletes it.
+- **Next:** options to choose from in the chat card: the candidates of an `AMBIGUOUS` error as buttons that fill the
+  draft, and an `ask_user` tool for options the model proposes. Options steer the conversation only; every write still
+  ends at Apply.
 
 ### Links
 
