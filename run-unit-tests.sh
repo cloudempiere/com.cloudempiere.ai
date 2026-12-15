@@ -19,7 +19,7 @@
 #                   downloaded during `mvn compile` (~/.m2/repository/p2/osgi/bundle/org.adempiere.base) is used
 #   IDEMPIERE_HOME  --integration: the folder with the idempiere.properties of the database to test on
 #                   (default ~/idempiere-run/v14, the local v14 server: database cloudempiere_dev on port 5435)
-#   MAVEN_ARGS      --integration: extra Maven arguments (default -P '!cloudempiere-local': the S3 P2 channels)
+#   AI_IT_MAVEN_ARGS      --integration: extra Maven arguments (default -P '!cloudempiere-local': the S3 P2 channels)
 #
 # Provider keys (ANTHROPIC_API_KEY, AWS_*, ...) are removed from the integration run unless --live is given, so a
 # normal run never calls a paid model. A paid test also needs its own switch (LiveModelTest: -Dai.live.provider).
@@ -120,8 +120,8 @@ run_integration_tests() {
         args+=("-Dtest=$TEST_FILTER" -Dsurefire.failIfNoSpecifiedTests=false)
         echo "Filter: $TEST_FILTER"
     fi
-    # shellcheck disable=SC2206 # MAVEN_ARGS is a list of words on purpose
-    local extra=(${MAVEN_ARGS:--P !cloudempiere-local})
+    # shellcheck disable=SC2206 # AI_IT_MAVEN_ARGS is a list of words on purpose
+    local extra=(${AI_IT_MAVEN_ARGS:--P !cloudempiere-local})
     echo ""
     echo "./mvnw ${args[*]} ${extra[*]}"
     echo ""

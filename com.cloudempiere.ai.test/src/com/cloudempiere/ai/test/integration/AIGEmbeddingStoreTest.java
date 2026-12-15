@@ -28,6 +28,7 @@ import org.idempiere.test.AbstractTestCase;
 import org.idempiere.test.DictionaryIDs;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 
 import com.cloudempiere.ai.rag.RagAccess;
 import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
@@ -44,6 +45,7 @@ import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
  * transaction, which is rolled back; skipped when the database has no vector(1024) column.
  */
 @IntegrationTest
+@Isolated // commits a column access exclusion for the Garden World user role and removes it again
 @DisplayName("AIG_Embedding store")
 class AIGEmbeddingStoreTest extends AbstractTestCase {
 

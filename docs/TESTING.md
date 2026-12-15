@@ -53,14 +53,17 @@ The runner takes the database from the `idempiere.properties` in `IDEMPIERE_HOME
 ./mvnw -B clean verify -Pintegration -DskipTests=false -Didempiere.home=$IDEMPIERE_HOME -P '!cloudempiere-local'
 ```
 
-with `-Dtest=<class> -Dsurefire.failIfNoSpecifiedTests=false` for one class; `MAVEN_ARGS` replaces the
+with `-Dtest=<class> -Dsurefire.failIfNoSpecifiedTests=false` for one class; `AI_IT_MAVEN_ARGS` replaces the
 `-P '!cloudempiere-local'`. It ends with one line per class (tests, failed, errors, skipped) from the Surefire
 reports in `com.cloudempiere.ai.test/target/surefire-reports`. The run starts with `clean`, so run `./mvnw compile`
 again before the next unit run if you change main code in between.
 
 The database must have the plugin's migrations (`migration/postgresql`) applied; a test of a missing table or
 setting fails rather than skips. The local database is shared with other servers on the machine: the tests roll
-their transaction back, and the RAG tests delete what they wrote outside it.
+their transaction back, and the RAG tests delete what they wrote outside it. Two classes must commit, because core
+reads it outside the test transaction: `RequestCommandDbTest` (roles) and `AIGEmbeddingStoreTest` (a column access
+exclusion for the Garden World user role, removed in `finally`). Both are `@Isolated`; while they run, a server on the
+same database can see those rows.
 
 Why not in CI: GitHub's runners cannot reach a local database, and the local one holds tenant data that must not
 leave the machine. Running them in CI needs a Garden World database built there (the upstream seed plus the
