@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.cloudempiere.ai</groupId>
+        <artifactId>com.cloudempiere.ai.parent</artifactId>
+        <version>14.0.0-SNAPSHOT</version>
+        <relativePath>../com.cloudempiere.ai.parent/pom.xml</relativePath>
+    </parent>
+
+    <artifactId>com.cloudempiere.command.ai</artifactId>
+    <packaging>eclipse-plugin</packaging>
+
+    <name>Cloudempiere AI - Platform Commands as AI Tools</name>
+    <description>
+        The bridge between the platform command layer (com.cloudempiere.command, workspace ADR-136) and the AI:
+        commands become chat and MCP tools that only validate, and the chat and mcp channel rules (AI ADR-064).
+    </description>
+</project>

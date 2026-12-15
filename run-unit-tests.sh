@@ -107,6 +107,7 @@ CLASSES_DIRS=(
     "$SCRIPT_DIR/com.cloudempiere.ai.inventory/target/classes"
     "$SCRIPT_DIR/com.cloudempiere.ai.kb/target/classes"
     "$SCRIPT_DIR/com.cloudempiere.ai.mcp/target/classes"
+    "$SCRIPT_DIR/com.cloudempiere.command.ai/target/classes"
     "$SCRIPT_DIR/com.cloudempiere.ai.theme/target/classes"
 )
 
@@ -233,6 +234,22 @@ if [ -d "$IDEMPIERE_BASE_LIB" ]; then
         [ -f "$jar" ] && CLASSPATH="$CLASSPATH:$jar"
     done
 fi
+
+# Bundles of other repos that the AI bundles require, as Tycho downloaded them from the P2 repositories during
+# `mvn compile`: the command layer (com.cloudempiere.command, iDempiereCLDE extracted-libs) for the bridge
+# `mvn compile` leaves them in Tycho's download cache (.cache/tycho/https/<host>/<path>/<bundle>_<version>.jar),
+# `mvn install` also in p2/osgi/bundle; the local repository can be ~/.m2/repository or a per-line one
+# (~/.m2/repository-idempiere-NN). The newest qualifier wins.
+for bundle in com.cloudempiere.command; do
+    P2_BUNDLE_JAR=$(find "${MAVEN_REPO:-$HOME/.m2/repository}" "$HOME"/.m2/repository-* \
+            \( -path '*/.cache/tycho/*' -name "${bundle}_*.jar" \) -o \( -path "*/p2/osgi/bundle/$bundle/*" -name "$bundle-*.jar" \) \
+            2>/dev/null | awk -F'[_-]' '{ print $NF "\t" $0 }' | sort | tail -1 | cut -f2)
+    if [ -n "$P2_BUNDLE_JAR" ]; then
+        CLASSPATH="$CLASSPATH:$P2_BUNDLE_JAR"
+    else
+        echo "WARNING: $bundle not found in the P2 cache; run mvn compile first. Its tests will fail."
+    fi
+done
 
 # Add test lib jars
 for jar in "$TEST_LIB_DIR"/*.jar; do

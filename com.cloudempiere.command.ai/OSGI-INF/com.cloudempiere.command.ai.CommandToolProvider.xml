@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scr:component xmlns:scr="http://www.osgi.org/xmlns/scr/v1.3.0" immediate="true" name="com.cloudempiere.command.ai.CommandToolProvider">
+   <service>
+      <provide interface="com.cloudempiere.ai.provider.langchain4j.tools.IAIToolProvider"/>
+   </service>
+   <reference bind="setDispatcher" interface="com.cloudempiere.command.ICommandDispatcher" name="Dispatcher"/>
+   <reference bind="setRegistry" interface="com.cloudempiere.command.ICommandRegistry" name="Registry"/>
+   <implementation class="com.cloudempiere.command.ai.CommandToolProvider"/>
+</scr:component>

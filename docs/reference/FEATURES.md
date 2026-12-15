@@ -121,6 +121,7 @@ This document tracks features, implementation status, and version compatibility 
 | **Authentication** | - | 🔜 v0.10.0 | iDempiere user/role authentication |
 | **Tool Discovery** | 0.9.0 | ✅ Done | ERPTools exposed as MCP tools |
 | **Runtime Tools** | vNext | ✅ Done | Tool providers add tools built at run time (`RuntimeTool`) to the chat and MCP, with hints, the channel and the AI user; for platform commands (ADR-064, CLD-3167) |
+| **Platform Commands as Tools** | vNext | ✅ Done | `com.cloudempiere.command.ai`: commands the role may run become validate-only chat and MCP tools; `chat` and `mcp` channel rules (AI access, no Apply over MCP) (ADR-064, CLD-3167) |
 | **Multi-Tenant Isolation** | 0.3.0 | ✅ Done | Automatic client/org filtering |
 | **Claude Desktop Integration** | - | 🔜 v0.10.0 | Test with Claude Desktop client |
 | **VS Code Extension Support** | - | 🟡 v0.11.0 | MCP for VS Code |

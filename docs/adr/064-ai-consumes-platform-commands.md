@@ -2,8 +2,9 @@
 
 ## Status
 
-Accepted (2026-12-14, CLD-3167), with workspace ADR-136. Open points 1–5 are decided (see *Open points*). Nothing
-here is implemented yet except the tool-provider SPI (CLD-2549) it builds on.
+Accepted (2026-12-14, CLD-3167), with workspace ADR-136. Open points 1–5 are decided (see *Open points*). Decision 1
+(the SPI extension and the bridge bundle) and the channel rules of decision 3 are implemented (2026-12-15, see
+*Amendment 2026-12-15*); Apply from the chat, `ExecutionGuard` and decisions 4–6 are not yet.
 
 ## Date
 
@@ -187,6 +188,29 @@ Decided 2026-12-14 (CLD-3167), with ADR-136:
    of the script generator that touches no AD record; a person reviews the file in a PR and the normal deploy applies
    it. Applying it on a dev database is not part of the command. How the file leaves the server (download, journal
    attachment, folder or a PR through clde-hub) is ADR-136 open point 16, decided when `ad.addColumn` is built.
+
+### Amendment 2026-12-15 (CLD-3167)
+
+What the implementation of decision 1 settled, and what the ADR-136 amendment of 2026-12-14 changes here:
+
+- **SPI:** `IAIToolProvider.createRuntimeTools(ctx, call)` returns `RuntimeTool` (`ToolSpecification`, `ToolExecutor`,
+  hints). `RuntimeToolContext call` gives the provider the channel (`chat` or `mcp`), the AI provider in use and its
+  AI user, which the dispatcher needs as actor. The chat and `McpToolCatalog` add these tools after the `@Tool`
+  objects; a name already taken is skipped with a warning.
+- **Hints:** from `ICommand.tables()`, not from a `command.writes` property (workspace ADR-136 *Amendment
+  2026-12-15*, point 1): no tables → `readOnly=true`; tables → `readOnly=false, destructive=true`. "Unless the command
+  declares itself additive" waits until a command needs it.
+- **`command.aiExposed`:** deferred (ADR-136 *Amendment 2026-12-15*, point 2). Every command the role may run is
+  offered, as a tool that only validates.
+- **Listing:** a command is listed when the role may write every table in `tables()`, the dispatcher's first role
+  check. The command's own `authorize` still runs when the tool is called.
+- **Decision 3:** the channel check is an `IChannelAccess` rule per channel, registered by the bridge. `chat` and `mcp`
+  need AI access (ADR-058: the caller has an AI provider it may use); `mcp` also refuses `APPLY` (open point 2). The
+  dispatcher refuses `APPLY` when the actor is an AI user, before any rule.
+- **Journal:** until `AD_CommandJournal` exists (ADR-136 amendment point 3) every run is one WARNING line in the server
+  log with both identities and no draft text. *Confirmation*'s "audit row with both identities" is that line for now.
+- **Apply of a dictionary command:** the migration file is attached to the `AD_Table` record (ADR-136 open point 16).
+  "Commits no AD record" in decision 5 of the open points means no dictionary record; the attachment is the one write.
 
 ### Links
 
