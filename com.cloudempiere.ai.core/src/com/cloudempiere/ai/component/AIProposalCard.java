@@ -102,7 +102,7 @@ public class AIProposalCard extends Div {
         else
             text = Msg.getMsg(ctx, "AI_ProposalSaved", new Object[] { result.documentNo() == null
                     || result.documentNo().isBlank() ? String.valueOf(result.recordId()) : result.documentNo() });
-        Label message = new Label(text);
+        org.zkoss.zul.Label message = new org.zkoss.zul.Label(text); // keeps "&", as the lines above
         message.setSclass(result.ok() ? "clde-ai-proposal-saved" : "clde-ai-proposal-error");
         outcome.appendChild(message);
         if (!result.ok()) {
