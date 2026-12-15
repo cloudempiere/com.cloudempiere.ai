@@ -30,6 +30,7 @@ import org.zkoss.zul.Div;
 import org.zkoss.zul.Html;
 import org.zkoss.zul.Timer;
 
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
 import com.cloudempiere.ai.util.ChunkCleaner;
 import com.cloudempiere.ai.util.MarkdownSyntaxSanitizer;
@@ -99,6 +100,9 @@ public class AIChatStreamingMessage extends Div {
 
     /** Changes the tools of this answer prepared for the person to apply (AI ADR-064 decision 2, CLD-3167) */
     private final java.util.Map<String, ToolProposals.Offer> proposals = new java.util.LinkedHashMap<>();
+
+    /** The channel and AI user of the tool calls, recorded as having prepared what the person applies */
+    private RuntimeToolContext toolContext = new RuntimeToolContext(RuntimeToolContext.CHAT, 0, 0);
 
     /** Whether thinking section is expanded */
     private boolean isThinkingExpanded = false;
@@ -691,10 +695,16 @@ public class AIChatStreamingMessage extends Div {
         }
     }
 
+    /** The channel and AI user of this answer's tool calls (AI ADR-064 decision 2). */
+    public void setToolContext(RuntimeToolContext toolContext) {
+        if (toolContext != null)
+            this.toolContext = toolContext;
+    }
+
     /** Keeps what the call prepared to apply, shown with an Apply button when the answer is complete. */
     private void collectProposal(String toolName, String arguments, String result) {
         try {
-            ToolProposals.collect(proposals, toolName, ToolProposals.find(ctx, toolName, arguments, result));
+            ToolProposals.collect(proposals, toolName, ToolProposals.find(ctx, toolContext, toolName, arguments, result));
         } catch (RuntimeException e) {
             log.warn("Proposal of tool " + toolName + " not shown: " + e);
         }

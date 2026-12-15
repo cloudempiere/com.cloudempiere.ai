@@ -49,19 +49,20 @@ public final class ToolProposals {
     }
 
     /** The offer for a finished tool call, from the registered {@link IToolProposalProvider} services. */
-    public static Optional<Offer> find(Properties ctx, String toolName, String arguments, String result) {
+    public static Optional<Offer> find(Properties ctx, RuntimeToolContext call, String toolName, String arguments,
+            String result) {
         List<IToolProposalProvider> providers = Service.locator().list(IToolProposalProvider.class).getServices();
-        return find(providers, new ExecutionGuard(), ctx, toolName, arguments, result);
+        return find(providers, new ExecutionGuard(), ctx, call, toolName, arguments, result);
     }
 
-    /** As {@link #find(Properties, String, String, String)}, with the providers and the guard given. */
-    public static Optional<Offer> find(List<? extends IToolProposalProvider> providers, ExecutionGuard guard, Properties ctx,
-            String toolName, String arguments, String result) {
+    /** As {@link #find(Properties, RuntimeToolContext, String, String, String)}, with the providers and the guard given. */
+    public static Optional<Offer> find(List<? extends IToolProposalProvider> providers, ExecutionGuard guard,
+            Properties ctx, RuntimeToolContext call, String toolName, String arguments, String result) {
         if (providers == null)
             return Optional.empty();
         for (IToolProposalProvider provider : providers) {
             try {
-                Optional<ToolProposal> proposal = provider.propose(ctx, toolName, arguments, result);
+                Optional<ToolProposal> proposal = provider.propose(ctx, call, toolName, arguments, result);
                 if (proposal != null && proposal.isPresent())
                     return Optional.of(offer(guard, proposal.get()));
             } catch (RuntimeException e) {

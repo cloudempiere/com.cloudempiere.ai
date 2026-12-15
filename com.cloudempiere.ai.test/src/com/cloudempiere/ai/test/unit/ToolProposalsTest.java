@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import com.cloudempiere.ai.guardrails.ExecutionGuard;
 import com.cloudempiere.ai.provider.langchain4j.tools.IToolProposalProvider;
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposal;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
 import com.cloudempiere.ai.test.categories.UnitTest;
@@ -34,6 +35,8 @@ import com.cloudempiere.ai.test.categories.UnitTest;
  */
 @UnitTest
 public class ToolProposalsTest {
+
+    private static final RuntimeToolContext CHAT = new RuntimeToolContext(RuntimeToolContext.CHAT, 1000000, 1000001);
 
     record Proposal(String action, List<String> tables, BigDecimal amount) implements ToolProposal {
         @Override
@@ -53,11 +56,11 @@ public class ToolProposalsTest {
     }
 
     private static IToolProposalProvider proposing(String tool, ToolProposal proposal) {
-        return (ctx, toolName, arguments, result) -> tool.equals(toolName) ? Optional.of(proposal) : Optional.empty();
+        return (ctx, call, toolName, arguments, result) -> tool.equals(toolName) ? Optional.of(proposal) : Optional.empty();
     }
 
     private static Optional<ToolProposals.Offer> find(List<IToolProposalProvider> providers, String tool) {
-        return ToolProposals.find(providers, new ExecutionGuard(), new Properties(), tool, "{}", "{}");
+        return ToolProposals.find(providers, new ExecutionGuard(), new Properties(), CHAT, tool, "{}", "{}");
     }
 
     @Test
@@ -124,7 +127,7 @@ public class ToolProposalsTest {
 
     @Test
     void aProviderThatFailsDoesNotHideTheOthers() {
-        IToolProposalProvider failing = (ctx, toolName, arguments, result) -> {
+        IToolProposalProvider failing = (ctx, call, toolName, arguments, result) -> {
             throw new IllegalStateException("broken");
         };
         Proposal proposal = new Proposal("SAVE", List.of("R_Request"), null);

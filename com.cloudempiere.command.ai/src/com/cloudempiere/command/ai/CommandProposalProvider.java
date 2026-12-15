@@ -24,6 +24,7 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 import com.cloudempiere.ai.provider.langchain4j.tools.IToolProposalProvider;
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposal;
 import com.cloudempiere.command.CommandContext;
 import com.cloudempiere.command.CommandResult;
@@ -37,7 +38,8 @@ import com.cloudempiere.command.UserError;
  * The Apply button of a command tool (AI ADR-064 decision 2, CLD-3167). A command tool validates only; when the
  * validation succeeded, this turns the call into a proposal whose {@link ToolProposal#apply} dispatches the same draft
  * in {@link Mode#APPLY} on the chat channel for the person who clicks, with no AI actor (ADR-136 *Amendment
- * 2026-12-14*: the dispatcher refuses APPLY by an AI actor). The dispatcher checks the person's role again then, so a
+ * 2026-12-14*: the dispatcher refuses APPLY by an AI actor) and the chat's AI user as the one that prepared it (ADR-136
+ * *Amendment 2026-12-15: prepared by*). The dispatcher checks the person's role again then, so a
  * button shown earlier gives no right the person does not have.
  */
 @Component(service = IToolProposalProvider.class, immediate = true)
@@ -70,7 +72,8 @@ public class CommandProposalProvider implements IToolProposalProvider {
     }
 
     @Override
-    public Optional<ToolProposal> propose(Properties ctx, String toolName, String arguments, String result) {
+    public Optional<ToolProposal> propose(Properties ctx, RuntimeToolContext call, String toolName, String arguments,
+            String result) {
         if (registry == null || dispatcher == null || toolName == null || result == null)
             return Optional.empty();
         Optional<ICommand> command = registry.list().stream()
@@ -83,7 +86,8 @@ public class CommandProposalProvider implements IToolProposalProvider {
         if (plan == null)
             return Optional.empty();
         String draft = arguments == null || arguments.isBlank() ? "{}" : arguments;
-        return Optional.of(new CommandProposal(command.get(), draft, plan));
+        int preparedBy = call == null ? 0 : call.aiUserId();
+        return Optional.of(new CommandProposal(command.get(), draft, plan, preparedBy));
     }
 
     /** The plan of a successful validation; null for errors, a refusal or a result that is not a command's. */
@@ -104,11 +108,13 @@ public class CommandProposalProvider implements IToolProposalProvider {
         private final ICommand command;
         private final String draft;
         private final JSONObject plan;
+        private final int preparedBy;
 
-        CommandProposal(ICommand command, String draft, JSONObject plan) {
+        CommandProposal(ICommand command, String draft, JSONObject plan, int preparedBy) {
             this.command = command;
             this.draft = draft;
             this.plan = plan;
+            this.preparedBy = preparedBy;
         }
 
         String draft() {
@@ -139,7 +145,7 @@ public class CommandProposalProvider implements IToolProposalProvider {
         @Override
         public Outcome apply(Properties ctx) {
             CommandResult result = CallerContext.call(ctx, () -> dispatcher.dispatch(command.name(), Mode.APPLY,
-                    CommandContext.CHANNEL_CHAT, draft, ctx, NO_ACTOR));
+                    CommandContext.CHANNEL_CHAT, draft, ctx, NO_ACTOR, preparedBy));
             return outcome(command, result);
         }
     }

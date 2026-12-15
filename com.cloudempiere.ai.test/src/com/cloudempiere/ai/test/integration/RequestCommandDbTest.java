@@ -364,7 +364,7 @@ class RequestCommandDbTest extends AbstractTestCase {
         int before = requests();
 
         Optional<ToolProposal> proposal = new CommandProposalProvider(registry, dispatcher).propose(ctx,
-                "request_create", draft, toolResult);
+                CHAT, "request_create", draft, toolResult);
 
         assertThat(proposal).as(toolResult).isPresent();
         assertThat(requests()).as("the button alone saves nothing").isEqualTo(before);

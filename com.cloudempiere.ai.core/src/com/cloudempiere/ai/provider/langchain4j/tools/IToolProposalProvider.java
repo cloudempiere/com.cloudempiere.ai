@@ -25,10 +25,12 @@ public interface IToolProposalProvider {
 
     /**
      * @param ctx       the person's context
+     * @param call      the channel and the AI user of the call; the AI user is recorded as having prepared the change
      * @param toolName  the tool the model called
      * @param arguments the arguments it called it with (JSON)
      * @param result    what the tool returned
      * @return the proposal; empty when the call prepared nothing to apply (another tool, a failed validation)
      */
-    Optional<ToolProposal> propose(Properties ctx, String toolName, String arguments, String result);
+    Optional<ToolProposal> propose(Properties ctx, RuntimeToolContext call, String toolName, String arguments,
+            String result);
 }

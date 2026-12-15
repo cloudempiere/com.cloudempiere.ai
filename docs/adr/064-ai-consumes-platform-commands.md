@@ -257,10 +257,13 @@ Decision 2 as built; where it differs from the text above, this amendment holds:
   draft then fails validation loses it, so an answer has one Apply per tool, for the draft the model ended with. After a save the card shows "Saved: <document number>" and an Open button; after a
   refusal it shows the reason and Apply stays available. The card is not kept with the chat history: reopening the chat
   shows the answer without the button.
-- **No AI actor.** The click dispatches the validated draft in `APPLY` on the `chat` channel for the person, with actor
-  0, not the AI user: workspace ADR-136 *Amendment 2026-12-14* has the dispatcher refuse `APPLY` by an AI actor. The
-  dispatcher checks the person's role again then, so a button shown earlier grants nothing. The record's `CreatedBy` is
-  the person; the confirmation item "an audit row with both identities" waits for the command audit (ADR-136).
+- **No AI actor; the AI user is recorded as having prepared it.** The click dispatches the validated draft in `APPLY`
+  on the `chat` channel for the person, with actor 0: workspace ADR-136 *Amendment 2026-12-14* has the dispatcher
+  refuse `APPLY` by an AI actor. The chat's AI user (the provider's `AD_User_ID`) goes with it as `preparedById`
+  (workspace ADR-136 *Amendment 2026-12-15: prepared by*): the dispatcher records it, `preparedBy=` in the server-log
+  line, and acts on nothing in it. So the run keeps both identities as decision 2 and ADR-007 ask, the person as
+  initiator and the AI user as the one that prepared it, though not as actor. The dispatcher checks the person's role
+  again on the click, so a button shown earlier grants nothing. The record's `CreatedBy` is the person.
 - **`ExecutionGuard` is the gate.** It assesses every table the command writes and the strictest result counts. `BLOCK`
   offers no button and says why; `REQUIRE_HUMAN_APPROVAL` offers none either, because the chat has no supervisor
   approval yet; every other result offers the button, so every AI-originated write still needs a click. A command does

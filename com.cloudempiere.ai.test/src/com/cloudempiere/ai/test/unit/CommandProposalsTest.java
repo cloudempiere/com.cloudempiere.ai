@@ -22,6 +22,7 @@ import java.util.Properties;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposal;
 import com.cloudempiere.ai.test.categories.UnitTest;
 import com.cloudempiere.ai.test.unit.CommandToolsTest.Dispatch;
@@ -42,6 +43,8 @@ import com.cloudempiere.command.ai.CommandResults;
 @UnitTest
 public class CommandProposalsTest {
 
+    private static final RuntimeToolContext CHAT = new RuntimeToolContext(RuntimeToolContext.CHAT, 1000000, 1000001);
+
     private static final String DRAFT = "{\"summary\":\"Late delivery\",\"customer\":\"Joe Block\"}";
     private static final String PLAN = "{\"summary\":\"Late delivery\",\"customer\":{\"id\":118,\"value\":\"JoeBlock\","
             + "\"name\":\"Joe Block\"},\"requestType\":{\"id\":100,\"name\":\"Complaint\"},\"priority\":\"medium\"}";
@@ -56,7 +59,7 @@ public class CommandProposalsTest {
     }
 
     private Optional<ToolProposal> propose(String tool, String result) {
-        return provider.propose(new Properties(), tool, DRAFT, result);
+        return provider.propose(new Properties(), CHAT, tool, DRAFT, result);
     }
 
     @Test
@@ -93,16 +96,17 @@ public class CommandProposalsTest {
     }
 
     @Test
-    void applyDispatchesTheSameDraftForThePersonOnTheChat() {
+    void applyDispatchesTheSameDraftForThePersonOnTheChatPreparedByTheAiUser() {
         Properties ctx = new Properties();
-        ToolProposal proposal = propose("request_create", validated(CommandResult.ok(PLAN))).orElseThrow();
+        ToolProposal proposal = provider.propose(ctx, CHAT, "request_create", DRAFT,
+                validated(CommandResult.ok(PLAN))).orElseThrow();
         dispatcher.result = CommandResult.ok(new JSONObject(PLAN).put("id", 1000042).put("documentNo", "10042")
             .toString());
 
         ToolProposal.Outcome outcome = proposal.apply(ctx);
 
         assertThat(dispatcher.calls).containsExactly(
-                new Dispatch("request.create", Mode.APPLY, CommandContext.CHANNEL_CHAT, DRAFT, ctx, 0));
+                new Dispatch("request.create", Mode.APPLY, CommandContext.CHANNEL_CHAT, DRAFT, ctx, 0, 1000001));
         assertThat(outcome).isEqualTo(new ToolProposal.Outcome(true, "Saved: 10042", "R_Request", 1000042));
     }
 

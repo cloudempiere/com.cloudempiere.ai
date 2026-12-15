@@ -13,6 +13,7 @@
  *****************************************************************************/
 package com.cloudempiere.ai.component;
 
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.AIAccessDeniedException;
 import com.cloudempiere.ai.settings.AISettings;
 import java.text.SimpleDateFormat;
@@ -1194,6 +1195,9 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 		final AIChatStreamingMessage streamingMsg = new AIChatStreamingMessage(sessionCtx, getUuid(),
 				chat != null ? chat.getCM_Chat_ID() : 0);
 		currentStreamingMessage = streamingMsg;
+		// the AI user of the provider prepared what the person applies from this answer (AI ADR-064 decision 2)
+		streamingMsg.setToolContext(new RuntimeToolContext(RuntimeToolContext.CHAT, provider.getAIG_Provider_ID(),
+				Math.max(provider.getAD_User_ID(), 0)));
 
 		// Transition to WAITING_FOR_LLM state (CLD-1704 - State Management)
 		// Request sent to AI, waiting for first token
