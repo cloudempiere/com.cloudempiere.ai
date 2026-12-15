@@ -1,686 +1,336 @@
-# ADR-023: OCR Invoice Processing Use Case
+# ADR-023: Vendor Invoice Inbox and OCR Invoice Processing
 
-**Status**: Proposed
-**Date**: 2025-12-03
-**Deciders**: Cloudempiere AI Team
-**Phase**: 3 (Future)
-**Related**: [ADR-002](002-langchain4j-strategic-adoption.md), [ADR-009](009-domain-boundaries-agent-scope.md), [MVP Documentation](../iDempiere-AI-Assistant-MVP-Documentation.md)
+## Status
 
-## Context
+Proposed, rewritten 2026-12-15 (CLD-3176) to the plan of the Linear project
+[Vendor invoice inbox](https://linear.app/cloudempiere/project/vendor-invoice-inbox-every-received-invoice-to-a-draft-ap-invoice-e1e319886413)
+(P-CLD-76). The decisions below were agreed with the project lead on 2026-12-15; two points are still open
+(see *Open points*). Milestone 1, the command and the chat card, is built (CLD-3176: cloudempiere/iDempiereCLDE#7734
+and cloudempiere/com.cloudempiere.ai#128); the rest is not.
 
-### Problem Statement
+The version of 2025-12-03 (a vision model reads the invoice, `InvoiceExtractionAgent`, `InvoiceMatchingAgent`,
+`AIInvoiceCreator`, creation above a confidence level) is replaced: see *What changed from the 2025 version*.
 
-Invoice processing is manual and error-prone:
-- Vendor invoices arrive as PDFs, scans, or images
-- Data entry takes 5-15 minutes per invoice
-- Human errors in amounts, dates, vendor matching
-- No automatic validation against PO or receipt
-- Backlog builds up, delaying payments and discounts
+## Date
 
-### Business Value
+2025-12-03 (proposed), 2026-12-15 (rewritten)
 
-| Metric | Current | Target | Impact |
-|--------|---------|--------|--------|
-| Invoice processing time | 5-15 min | <1 min | 90% reduction |
-| Data entry errors | 2-5% | <0.5% | 80% fewer errors |
-| Invoice backlog | Days | Hours | Cash flow improvement |
-| Early payment discount capture | 40% | 80% | Cost savings |
+## Deciders
 
-### Technology Landscape
+Cloudempiere AI Team, project lead of P-CLD-76
 
-Modern AI provides multiple approaches:
-- **Vision LLMs**: Claude 3.5, GPT-4V can read invoice images directly
-- **Specialized OCR**: AWS Textract, Google Document AI
-- **Hybrid**: OCR extraction + LLM interpretation
+## Related
+
+- [ADR-064](064-ai-consumes-platform-commands.md): the AI consumes platform commands; workspace ADR-136 (command layer)
+- [ADR-014](014-guardrails-and-safety.md): `ExecutionGuard`
+- [ADR-065](065-usage-recording-per-request.md): usage recorded per request
+- [ADR-069](069-ai-settings-in-one-place.md): tenant isolation on other threads
+- Workspace ADR-128 (queue framework), ADR-131 (SK e-invoicing: received Peppol invoices, CLD-2638)
+- CLD-2797: the generic document vault over the DMS
+
+## Context and Problem Statement
+
+Vendor invoices arrive as Peppol XML, as PDF files, as scans and as photos. Typing one takes 5 to 15 minutes, and a
+large one (many pages, hundreds of lines) much longer. Every one of them must end as a draft AP invoice that a person
+checks and completes.
+
+Since the 2025 version of this ADR, the received-invoice flow of SK e-invoicing (CLD-2638) was built in
+`iDempiereCLDE/capabilities/com.cloudempiere.einvoice`:
+
+| Part | Class | What it does |
+|------|-------|--------------|
+| Inbox | `PeppolInboundSender`, the inbound queue | Polling, duplicates, states `RC` received, `MA` waits for a person, `IM` AP invoice created |
+| Document | `ubl.UblDocument`, `UblParser` | The parsed invoice: parties, totals, tax subtotals, lines |
+| Matching | `InboundMatcher`, `ApInvoicePlan` | A pure plan: supplier, product, tax, unit; exact matches only, the rest flagged per line |
+| Creation | `ApInvoiceFromEInvoice` | A draft AP invoice in one transaction, idempotent, closes the message |
+| Preview | `PeppolInboundPresenter` | `files()`, `content()`, `warnings()` for the queue monitor |
+
+The 2025 design would have built a second matcher and a second creator inside the AI plugin, with fuzzy name matching
+and its own write path. ADR-064 forbids the write path: every write goes through a command, and the AI may only
+validate.
+
+So the question is no longer "how does the AI create an invoice from a picture". It is: **how does every received
+invoice, whatever way it came in, reach the one flow that exists, and what is the AI's part in it.**
+
+## Decision Drivers
+
+- One flow for every way in: one inbox, one document type, one matcher, one creator.
+- The AI does not write (ADR-064). A person presses Apply.
+- Large invoices must work: 20 pages, 300 lines.
+- Reuse: the queue, `UblDocument`, the matcher, the creator, the document vault and Tika exist.
+- A specialised reader is cheaper and more exact on amounts than a general model; the model is for what is left.
 
 ## Decision
 
-Implement an **OCR Invoice Processing** feature using Vision LLM (Claude) with fallback to structured OCR, enabling automatic extraction and matching of vendor invoice data.
+### 1. One inbox for every way in
 
-### Architecture
+The queue framework (ADR-128) is the inbox: Peppol invoices arrive in the Peppol queues, every other document in a
+"Document inbox" queue (see *Setup at System, data per tenant*). A document enters it from:
+
+- **gateways:** Peppol, an e-mail inbox, SFTP or an API;
+- **the AI chat:** a person drops a PDF, an XML file or a photo;
+- **the DMS:** an upload, or a watched "Inbox" folder.
+
+One queue message per document. Duplicates are found by file hash, and by supplier plus invoice number once known.
+
+**Setup at System, data per tenant**, as Peppol does it:
+
+| At System, once | Per tenant |
+|-----------------|------------|
+| The DMS content type and its attribute set | The files in the DMS |
+| The integration "Document inbox" | The queue and its messages |
+| The program: read, match, create the draft | On or off, the default charge, the roles with access; OCR has its own switch |
+
+The queue is never a System queue: the worker runs in the context of the queue's tenant, so a System queue would look
+for suppliers and products in the wrong tenant. OCR is switched on separately because it costs money per page and sends
+the invoice to AWS. The inbox starts with vendor invoices only; the integration has a general name so that other
+document types can follow.
+
+### 2. Storage
+
+- Peppol XML stays in the e-invoice vault (`EInvoiceVaultKind.RECEIVED_XML`), the legal archive of e-invoice XML.
+- Every other file goes to the generic document vault `IDocumentVault` (`com.cloudempiere.dms.api.vault`, implemented
+  by `DmsDocumentVault`, CLD-2797), under its own DMS content type (for example `VENDOR_INVOICE_INBOX`),
+  defined at System, with its own attribute set. The file is linked to the queue message, later to the AP invoice.
+- The first attributes have the names and types of the e-invoice attribute set where they exist: `C_BPartner_ID`
+  (search field), `SupplierName`, `SupplierDic`, `InvoiceNumber`, `IssueDate`, `DueDate`, `Currency`, `GrandTotal`. More
+  are added to the attribute set later, without a new column. The vault stores every fact whose name is in the set and
+  ignores the others, so a new attribute fills itself only when the reader already delivers a fact of that name.
+- The lines are not stored in the DMS; they are in the `UblDocument`.
+- No new vault. The e-invoice vault is never used for files that are not Peppol XML.
+
+### 3. Reading: every way in produces the same `UblDocument`
+
+| Input | Reader |
+|-------|--------|
+| XML (UBL; ISDOC when a parser exists) | Parsed, no model |
+| PDF with a text layer | Tika, already in the DMS (`com.logilite.dms.tika`, `AutoDetectParser`, no OCR) |
+| Scan or photo | AWS Textract `AnalyzeExpense`; for many pages the asynchronous `StartExpenseAnalysis` |
+| What the reader left empty | Claude fills the gaps, page by page |
+
+The readers fill `UblDocument`, the type Peppol XML is read into. Matching, review and creation do not know where
+the invoice came from. A confidence per field is kept with the message, so the review can mark fields "to check".
+
+Reading runs on the queue worker, never in the chat request.
+
+### 4. Matching and creation reuse the e-invoice code
+
+`InboundMatcher` and `ApInvoicePlan` make the plan; `ApInvoiceFromEInvoice` creates the draft. Matches are exact
+(tax ID, vendor product number, GTIN, search key, tax category and rate, UN/ECE unit); what does not match exactly is
+flagged for the person, never guessed. The plan checks that lines plus tax equal the supplier's total.
+
+`I_Invoice` and the Import Invoice process are not used.
+
+### 5. The AI's part: the command `invoice.importVendor`
+
+The command follows ADR-064 and workspace ADR-136, as `request.create` does (CLD-3167):
+
+- **`VALIDATE`**: the plan for one `MA` message with the person's edits applied, the total check, the duplicate
+  check. The AI may call it.
+- **`APPLY`**: runs `ApInvoiceFromEInvoice`. A button for the person, gated by `ExecutionGuard`, which gets the
+  invoice amount. The AI can't call it. It runs as the person; the AI user is recorded as the one that prepared it.
+- The chat card, the review form and REST all use this one command.
+
+The command lives in the e-invoice capability, not in the AI plugin: the plan and the creator are not exported from
+that bundle, and the AI plugin reaches commands only through the bridge (`CommandProposalProvider`).
+
+It is in the package `peppol` for now and lists only messages received from the Peppol network. When the document inbox
+adds a second source, listing, matching, the edits and the creation of the draft move to a neutral package of the same
+bundle, and `peppol` keeps only the network. The name of the command does not change.
+
+`ApInvoiceFromEInvoice.create` took the message and a supplier override only. The command extends it to take the
+person's edits per line: product, charge, tax and unit.
+
+### 6. No callouts
+
+A command has no UI field, so callouts do not run. Defaults come from the plan and the model classes. Model
+validators and document events run when the person completes the invoice.
+
+### 7. The invoice stays a draft
+
+Nothing is completed automatically, at any confidence. A person completes the draft in the Invoice (Vendor) window.
+
+### 8. Review: our own components
+
+The review form (PDF next to the header and a grid of lines, a mark per field, the total check) is a ZK form of our
+own. The DocuFlow screen shown on 2026-12-15 was an example of the layout only; none of its code is used.
+
+The header fields come from the attribute set of the content type, used as a schema: label, type, reference, mandatory
+and order. A new attribute appears in the form without code. The DMS already builds fields this way
+(`WDLoadASIPanel` in `com.logilite.dms`), with translated labels.
+
+- The grid of lines is not part of the schema: lines are not attributes.
+- Attributes that are also invoice data (supplier, number, dates, currency, total) have one source, the `UblDocument`
+  with the person's edits; the attribute is a copy for search. Any other attribute is kept with the file in the DMS and
+  does not reach the invoice unless it is mapped to an invoice column.
+- The values read from a Peppol XML are shown read-only: the XML is the legal record. The person still picks the
+  business partner.
+- The same schema can tell the reader which fields to look for (milestone 4), so that a new attribute is also filled.
+
+### 9. Large invoices
+
+- Reading and matching run on the queue worker. The chat card is available when the message reaches `MA`.
+- The model gets a summary (supplier, totals, "312 lines, 7 to check"), never all the lines. The plan stays on the
+  server.
+- Edits name lines or ranges: "line 14 is product X", "charge Freight for lines 200–240".
+- The review grid pages, filters "to check" and edits in bulk by vendor product code.
+- Apply writes the invoice and all lines in one transaction. When it fails nothing is left and the message stays
+  in `MA`.
+- `ExecutionGuard` gets the amount. Its limit of 10 000 stays: from there the chat has no Apply button, and the person
+  creates the invoice from the queue monitor. There are few such invoices.
+
+## Flow
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
-│                    Invoice Upload                                     │
-│  ┌──────────────────────────────────────────────────────────────────┐│
-│  │  Drop Zone: PDF, PNG, JPG, TIFF                                  ││
-│  │  Email Import: Attachments from vendor emails                    ││
-│  │  Batch Upload: Multiple invoices at once                         ││
-│  └──────────────────────────────────────────────────────────────────┘│
-└───────────────────────────────┬──────────────────────────────────────┘
-                                │
-                                ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│                    Document Preprocessor                              │
-│  ┌────────────────────────────────────────────────────────────────┐  │
-│  │ Processing:                                                     │  │
-│  │   - PDF to image conversion (if needed)                         │  │
-│  │   - Image quality enhancement                                   │  │
-│  │   - Multi-page handling                                         │  │
-│  │   - Orientation correction                                      │  │
-│  │   - Resolution normalization                                    │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-└───────────────────────────────┬──────────────────────────────────────┘
-                                │
-                                ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│                    InvoiceExtractionAgent (Vision LLM)                │
-│  ┌────────────────────────────────────────────────────────────────┐  │
-│  │ LangChain4j AiServices with Vision:                             │  │
-│  │   - ChatLanguageModel (Claude 3.5 Sonnet with vision)           │  │
-│  │   - System prompt: Invoice extraction specialist                │  │
-│  │   - Image input: Invoice document                               │  │
-│  │   - Output: Structured invoice data                             │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-└───────────────────────────────┬──────────────────────────────────────┘
-                                │
-                                ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│                    Extracted Invoice Data                             │
-│  {                                                                    │
-│    "vendor_name": "ABC Supplies GmbH",                               │
-│    "vendor_tax_id": "DE123456789",                                   │
-│    "invoice_number": "INV-2025-001234",                              │
-│    "invoice_date": "2025-01-15",                                     │
-│    "due_date": "2025-02-15",                                         │
-│    "currency": "EUR",                                                │
-│    "subtotal": 1000.00,                                              │
-│    "tax_amount": 190.00,                                             │
-│    "total_amount": 1190.00,                                          │
-│    "line_items": [...],                                              │
-│    "po_reference": "PO-2025-000789",                                 │
-│    "confidence": 0.95                                                │
-│  }                                                                    │
-└───────────────────────────────┬──────────────────────────────────────┘
-                                │
-                                ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│                    InvoiceMatchingAgent                               │
-│  ┌────────────────────────────────────────────────────────────────┐  │
-│  │ Matching Logic:                                                 │  │
-│  │   - Vendor lookup by name/tax ID                                │  │
-│  │   - PO matching by reference                                    │  │
-│  │   - Receipt matching (3-way match)                              │  │
-│  │   - Price/quantity validation                                   │  │
-│  │   - Duplicate detection                                         │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-└───────────────────────────────┬──────────────────────────────────────┘
-                                │
-                                ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│                    Validation & Review                                │
-│  ┌────────────────────────────────────────────────────────────────┐  │
-│  │ Confidence Routing:                                             │  │
-│  │   - HIGH (>0.95): Auto-create draft invoice                     │  │
-│  │   - MEDIUM (0.80-0.95): Create with review flag                 │  │
-│  │   - LOW (<0.80): Manual review required                         │  │
-│  │                                                                  │  │
-│  │ Validation Checks:                                              │  │
-│  │   - Math verification (lines sum to total)                      │  │
-│  │   - Tax calculation check                                       │  │
-│  │   - Duplicate invoice detection                                 │  │
-│  │   - Vendor credit limit                                         │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-└───────────────────────────────┬──────────────────────────────────────┘
-                                │
-                                ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│                    C_Invoice (Draft)                                  │
-│  - Vendor invoice auto-populated                                     │
-│  - Lines matched to PO/Receipt                                       │
-│  - Original PDF attached                                             │
-│  - AI extraction metadata stored                                     │
-│  - Ready for approval workflow                                       │
-└──────────────────────────────────────────────────────────────────────┘
+ A. GATEWAYS                 B. CHAT DROP                  C. DMS UPLOAD
+ Peppol ───────────┐         AI chat panel                 DMS window / folder
+ e-mail inbox ─────┤         drop PDF / XML / photo        "Inbox" (watched folder)
+ SFTP / API ───────┤                │                               │
+                   ▼                ▼                               ▼
+ 1. STORE   Peppol XML → e-invoice vault (RECEIVED_XML, as today)
+            every other file → document vault (IDocumentVault),
+            DMS content type VENDOR_INVOICE_INBOX
+                                          ▼
+ 2. INBOX   inbound queue message: RC received → MA waits for a person → IM created
+                                          ▼  queue worker, in the background
+ 3. READ    XML ──────────────► parser
+            PDF with text ────► Tika              ──► Claude fills gaps ──► UblDocument
+            scan / photo ─────► Textract AnalyzeExpense
+                                          ▼
+ 4. MATCH   InboundMatcher + ApInvoicePlan: exact matches, the rest flagged per line;
+            check: lines + tax = the supplier's total
+                          ▼                               ▼
+ 5a. REVIEW FORM (ZK, ours)                 5b. CHAT
+     PDF │ header + lines grid                  card: supplier, totals, "312 lines, 7 to check"
+                          └──── both change the same draft ────┘
+                                          ▼
+ 6. COMMAND invoice.importVendor
+    VALIDATE  plan + the person's edits, totals, duplicates            (the AI may call)
+    APPLY     ApInvoiceFromEInvoice: draft AP invoice, one transaction (the person only)
+    gate      ExecutionGuard on the amount
+                                          ▼
+ 7. INVOICE (VENDOR) WINDOW: the draft; a person checks and completes it
 ```
 
-### System Prompt (Vision Extraction)
-
-```
-You are an expert invoice data extraction system.
-
-TASK: Extract all relevant data from this invoice image.
-
-OUTPUT FORMAT (JSON only):
-{
-  "vendor": {
-    "name": "Full company name",
-    "address": "Full address",
-    "tax_id": "VAT/Tax ID number",
-    "phone": "Phone if visible",
-    "email": "Email if visible",
-    "bank_account": "IBAN or account number if visible"
-  },
-  "invoice": {
-    "number": "Invoice number/ID",
-    "date": "YYYY-MM-DD",
-    "due_date": "YYYY-MM-DD",
-    "po_reference": "PO number if referenced",
-    "delivery_note": "Delivery note number if referenced"
-  },
-  "amounts": {
-    "currency": "EUR/USD/etc",
-    "subtotal": 0.00,
-    "discount": 0.00,
-    "tax_rate": 19.0,
-    "tax_amount": 0.00,
-    "shipping": 0.00,
-    "total": 0.00
-  },
-  "line_items": [
-    {
-      "line_number": 1,
-      "description": "Item description",
-      "sku": "SKU if present",
-      "quantity": 0.0,
-      "unit": "PCS/KG/etc",
-      "unit_price": 0.00,
-      "line_total": 0.00,
-      "tax_rate": 19.0
-    }
-  ],
-  "payment": {
-    "terms": "Net 30/etc",
-    "discount_terms": "2% 10 Net 30 if present",
-    "payment_method": "Bank transfer/etc"
-  },
-  "metadata": {
-    "language": "de/en/etc",
-    "confidence": 0.0-1.0,
-    "extraction_notes": ["Note 1", "Note 2"],
-    "unclear_fields": ["field1", "field2"]
-  }
-}
-
-EXTRACTION RULES:
-
-1. Numbers:
-   - Use decimal point (1234.56) not comma for amounts
-   - Preserve original precision
-   - Parse European format (1.234,56) correctly
-
-2. Dates:
-   - Convert all dates to YYYY-MM-DD format
-   - Handle European (DD.MM.YYYY) and US (MM/DD/YYYY) formats
-
-3. Tax:
-   - Identify tax rate from invoice
-   - Calculate expected tax if not shown
-   - Flag if calculation doesn't match
-
-4. Line Items:
-   - Extract all visible line items
-   - Match quantity × price = line total
-   - Flag any math discrepancies
-
-5. References:
-   - Look for PO numbers (PO-, Purchase Order, Bestellung)
-   - Look for delivery notes (DN-, Lieferschein)
-   - Look for contract references
-
-6. Confidence:
-   - 0.95+: All fields clear and consistent
-   - 0.80-0.94: Minor ambiguity or unclear fields
-   - 0.60-0.79: Multiple unclear fields
-   - <0.60: Poor quality, manual review needed
-
-7. Languages:
-   - German: Rechnung, Rechnungsnummer, MwSt, Netto, Brutto
-   - French: Facture, Numéro de facture, TVA, HT, TTC
-   - Spanish: Factura, Número de factura, IVA
-   - English: Invoice, Invoice Number, Tax, Net, Gross
-```
-
-### Agent Definition
-
-```java
-package com.cloudempiere.ai.agent.invoice;
-
-@Agent(
-    name = "InvoiceExtractionAgent",
-    domain = "PURCHASING",
-    riskLevel = RiskLevel.MEDIUM
-)
-public interface InvoiceExtractionAgent {
-
-    @SystemMessage(fromResource = "prompts/invoice-extraction.txt")
-    ExtractedInvoice extractFromImage(
-        @UserMessage String instructions,
-        @V Image invoiceImage
-    );
-
-    @SystemMessage(fromResource = "prompts/invoice-extraction.txt")
-    List<ExtractedInvoice> extractFromMultiPage(
-        @UserMessage String instructions,
-        @V List<Image> pages
-    );
-}
-
-@Agent(
-    name = "InvoiceMatchingAgent",
-    domain = "PURCHASING",
-    riskLevel = RiskLevel.LOW
-)
-public interface InvoiceMatchingAgent {
-
-    @SystemMessage(fromResource = "prompts/invoice-matching.txt")
-    MatchingResult matchInvoice(
-        @MemoryId String sessionId,
-        @UserMessage String extractedInvoiceJson
-    );
-}
-
-public record ExtractedInvoice(
-    @Description("Vendor information") VendorInfo vendor,
-    @Description("Invoice header") InvoiceHeader invoice,
-    @Description("Monetary amounts") InvoiceAmounts amounts,
-    @Description("Line items") List<InvoiceLineItem> line_items,
-    @Description("Payment terms") PaymentInfo payment,
-    @Description("Extraction metadata") ExtractionMetadata metadata
-) {}
-
-public record VendorInfo(
-    String name,
-    String address,
-    String tax_id,
-    String phone,
-    String email,
-    String bank_account
-) {}
-
-public record InvoiceHeader(
-    String number,
-    LocalDate date,
-    LocalDate due_date,
-    String po_reference,
-    String delivery_note
-) {}
-
-public record InvoiceAmounts(
-    String currency,
-    BigDecimal subtotal,
-    BigDecimal discount,
-    BigDecimal tax_rate,
-    BigDecimal tax_amount,
-    BigDecimal shipping,
-    BigDecimal total
-) {}
-
-public record InvoiceLineItem(
-    int line_number,
-    String description,
-    String sku,
-    BigDecimal quantity,
-    String unit,
-    BigDecimal unit_price,
-    BigDecimal line_total,
-    BigDecimal tax_rate
-) {}
-
-public record MatchingResult(
-    @Description("Matched vendor") Integer C_BPartner_ID,
-    @Description("Matched PO") Integer C_Order_ID,
-    @Description("Matched receipts") List<Integer> M_InOut_IDs,
-    @Description("Match confidence") double confidence,
-    @Description("Match issues") List<String> issues,
-    @Description("Suggested actions") List<String> actions
-) {}
-```
-
-### Boundaries (per ADR-009)
-
-```yaml
-Agent: InvoiceExtractionAgent
-Domain: PURCHASING
-Risk Level: MEDIUM
-
-Data Access:
-  Read Tables:
-    - C_BPartner (vendor lookup)
-    - C_BPartner_Location (addresses)
-    - C_Order (PO matching)
-    - C_OrderLine (line matching)
-    - M_InOut (receipt matching)
-    - M_InOutLine (receipt line matching)
-    - M_Product (product lookup)
-    - C_Invoice (duplicate detection)
-    - C_Currency (currency handling)
-    - C_Tax (tax rate lookup)
-
-  Write Tables:
-    - C_Invoice (create draft only)
-    - C_InvoiceLine (create with invoice)
-    - Attachment storage (original PDF)
-
-  Forbidden Tables:
-    - C_Payment (payment processing)
-    - C_BankAccount (bank details)
-    - Pricing/discount tables
-    - AD_User credentials
-
-Organizational:
-  - Respects AD_Role access
-  - Vendor filtered by AD_Org_ID
-  - PO/Receipt matching within org
-
-Token Limits:
-  Max Tokens/Request: 15,000 (vision + extraction)
-  Max Pages/Invoice: 10
-
-Cost:
-  Daily Budget: $200
-  Cost per Invoice: ~$0.15 (estimated with vision)
-
-Performance:
-  Response Time: <10 seconds (single page)
-  Batch Throughput: 20 invoices/hour
-```
-
-### Invoice Matching Service
-
-```java
-public class InvoiceMatchingService {
-
-    /**
-     * Match extracted invoice to iDempiere entities
-     */
-    public MatchingResult match(ExtractedInvoice extracted) {
-        MatchingResult result = new MatchingResult();
-
-        // 1. Vendor matching
-        MBPartner vendor = matchVendor(extracted.vendor());
-        if (vendor != null) {
-            result.setC_BPartner_ID(vendor.getC_BPartner_ID());
-            result.addConfidence(0.3);
-        } else {
-            result.addIssue("Vendor not found: " + extracted.vendor().name());
-            result.addAction("Create new vendor or select manually");
-        }
-
-        // 2. PO matching
-        if (extracted.invoice().po_reference() != null) {
-            MOrder po = matchPO(extracted.invoice().po_reference(), vendor);
-            if (po != null) {
-                result.setC_Order_ID(po.getC_Order_ID());
-                result.addConfidence(0.3);
-
-                // 3. Line matching
-                matchLines(extracted.line_items(), po, result);
-            } else {
-                result.addIssue("PO not found: " + extracted.invoice().po_reference());
-            }
-        }
-
-        // 4. Receipt matching (3-way match)
-        if (result.getC_Order_ID() != null) {
-            List<MInOut> receipts = findMatchingReceipts(result.getC_Order_ID());
-            result.setM_InOut_IDs(receipts.stream()
-                .map(MInOut::getM_InOut_ID)
-                .collect(toList()));
-            if (!receipts.isEmpty()) {
-                result.addConfidence(0.2);
-            }
-        }
-
-        // 5. Duplicate detection
-        if (isDuplicate(extracted, vendor)) {
-            result.addIssue("Possible duplicate invoice");
-            result.setConfidence(0.0);  // Force manual review
-        }
-
-        // 6. Amount validation
-        validateAmounts(extracted, result);
-
-        return result;
-    }
-
-    private MBPartner matchVendor(VendorInfo vendorInfo) {
-        // Try tax ID first (most reliable)
-        if (vendorInfo.tax_id() != null) {
-            MBPartner vendor = new Query(ctx, MBPartner.Table_Name,
-                "TaxID=? AND IsVendor='Y' AND IsActive='Y'", null)
-                .setParameters(vendorInfo.tax_id())
-                .first();
-            if (vendor != null) return vendor;
-        }
-
-        // Try name matching (fuzzy)
-        return new Query(ctx, MBPartner.Table_Name,
-            "LOWER(Name) LIKE ? AND IsVendor='Y' AND IsActive='Y'", null)
-            .setParameters("%" + vendorInfo.name().toLowerCase() + "%")
-            .first();
-    }
-
-    private boolean isDuplicate(ExtractedInvoice extracted, MBPartner vendor) {
-        if (vendor == null) return false;
-
-        return new Query(ctx, MInvoice.Table_Name,
-            "C_BPartner_ID=? AND DocumentNo=? AND IsSOTrx='N'", null)
-            .setParameters(vendor.getC_BPartner_ID(), extracted.invoice().number())
-            .match();
-    }
-}
-```
-
-### Invoice Creator
-
-```java
-public class AIInvoiceCreator {
-
-    /**
-     * Create draft invoice from extraction
-     */
-    public MInvoice createDraftInvoice(ExtractedInvoice extracted,
-                                        MatchingResult matching) {
-        MInvoice invoice = new MInvoice(ctx, 0, trxName);
-
-        // Header
-        invoice.setIsSOTrx(false);  // Vendor invoice
-        invoice.setC_DocTypeTarget_ID(getAPInvoiceDocType());
-
-        if (matching.getC_BPartner_ID() != null) {
-            invoice.setC_BPartner_ID(matching.getC_BPartner_ID());
-        }
-
-        invoice.setDocumentNo(extracted.invoice().number());
-        invoice.setDateInvoiced(Timestamp.valueOf(
-            extracted.invoice().date().atStartOfDay()));
-        invoice.setDateAcct(invoice.getDateInvoiced());
-
-        // Currency
-        MCurrency currency = MCurrency.get(ctx,
-            extracted.amounts().currency());
-        if (currency != null) {
-            invoice.setC_Currency_ID(currency.getC_Currency_ID());
-        }
-
-        // PO reference
-        if (matching.getC_Order_ID() != null) {
-            invoice.setC_Order_ID(matching.getC_Order_ID());
-            invoice.setPOReference(extracted.invoice().po_reference());
-        }
-
-        // AI metadata
-        invoice.set_ValueOfColumn("AI_Extracted", true);
-        invoice.set_ValueOfColumn("AI_Confidence",
-            matching.getConfidence());
-        invoice.set_ValueOfColumn("AI_ExtractedAt",
-            Timestamp.valueOf(LocalDateTime.now()));
-
-        invoice.saveEx();
-
-        // Lines
-        for (InvoiceLineItem lineItem : extracted.line_items()) {
-            createInvoiceLine(invoice, lineItem, matching);
-        }
-
-        // Attach original document
-        attachOriginalDocument(invoice);
-
-        // Validate totals
-        validateAndFlag(invoice, extracted);
-
-        return invoice;
-    }
-
-    private void createInvoiceLine(MInvoice invoice,
-                                   InvoiceLineItem lineItem,
-                                   MatchingResult matching) {
-        MInvoiceLine line = new MInvoiceLine(invoice);
-
-        line.setLine(lineItem.line_number() * 10);
-        line.setDescription(lineItem.description());
-        line.setQty(lineItem.quantity());
-        line.setPriceEntered(lineItem.unit_price());
-        line.setPriceActual(lineItem.unit_price());
-
-        // Product matching
-        if (lineItem.sku() != null) {
-            MProduct product = matchProduct(lineItem.sku());
-            if (product != null) {
-                line.setM_Product_ID(product.getM_Product_ID());
-                line.setC_UOM_ID(product.getC_UOM_ID());
-            }
-        }
-
-        // Tax
-        MTax tax = findTax(lineItem.tax_rate());
-        if (tax != null) {
-            line.setC_Tax_ID(tax.getC_Tax_ID());
-        }
-
-        line.saveEx();
-    }
-}
-```
-
-## Implementation Plan
-
-### Phase 1: Vision Extraction (Days 1-5)
-
-| Task | Effort | Owner |
-|------|--------|-------|
-| Document preprocessor (PDF→Image) | 8h | Dev |
-| LangChain4j vision model integration | 8h | Dev |
-| `InvoiceExtractionAgent` with vision | 8h | Dev |
-| System prompt for extraction | 6h | Dev |
-| Multi-page handling | 6h | Dev |
-
-### Phase 2: Matching & Validation (Days 6-10)
-
-| Task | Effort | Owner |
-|------|--------|-------|
-| `InvoiceMatchingService` | 8h | Dev |
-| Vendor matching (tax ID, name) | 4h | Dev |
-| PO/Receipt matching | 8h | Dev |
-| Line item matching | 6h | Dev |
-| Duplicate detection | 4h | Dev |
-| Amount validation | 4h | Dev |
-
-### Phase 3: Invoice Creation (Days 11-14)
-
-| Task | Effort | Owner |
-|------|--------|-------|
-| `AIInvoiceCreator` | 8h | Dev |
-| Draft invoice generation | 6h | Dev |
-| Line creation with matching | 6h | Dev |
-| Document attachment | 4h | Dev |
-| AI metadata storage | 2h | Dev |
-
-### Phase 4: UI & Testing (Days 15-20)
-
-| Task | Effort | Owner |
-|------|--------|-------|
-| Upload UI (drag-drop, email import) | 8h | Dev |
-| Extraction preview/edit screen | 8h | Dev |
-| Batch processing UI | 6h | Dev |
-| Testing with 100 real invoices | 12h | QA |
-| Accuracy measurement | 8h | QA |
-
-### Deliverables
-
-- `InvoiceExtractionAgent.java` (~150 lines)
-- `InvoiceMatchingAgent.java` (~100 lines)
-- `InvoiceMatchingService.java` (~300 lines)
-- `AIInvoiceCreator.java` (~250 lines)
-- `DocumentPreprocessor.java` (~200 lines)
-- `invoice-extraction.txt` (system prompt)
-- `invoice-matching.txt` (system prompt)
-- Invoice upload ZK window
-- Extraction preview dialog
-- Batch processing interface
-
-**Total Effort**: 20 days
-**Risk Level**: High (OCR accuracy, matching complexity)
-
-## Acceptance Criteria
-
-```yaml
-Functional:
-  - [ ] Upload PDF/image invoices
-  - [ ] Extract vendor, amounts, lines
-  - [ ] Match vendor by tax ID or name
-  - [ ] Match PO by reference
-  - [ ] Create draft vendor invoice
-  - [ ] Attach original document
-  - [ ] Batch processing
-
-Non-Functional:
-  - [ ] Extraction accuracy: 95%+ (header fields)
-  - [ ] Line item accuracy: 90%+
-  - [ ] Processing time: <10 seconds/page
-  - [ ] Cost per invoice: <$0.20
-
-Matching:
-  - [ ] Vendor match rate: 90%+
-  - [ ] PO match rate: 85%+ (when referenced)
-  - [ ] Duplicate detection: 99%+
-```
+## Reuse (code read 2026-12-15)
+
+AI plugin rows are from master with PR #127 (the Apply card); the rest is `iDempiereCLDE` master and its sibling
+repositories. The table shows the state before milestone 1.
+
+| Part | Reuse | Change or limit |
+|------|-------|-----------------|
+| Queue core: states, worker, `enqueue` with an idempotency key | As is | |
+| `InboundMatcher`, `ApInvoicePlan` | As is | Work on `UblDocument` only |
+| `ApInvoiceFromEInvoice` | With change | No line edits; accepts only messages of `PeppolInboundSender`; parses the message payload as UBL; takes organisation and charge from the Peppol account |
+| `PeppolInboundSender` | In part | `facts()` and the supplier and duplicate check are generic; polling, receiving and acknowledging are Peppol's. Another way in needs its own sender |
+| Queue monitor | As is | Already creates the AP invoice with a supplier pick; a decision's inputs are only a business partner or a text |
+| PDF preview (`QueueFilePane`) | With change | Package-private in `com.cloudempiere.queue.ui.zk` |
+| Fields from attributes (`WDLoadASIPanel`) | To be checked | Builds and saves the fields of a content type; saves to the DMS only, no mark per field; whether another bundle can use it is not checked |
+| `IDocumentVault` | As is | Links one file to several records; no hash check of its own; the content type must exist |
+| DMS upload hook (`IDMSContentListener.afterStore`) | As is | The folder filter is ours |
+| Tika (`FileContentExtract`) | As is, text only | Takes a `File`; no pages, no OCR; parse errors are only logged |
+| UBL parser | As is | No ISDOC |
+| Command library | As is | |
+| Command bridge and proposal card | With change | The whole plan goes to the model with no size limit; the card shows text lines only; `amount()` is always null; no proposal survives a reload |
+| `ExecutionGuard` | With change | Fixed limits, currency ignored: from 10 000 there is no Apply button, and no supervisor path exists; over 100 affected records is blocked |
+| Usage recording (ADR-065) | As is | For calls through the wrapped `ChatModel` |
+| Mailbox reading (core `EmailSrv`) | With change | Needs a handler that stores and enqueues |
+| Chat file drop, image input to a model, a card that appears later, Textract | Not present | New work |
+
+Two consequences:
+
+- **The payload can stay UBL XML for every way in.** A reader builds a `UblDocument`, `UblWriter` writes it as the
+  message payload, and creation parses it as it does for Peppol. The original file stays in the document vault.
+  `UblWriter` fails with a `NullPointerException` when the seller, the buyer or the totals are missing, so the reader
+  always fills these three, or the writer is changed. To be proven by a round-trip test with incomplete documents before
+  milestone 4.
+- **The guard's input is the invoice, not its lines:** `affectedRecords` is 1, otherwise a large invoice is blocked.
+
+## What the AI plugin builds
+
+Little, and no business logic:
+
+- The chat card for an `MA` message: the proposal card of CLD-3167 (`ToolProposal`, `IToolProposalProvider`,
+  `AIProposalCard`) with the command's summary. In milestone 1 the person asks for the waiting invoices; a card that
+  appears by itself needs a push into the chat, which does not exist.
+- The chat drop: the file goes to the DMS and the queue (milestone 3); the chat answers at once.
+- The gap-filling call for the reader (milestone 4), behind an interface the reader calls, with the cost recorded
+  per request (ADR-065).
+
+Rules that apply: on a worker or tool-callback thread the tenant comes from the message's `AD_Client_ID` or the
+caller's `ctx`, never from `Env.getCtx()` (ADR-069). Logs hold no invoice text.
+
+## Order of work
+
+| Milestone | Issue | Content |
+|-----------|-------|---------|
+| 1. Command over the e-invoice inbox | CLD-3176 | `invoice.importVendor`, edits per line and range, the chat card |
+| 2. Review form | CLD-3177 | The ZK form, paging, bulk edit |
+| 3. Ways in | CLD-3178 | Chat drop and DMS upload into the DMS and the inbox |
+| 4. OCR into `UblDocument` | CLD-3179 | Tika, Textract, Claude for gaps; large scans |
+| 5. E-mail gateway | CLD-3180 | Attachments into the inbox |
+
+Milestone 1 needs no OCR: it works on the Peppol invoices that already wait in `MA`.
+
+## Open points
+
+1. Textract: the cost per page, and the region (eu-west-1), with whether invoice data may leave the tenant's region.
+   Claude vision as the fallback where Textract can't be used.
+
+Also to settle:
+
+2. Where the person's edits live between the chat and the form. In milestone 1 they are a list of line ranges in the
+   command's draft: the model sends all of them again in every call, and nothing is kept on the server. A form that
+   shows the edits of the chat, and the other way round, needs a stored draft: decide it in milestone 2 (CLD-3177).
+
+Settled on 2026-12-15: the name is `invoice.importVendor`. ADR-064 names `invoice.createVendor` as an example, but this
+command works on a received document, not on a draft the model wrote.
+
+## What changed from the 2025 version
+
+| 2025 version | Now | Why |
+|--------------|-----|-----|
+| A vision model reads every invoice | Parser, Tika, Textract; the model fills gaps | Cost and exact amounts; large scans |
+| `ExtractedInvoice` records in the AI plugin | `UblDocument` of the e-invoice capability | One document type for every way in |
+| `InvoiceMatchingService`, fuzzy name match | `InboundMatcher`, exact matches, the rest flagged | A wrong supplier is worse than an empty one |
+| `AIInvoiceCreator` writes `C_Invoice` | The command; Apply by a person runs `ApInvoiceFromEInvoice` | ADR-064: the AI does not write |
+| Above 0.95 confidence the draft is created automatically | A person applies every invoice | The supplier's claim is checked by a person |
+| The PDF as an attachment, `AI_*` columns on `C_Invoice` | The document vault, linked to the message and the invoice | No new columns; the DMS is the archive |
+| An upload window and batch UI in the AI plugin | The queue monitor, the review form, the chat card | One inbox |
+| 3-way match with order and receipt | Not part of this ADR | The plan matches master data only; order and receipt matching was not discussed |
 
 ## Consequences
 
 ### Positive
 
-1. **Automation**: 90% reduction in data entry
-2. **Accuracy**: Fewer human errors
-3. **Speed**: Invoices processed immediately
-4. **Matching**: Automatic PO/receipt linkage
-5. **Audit Trail**: Original document preserved
+- One flow to test and to secure, whatever way the invoice came in.
+- The AI plugin holds no invoice logic and no write path.
+- Large invoices do not load the model or the chat request.
+- Milestone 1 gives a use on real data (Peppol) before any OCR exists.
 
 ### Negative
 
-1. **Vision Cost**: Higher API cost than text
-2. **Quality Dependency**: Poor scans = poor extraction
-3. **Complexity**: Matching logic is complex
-4. **Edge Cases**: Unusual invoice formats
+- The work is spread over the e-invoice capability, the DMS and the AI plugin, so each milestone touches more than
+  one repository.
+- Textract is a second AWS service with its own cost, region and access.
+- Exact matching leaves more lines for the person than fuzzy matching would; bulk edit by vendor product code is
+  what makes that acceptable.
 
 ### Risks
 
-| Risk | Impact | Mitigation |
-|------|--------|------------|
-| Poor image quality | HIGH | Preprocessing, confidence routing |
-| Wrong vendor match | HIGH | Tax ID priority, manual review |
-| Duplicate invoices | HIGH | Strong duplicate detection |
-| Amount mismatch | MEDIUM | Math validation, flags |
+| Risk | Mitigation |
+|------|------------|
+| A wrong amount from a scan | The total check; confidence per field; a person applies |
+| A duplicate invoice | File hash, and supplier plus number, before the plan and in `VALIDATE` |
+| Invoice data leaves the region | Open point 1 is decided before milestone 4 starts |
+| The model sees too much of a large invoice | A test on the size of the model's input (CLD-3176) |
 
-## Success Metrics
+## Success Measures
 
-| Metric | Target | Measurement |
-|--------|--------|-------------|
-| Extraction accuracy | 95%+ | Sample review |
-| Vendor match rate | 90%+ | Match tracking |
-| Auto-process rate | 70%+ | Confidence > 0.95 |
-| Processing time | <10 sec | Performance logs |
-| Cost per invoice | <$0.20 | API billing |
-| Error rate | <1% | Post-processing audit |
-
-## References
-
-- [MVP Documentation](../iDempiere-AI-Assistant-MVP-Documentation.md)
-- [ADR-002: LangChain4j Strategic Adoption](002-langchain4j-strategic-adoption.md)
-- [ADR-009: Domain Boundaries](009-domain-boundaries-agent-scope.md)
-- [Claude Vision API](https://docs.anthropic.com/claude/docs/vision)
+Measured on a set of real, anonymised invoices in milestone 4, not assumed here: the share of header fields and of
+lines read correctly, the share of lines matched without a person, the time from arrival to draft, and the cost per
+invoice (Textract pages and model tokens).
 
 ---
 
-*ADR-023 | Version 1.0 | 2025-12-03*
+*ADR-023 | rewritten 2026-12-15 (CLD-3176) | first version 2025-12-03*

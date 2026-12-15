@@ -163,11 +163,12 @@ public class MarkdownRenderer {
 
         // Bold: **text** or __text__
         result = result.replaceAll("\\*\\*(.+?)\\*\\*", "<strong>$1</strong>");
-        result = result.replaceAll("__(.+?)__", "<strong>$1</strong>");
+        // underscores inside a word are text, as in the document number SK1201_SB5_A
+        result = result.replaceAll("(?<![\\p{L}\\p{N}_])__(.+?)__(?![\\p{L}\\p{N}_])", "<strong>$1</strong>");
 
         // Italic: *text* or _text_
         result = result.replaceAll("(?<!\\*)\\*(?!\\*)(.+?)(?<!\\*)\\*(?!\\*)", "<em>$1</em>");
-        result = result.replaceAll("(?<!_)_(?!_)(.+?)(?<!_)_(?!_)", "<em>$1</em>");
+        result = result.replaceAll("(?<![\\p{L}\\p{N}_])_(?!_)(.+?)(?<!_)_(?![\\p{L}\\p{N}_])", "<em>$1</em>");
 
         // Code: `text`
         result = result.replaceAll("`([^`]+)`",

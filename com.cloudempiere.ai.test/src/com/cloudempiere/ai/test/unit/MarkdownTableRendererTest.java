@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import com.cloudempiere.ai.util.MarkdownRenderer;
 import com.cloudempiere.ai.util.MarkdownTableRenderer;
 
 /**
@@ -40,6 +41,17 @@ class MarkdownTableRendererTest {
     void cleanup() {
         // Clear thread-local locale after each test
         MarkdownTableRenderer.clearLocale();
+    }
+
+    @Test
+    @UnitTest
+    @DisplayName("Underscores inside a document number are text, not italics (CLD-3176)")
+    void underscoresInsideAWordStay() {
+        String html = MarkdownTableRenderer.renderTables("| No | Note |\n|---|---|\n| SK1201_SB5_A | _new_ |\n| A__B__C | __sum__ |\n");
+        assertThat(html).contains("SK1201_SB5_A", "A__B__C", "<em>new</em>", "<strong>sum</strong>");
+
+        String text = MarkdownRenderer.applyMarkdownTransformations("Invoice SK1201_SB5_A and A__B__C, _new_ and __sum__");
+        assertThat(text).contains("SK1201_SB5_A", "A__B__C", "<em>new</em>", "<strong>sum</strong>");
     }
 
     @Nested
