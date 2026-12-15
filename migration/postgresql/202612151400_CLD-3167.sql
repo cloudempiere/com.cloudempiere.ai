@@ -6,7 +6,7 @@ SELECT register_migration_script('202612151400_CLD-3167.sql') FROM dual
 
 INSERT INTO AD_Message (AD_Message_ID,AD_Client_ID,AD_Org_ID,IsActive,Created,CreatedBy,Updated,UpdatedBy,Value,MsgText,MsgTip,MsgType,EntityType,AD_Message_UU)
 SELECT v.id,0,0,'Y',TO_TIMESTAMP('2026-12-15 14:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),TO_TIMESTAMP('2026-12-15 14:00:00','YYYY-MM-DD HH24:MI:SS'),toRecordId('AD_User','7803d4f7-a42f-4a02-bc1e-c1d748a3bb80'),v.val,v.txt,NULL,'I','MM02',CAST(v.uu AS UUID) FROM (VALUES
-  (801536,'AI_ProposalApply','Apply',''),
+  (801536,'AI_ProposalApply','Apply','603b6b7f-a972-461d-a9a3-fc31c32f28e9'),
   (801537,'AI_ProposalOpen','Open','1a49c5ad-caee-4ae7-a1a6-2fa1c6711781'),
   (801538,'AI_ProposalNothingSaved','Nothing is saved until you press Apply.','4ca7f455-b57d-4379-b938-a71a877dc103'),
   (801539,'AI_ProposalSaved','Saved: {0}','b88f963e-92d9-4a79-a75c-49fa9d93d1e0'),
