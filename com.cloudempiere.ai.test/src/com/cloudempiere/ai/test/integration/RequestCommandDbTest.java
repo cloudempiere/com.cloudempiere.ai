@@ -179,7 +179,7 @@ class RequestCommandDbTest extends AbstractTestCase {
     @Test
     void aTenantRoleMayNotRunACommandWritingTheDictionary() {
         // no dictionary command is built (ADR-136 *Amendment 2026-12-15: the first command*): a stand-in writes
-        // AD_Element, which has access level System only (AD_Column has System+Client)
+        // AD_Element, which is System-only (AD_Column is System+Client in some databases, ADR-136 access check point 4)
         dictionaryCommand = FrameworkUtil.getBundle(getClass()).getBundleContext().registerService(ICommand.class,
                 new DictionaryStandIn(), null);
         assertThat(registry.find(DictionaryStandIn.NAME)).as("the stand-in is registered").isPresent();
