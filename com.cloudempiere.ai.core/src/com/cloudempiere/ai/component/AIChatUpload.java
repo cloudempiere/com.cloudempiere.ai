@@ -19,11 +19,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 import org.adempiere.base.Service;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.exceptions.DBException;
 import org.adempiere.webui.AdempiereWebUI;
 import org.adempiere.webui.component.Button;
 import org.adempiere.webui.theme.ThemeManager;
@@ -62,9 +62,6 @@ final class AIChatUpload extends Button {
 
     /** Tooltip of the button */
     static final String MSG_TOOLTIP = "AI_FileUpload";
-    private static final int CHECK_SECONDS = 2;
-    /** A queue that takes longer is busy or stopped: the chat has said already that the file waits in the inbox. */
-    private static final int MAX_CHECKS = 60;
 
     private final AIChatWidget chat;
     private final Properties sessionCtx;
@@ -118,13 +115,15 @@ final class AIChatUpload extends Button {
     }
 
     private void upload(Media file) {
-        int thread = chat.addFileEntry(file.getName());
-        if (thread <= 0)
+        AIChatWidget.ThreadRef thread = chat.addFileEntry(file.getName());
+        if (thread == null)
             return;
         Receipt receipt;
         try {
             receipt = receiver.receive(sessionCtx, file.getName(), bytes(file));
         } catch (AdempiereException e) {
+            if (e.getCause() != null || e instanceof DBException) // not a refusal: something failed; its text may hold the file's name
+                log.log(Level.WARNING, "A file given to the chat was not stored", e.getCause() != null ? e.getCause() : e);
             chat.addAnswer(AIMessageRenderer.escape(e.getLocalizedMessage()), thread, null); // a refusal, with a text for the person
             return;
         } catch (IOException | RuntimeException e) {
@@ -133,8 +132,11 @@ final class AIChatUpload extends Button {
             return;
         }
         chat.addAnswer(answer(receipt), thread, null);
-        if (receipt.pending() != null)
-            check(getDesktop(), AuthorisedUserContext.capture(), receipt.pending(), thread, 1);
+        if (receipt.pending() == null)
+            return;
+        Desktop desktop = getDesktop();
+        new ChatFileWait(receiver, AuthorisedUserContext.capture(), receipt.pending(), desktop::isAlive, result -> show(desktop, result, thread))
+            .start(Adempiere.getThreadPoolExecutor());
     }
 
     private String answer(Receipt receipt) {
@@ -154,25 +156,7 @@ final class AIChatUpload extends Button {
         }
     }
 
-    /** Asks later, on a thread of the pool with a copy of the person's context, and shows the result when the chat is still open. */
-    private void check(Desktop desktop, Properties ctx, String pending, int thread, int times) {
-        Adempiere.getThreadPoolExecutor().schedule(AuthorisedUserContext.runAs(ctx, () -> {
-            if (!desktop.isAlive())
-                return;
-            try {
-                Optional<Result> result = receiver.result(ctx, pending);
-                if (result.isPresent())
-                    show(desktop, result.get(), thread);
-                else if (times < MAX_CHECKS)
-                    check(desktop, ctx, pending, thread, times + 1);
-            } catch (RuntimeException | LinkageError e) {
-                // the file is safe in the inbox; only the news of it is missing here
-                log.log(Level.WARNING, "No result for a file given to the chat: " + e, e);
-            }
-        }), CHECK_SECONDS, TimeUnit.SECONDS);
-    }
-
-    private void show(Desktop desktop, Result result, int thread) {
+    private void show(Desktop desktop, Result result, AIChatWidget.ThreadRef thread) {
         if (result.text() == null)
             return;
         ToolProposals.Offer offer = result.proposal() == null ? null : ToolProposals.offer(new ExecutionGuard(), result.proposal());

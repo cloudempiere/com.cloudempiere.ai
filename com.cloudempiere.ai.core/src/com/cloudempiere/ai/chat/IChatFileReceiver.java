@@ -45,7 +45,10 @@ public interface IChatFileReceiver {
     record Result(String text, ToolProposal proposal) {
     }
 
-    /** Whether the person of the context may give files to the chat. */
+    /**
+     * Whether the chat offers to take files: the tenant of the context has it switched on. It is no check of the role: what the role
+     * may not see later ends {@link #result} without a word.
+     */
     boolean isOn(Properties ctx);
 
     /**

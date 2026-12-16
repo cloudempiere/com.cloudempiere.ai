@@ -33,6 +33,7 @@ public class PlainTextAnswerTest {
     @Test
     void aNameKeepsItsCharacters() {
         assertThat(shown("scan_a_b*c*.pdf & Co #1")).contains("scan_a_b*c*.pdf &amp; Co #1").doesNotContain("<em>");
+        assertThat(shown("Invoice # 12.xml")).contains("Invoice # 12.xml").doesNotContain("<h1");
     }
 
     @Test

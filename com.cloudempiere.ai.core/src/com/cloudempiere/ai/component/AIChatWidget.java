@@ -1130,16 +1130,20 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 	/**
 	 * Saves and shows an answer that came without the model, such as what became of a file (CLD-3178). The model reads it as part of
 	 * the conversation later.
-	 * @param threadRootId the thread it belongs to; saved only, when the person looks at another one by now
-	 * @param offer        what the person may apply, null when nothing
+	 * @param thread where it belongs, from {@link #addFileEntry}; saved only, when the person looks at another chat or thread by now
+	 * @param offer  what the person may apply, null when nothing
 	 */
-	void addAnswer(String markdown, int threadRootId, ToolProposals.Offer offer) {
+	void addAnswer(String markdown, ThreadRef thread, ToolProposals.Offer offer) {
+		MAIProvider provider = MAIProvider.getForUser(sessionCtx, null);
+		if (provider == null) {
+			return; // the access to the AI was taken away meanwhile
+		}
 		String html = com.cloudempiere.ai.util.AIMessageRenderer.render(markdown, sessionCtx, getUuid(), Env.getLanguage(sessionCtx).getLocale());
-		MAIChat aiChat = chat instanceof MAIChat ? (MAIChat) chat : new MAIChat(sessionCtx, chat.getCM_Chat_ID(), null);
-		MAIChatEntry answer = MAIChatEntry.createAIResponse(aiChat, MAIProvider.getForUser(sessionCtx, null), markdown, html);
-		answer.setCM_ChatEntryParent_ID(threadRootId);
+		// the chat of the file, not the one on the screen: the person may have opened another one while the file was read
+		MAIChatEntry answer = MAIChatEntry.createAIResponse(new MAIChat(sessionCtx, thread.chatId(), null), provider, markdown, html);
+		answer.setCM_ChatEntryParent_ID(thread.rootId());
 		answer.saveEx();
-		if (currentThreadRootId != threadRootId) {
+		if (chat == null || !thread.equals(new ThreadRef(chat.getCM_Chat_ID(), currentThreadRootId))) {
 			return;
 		}
 		renderMessage(answer);
@@ -1151,10 +1155,14 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 
 	/**
 	 * The person gave a file to the chat.
-	 * @return the root of the thread, 0 when the chat takes nothing now; the person was told why
+	 * @return the thread it is in, null when the chat takes nothing now; the person was told why
 	 */
-	int addFileEntry(String fileName) {
-		return isReadyToWrite() ? addUserEntry(fileName, () -> { }) : 0;
+	ThreadRef addFileEntry(String fileName) {
+		return isReadyToWrite() ? new ThreadRef(chat.getCM_Chat_ID(), addUserEntry(fileName, () -> { })) : null;
+	}
+
+	/** One thread of one chat: thread roots of different chats must not be mixed up. */
+	record ThreadRef(int chatId, int rootId) {
 	}
 
 	/**

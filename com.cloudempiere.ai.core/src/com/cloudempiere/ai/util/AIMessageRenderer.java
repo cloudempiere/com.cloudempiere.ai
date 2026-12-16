@@ -160,7 +160,8 @@ public class AIMessageRenderer {
 		if (text == null) {
 			return "";
 		}
-		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replaceAll("([\\\\`*_~#|\\[\\]])", "\\\\$1");
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("#", "&#35;")
+			.replaceAll("([\\\\`*_~|\\[\\]])", "\\\\$1");
 	}
 
 	/**
