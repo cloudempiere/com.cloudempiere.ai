@@ -14,6 +14,7 @@
 package com.cloudempiere.ai.component;
 
 import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
 import com.cloudempiere.ai.provider.langchain4j.AIAccessDeniedException;
 import com.cloudempiere.ai.settings.AISettings;
 import java.text.SimpleDateFormat;
@@ -399,6 +400,10 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 		clearButton.setSclass("ai-clear-btn");
 		clearButton.setTooltiptext(Msg.getMsg(Env.getCtx(), "ClearChat"));
 
+		AIChatUpload.create(this, sessionCtx).ifPresent(upload -> {
+			inputArea.setSclass("ai-input-area clde-ai-with-upload");
+			inputArea.appendChild(upload);
+		});
 		inputArea.appendChild(inputBox);
 		inputArea.appendChild(buttonContainer);
 //		inputArea.appendChild(clearButton); // the clear chat button is disabled for now
@@ -1000,6 +1005,33 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 			return;
 		}
 
+		if (!isReadyToWrite()) {
+			return;
+		}
+
+		// Disable input while processing
+		inputBox.setDisabled(true);
+		sendButton.setDisabled(true);
+
+		// Refresh context before sending (in case window/tab changed)
+		if (contextEnabled) {
+			refreshContext();
+		}
+
+		addUserEntry(message, () -> {
+			inputBox.setText("");
+			showLoading();
+		});
+
+		// Send message using LangChain4j service
+		sendMessageLangChain4j(message);
+	}
+
+	/**
+	 * Makes sure there is a chat the person may write to; creates it with the first message.
+	 * @return false when there is none; the person was told why
+	 */
+	private boolean isReadyToWrite() {
 		// LAZY CHAT CREATION: Create chat on first message if it doesn't exist
 		if (chat == null) {
 			// Ensure context is populated before resolving (same issue as in createNewThread)
@@ -1020,7 +1052,7 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 					Clients.showNotification(
 						"Failed to create chat. Please contact administrator.",
 						"error", inputBox, "top_center", 5000);
-					return;
+					return false;
 				}
 
 				// Set access level for newly created chat
@@ -1034,7 +1066,7 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 				Clients.showNotification(
 					"Failed to create chat: " + e.getMessage(),
 					"error", inputBox, "top_center", 5000);
-				return;
+				return false;
 			}
 		}
 
@@ -1043,18 +1075,17 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 			Clients.showNotification(
 				Msg.getMsg(sessionCtx, "AccessCannotWrite"),
 				"warning", inputBox, "top_center", 3000);
-			return;
+			return false;
 		}
+		return true;
+	}
 
-		// Disable input while processing
-		inputBox.setDisabled(true);
-		sendButton.setDisabled(true);
-
-		// Refresh context before sending (in case window/tab changed)
-		if (contextEnabled) {
-			refreshContext();
-		}
-
+	/**
+	 * Saves and shows what the person said or gave, in the current thread; the first entry of a new thread becomes its root.
+	 * @param shown runs right after the entry is on the screen
+	 * @return the root of the thread the entry is in
+	 */
+	private int addUserEntry(String message, Runnable shown) {
 		// SAFETY: Atomic operation to prevent race conditions with rapid messages
 		final int threadIdForRequest;
 		synchronized (threadLock) {
@@ -1083,12 +1114,9 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 			// Capture thread ID before async operation starts
 			threadIdForRequest = currentThreadRootId;
 
-			// Clear input
-			inputBox.setText("");
-
 			// Show user message immediately
 			renderMessage(userEntry);
-			showLoading();
+			shown.run();
 			scrollToBottom();
 		}
 
@@ -1096,9 +1124,45 @@ public class AIChatWidget extends Div implements EventListener<Event> {
 		if (threadIdForRequest != 0 && currentThreadRootId == threadIdForRequest) {
 			loadThreadList();
 		}
+		return threadIdForRequest;
+	}
 
-		// Send message using LangChain4j service (uses captured threadIdForRequest)
-		sendMessageLangChain4j(message);
+	/**
+	 * Saves and shows an answer that came without the model, such as what became of a file (CLD-3178). The model reads it as part of
+	 * the conversation later.
+	 * @param thread where it belongs, from {@link #addFileEntry}; saved only, when the person looks at another chat or thread by now
+	 * @param offer  what the person may apply, null when nothing
+	 */
+	void addAnswer(String markdown, ThreadRef thread, ToolProposals.Offer offer) {
+		MAIProvider provider = MAIProvider.getForUser(sessionCtx, null);
+		if (provider == null) {
+			return; // the access to the AI was taken away meanwhile
+		}
+		String html = com.cloudempiere.ai.util.AIMessageRenderer.render(markdown, sessionCtx, getUuid(), Env.getLanguage(sessionCtx).getLocale());
+		// the chat of the file, not the one on the screen: the person may have opened another one while the file was read
+		MAIChatEntry answer = MAIChatEntry.createAIResponse(new MAIChat(sessionCtx, thread.chatId(), null), provider, markdown, html);
+		answer.setCM_ChatEntryParent_ID(thread.rootId());
+		answer.saveEx();
+		if (chat == null || !thread.equals(new ThreadRef(chat.getCM_Chat_ID(), currentThreadRootId))) {
+			return;
+		}
+		renderMessage(answer);
+		if (offer != null) {
+			messagesContainer.insertBefore(new AIProposalCard(sessionCtx, offer), loadingIndicator);
+		}
+		scrollToBottom();
+	}
+
+	/**
+	 * The person gave a file to the chat.
+	 * @return the thread it is in, null when the chat takes nothing now; the person was told why
+	 */
+	ThreadRef addFileEntry(String fileName) {
+		return isReadyToWrite() ? new ThreadRef(chat.getCM_Chat_ID(), addUserEntry(fileName, () -> { })) : null;
+	}
+
+	/** One thread of one chat: thread roots of different chats must not be mixed up. */
+	record ThreadRef(int chatId, int rootId) {
 	}
 
 	/**

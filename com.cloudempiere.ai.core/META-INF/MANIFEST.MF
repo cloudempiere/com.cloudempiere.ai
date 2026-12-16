@@ -126,6 +126,7 @@ Import-Package: org.json,
  org.slf4j;version="[1.7.0,3.0.0)"
 Export-Package: com.cloudempiere.ai;version="0.32.0",
  com.cloudempiere.ai.boundary;version="0.32.0",
+ com.cloudempiere.ai.chat;version="0.34.0",
  com.cloudempiere.ai.component;version="0.32.0",
  com.cloudempiere.ai.context;version="0.32.0",
  com.cloudempiere.ai.database;version="0.34.0",

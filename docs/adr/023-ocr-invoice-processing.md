@@ -6,8 +6,9 @@ Proposed, rewritten 2026-12-15 (CLD-3176) to the plan of the Linear project
 [Vendor invoice inbox](https://linear.app/cloudempiere/project/vendor-invoice-inbox-every-received-invoice-to-a-draft-ap-invoice-e1e319886413)
 (P-CLD-76). The decisions below were agreed with the project lead on 2026-12-15; one point is still open
 (see *Open points*). Milestone 1, the command and the chat card, is built (CLD-3176: cloudempiere/iDempiereCLDE#7734
-and cloudempiere/com.cloudempiere.ai#128). Milestone 2, the review in the queue inbox and `invoice.reviewVendor`, is in
-review (CLD-3177: cloudempiere/iDempiereCLDE#7738 and its follow-up); the rest is not built.
+and cloudempiere/com.cloudempiere.ai#128). Milestone 2, the review in the queue inbox and `invoice.reviewVendor`, is
+built (CLD-3177: cloudempiere/iDempiereCLDE#7738 and #7740). Of milestone 3 (CLD-3178) the inbox is built
+(cloudempiere/iDempiereCLDE#7742); the DMS folder and the chat upload are in review. The rest is not built.
 
 The version of 2025-12-03 (a vision model reads the invoice, `InvoiceExtractionAgent`, `InvoiceMatchingAgent`,
 `AIInvoiceCreator`, creation above a confidence level) is replaced: see *What changed from the 2025 version*.
@@ -239,7 +240,8 @@ repositories. The table shows the state before milestone 1.
 | `ExecutionGuard` | With change | Fixed limits, currency ignored: from 10 000 there is no Apply button, and no supervisor path exists; over 100 affected records is blocked |
 | Usage recording (ADR-065) | As is | For calls through the wrapped `ChatModel` |
 | Mailbox reading (core `EmailSrv`) | With change | Needs a handler that stores and enqueues |
-| Chat file drop, image input to a model, a card that appears later, Textract | Not present | New work |
+| Chat file drop, a card that appears later | Built with milestone 3 (CLD-3178) | `IChatFileReceiver`, `AIChatUpload` |
+| Image input to a model, Textract | Not present | New work |
 
 Two consequences:
 
@@ -255,8 +257,8 @@ Two consequences:
 Little, and no business logic:
 
 - The chat card for an `MA` message: the proposal card of CLD-3167 (`ToolProposal`, `IToolProposalProvider`,
-  `AIProposalCard`) with the command's summary. In milestone 1 the person asks for the waiting invoices; a card that
-  appears by itself needs a push into the chat, which does not exist.
+  `AIProposalCard`) with the command's summary. In milestone 1 the person asks for the waiting invoices; since
+  milestone 3 the open chat also shows the card of a file given to it once the file is read.
 - The chat drop: the file goes to the DMS and the queue (milestone 3); the chat answers at once.
 - The gap-filling call for the reader (milestone 4), behind an interface the reader calls, with the cost recorded
   per request (ADR-065).
@@ -288,6 +290,23 @@ without creating the draft, and `invoice.importVendor` creates the draft with wh
 In the inbox a second person is told when somebody else changed the invoice. An Apply in the chat has no such check: it adds
 to what is saved at that moment, and the same field of the same line takes the new value. The card names the lines whose
 saved value it replaces, as of when the card was made.
+
+Settled with milestone 3 (CLD-3178):
+
+- **Organization of a document:** the chat gives the organization of the login, the DMS folder the one of the file. With `*`, the
+  default organization of the inbox queue counts; without one the review says so and no draft is created.
+- **Switching it on:** per tenant, with an active inbound queue of the integration "Document inbox". Who has none sees no upload
+  button in the chat, and the DMS folder is a normal folder.
+- **Default charge:** the System Configurator entry `DOCUMENT_INBOX_CHARGE`, as there is no e-invoice account to hold it.
+- **One file once:** the key is the tenant and the SHA-256 of the content. Messages of the inbox are not purged, so a file is
+  recognised years later. The stored name ends with a part of that hash, so two files with the same name are both kept.
+- **The chat without the model:** a file never goes to the model. Its name, the invoice number and what is missing are saved as entries of the
+  chat, so the model reads those texts with the next question. The chat plugin only knows `IChatFileReceiver`; the bridge
+  `com.cloudempiere.command.ai` implements it over `IDocumentInbox` and validates `invoice.importVendor` for the message when the
+  queue has read it. The open chat asks every 2 seconds for up to 2 minutes, on a background thread with a copy of the person's
+  context. A closed chat loses only the news: the file waits in the inbox, and giving it again brings its card back.
+- The shared classes still live in the package `peppol` of the e-invoice bundle; moving them to a neutral package is a follow-up
+  without other changes.
 
 Settled on 2026-12-15: the name is `invoice.importVendor`. ADR-064 names `invoice.createVendor` as an example, but this
 command works on a received document, not on a draft the model wrote.

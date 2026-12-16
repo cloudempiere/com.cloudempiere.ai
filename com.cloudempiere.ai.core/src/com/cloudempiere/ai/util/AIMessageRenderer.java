@@ -150,6 +150,21 @@ public class AIMessageRenderer {
 	}
 
 	/**
+	 * Makes a text that is not markdown safe to render: names from files and invoices show as they are written, and can add neither
+	 * a link nor formatting (CLD-3178). Line breaks and list dashes keep their meaning.
+	 *
+	 * @param text plain text, may be null
+	 * @return markdown that {@link #render} shows as the text
+	 */
+	public static String escape(String text) {
+		if (text == null) {
+			return "";
+		}
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("#", "&#35;")
+			.replaceAll("([\\\\`*_~|\\[\\]])", "\\\\$1");
+	}
+
+	/**
 	 * Remove hallucinated function call XML blocks.
 	 *
 	 * <p>Removes function call blocks that may appear when models without
