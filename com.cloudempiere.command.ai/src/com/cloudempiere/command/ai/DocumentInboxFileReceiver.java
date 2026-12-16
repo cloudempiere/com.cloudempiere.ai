@@ -82,9 +82,13 @@ public class DocumentInboxFileReceiver implements IChatFileReceiver {
         IDocumentInbox.Receipt receipt = inbox.add(ctx, fileName, content, organization(ctx));
         boolean hasRecord = receipt.AD_Table_ID() > 0 && receipt.Record_ID() > 0;
         // also for a file received before: it may still wait, and the person gets its card again
-        // not for a scan: nothing reads it yet (CLD-3179), and the receipt has said so
-        String pending = hasRecord || receipt.AD_Queue_Message_ID() <= 0 || !isXml(content) ? null : String.valueOf(receipt.AD_Queue_Message_ID());
+        // not for a photo: nothing reads it yet (CLD-3179), and the receipt has said so
+        String pending = hasRecord || receipt.AD_Queue_Message_ID() <= 0 || !isXml(content) && !isPdf(content) ? null : String.valueOf(receipt.AD_Queue_Message_ID());
         return new Receipt(receipt.text(), hasRecord ? tableName(ctx, receipt.AD_Table_ID()) : null, receipt.Record_ID(), pending);
+    }
+
+    private static boolean isPdf(byte[] content) {
+        return content.length > 4 && content[0] == '%' && content[1] == 'P' && content[2] == 'D' && content[3] == 'F';
     }
 
     /** Whether the first character is the one XML starts with, after a byte order mark and spaces. */
