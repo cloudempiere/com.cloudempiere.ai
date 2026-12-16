@@ -74,10 +74,11 @@
 - Produces on `InboundMatcher.Lookup` (default methods, empty):
   `List<Integer> productsByVendorProductName(int C_BPartner_ID, String textKey)` (active `M_Product_PO` of the supplier whose `TextMatch.key(Name)` equals the key);
   `List<Integer> partnersByIban(String iban)`; `List<Candidate> partnersLike(String name, String postal, int limit)`;
-  `List<Candidate> productsLike(String text, int limit)` (active purchased products, `M_Product.Name`);
+  `List<Candidate> supplierProducts(int C_BPartner_ID, int limit)` (active `M_Product_PO` rows of the supplier with the product's name, `PriceLastInv`, `DateLastPO`; newest `DateLastPO` first);
+  `List<Candidate> productsLike(String text, int limit)` (active purchased products, `M_Product.Name`, prefilter also by words with digits such as M4x2);
   `List<Candidate> chargesLike(String text, int limit)` (active charges, `C_Charge.Name` and `Description`);
   `History fromHistory(int C_BPartner_ID, String textKey)` → `record History(int M_Product_ID, int C_Charge_ID)` or null (the product or charge of the newest line of a completed — `DocStatus` CO or CL, not reversed — AP invoice of the supplier whose `TextMatch.key(Description before " [")` equals the key, product or charge active);
-  `record Candidate(int id, String text)` nested in `InboundMatcher`.
+  `record Candidate(int id, String text, java.math.BigDecimal lastPrice, java.sql.Timestamp lastDate)` nested in `InboundMatcher` (price and date null outside `supplierProducts`).
 - `…Like`: prefilter `UPPER(Name) LIKE` per word of the key (OR), then `TextMatch.score` in Java, best first. History: the supplier's charge lines of the last 24 months, at most 500, keyed in Java.
 
 - [ ] **Step 1: Failing tests** `onlyTheTenantsRecordsAreCandidates`, `theSupplierNameForAProductFindsIt`, `historyComesOnlyFromCompletedInvoices`, `historyGivesAProductToo` (a drafted invoice with the default charge is ignored), `aDeactivatedOrReversedHistoryIsNoMatch` (Review Focus 3), `ibanFindsTheSupplier` (spaces removed, upper case), `chargesAreFoundByName`.
@@ -100,9 +101,9 @@
   `record SupplierMatch(State state, Pick pick, List<Pick> others)`; `record LineMatch(int line, State state, Pick pick, List<Pick> others)`;
   `record Result(SupplierMatch supplier, List<LineMatch> lines)` with `int count(State)`;
   `static Result InvoiceMatch.of(UblDocument document, InboundMatcher matcher, InboundMatcher.Lookup lookup, int contractSupplier, int chosenSupplier, int defaultCharge, List<ApInvoicePlan.LineEdit> edits)`.
-- Order per line (spec 4.5): exact (supplier's number or name in M_Product_PO, EAN, key) → history of completed AP invoices (product or charge) → similar (products and charges) → default charge (score ≥ `TextMatch.SUGGEST`, best 3) → default charge. Exact hits against a supplier that is only SUGGEST are SUGGEST. A line covered by an edit is CHOSEN.
+- Order per line (spec 4.5): exact (supplier's number or name in M_Product_PO, EAN, key) → history of completed AP invoices (product or charge) → this supplier's products (score = `TextMatch.score`, +0.2 when the invoice price is within 5 % of `lastPrice`, ties by `lastDate`) → all products and charges by name → default charge (score ≥ `TextMatch.SUGGEST`, best 3) → default charge. Exact hits against a supplier that is only SUGGEST are SUGGEST. A line covered by an edit is CHOSEN.
 
-- [ ] **Step 1: Failing tests** `exactIsFoundSimilarIsSuggested`, `aChargeFromHistoryIsFound`, `theDefaultChargeIsOnlyASuggestion`, `linesOfASuggestedSupplierAreSuggestions`, `anEditIsChosen`, `twoProductsWithTheSameNumberAreBothSuggested` (Review Focus 1), `anEmptyTextIsNone` (Review Focus 2), `threeHundredLinesInTime` (< 3 s with a fake lookup).
+- [ ] **Step 1: Failing tests** `exactIsFoundSimilarIsSuggested`, `aChargeFromHistoryIsFound`, `theDefaultChargeIsOnlyASuggestion`, `linesOfASuggestedSupplierAreSuggestions`, `anEditIsChosen`, `twoProductsWithTheSameNumberAreBothSuggested` (Review Focus 1), `theSuppliersOwnProductComesFirst`, `aCloseLastPriceRaisesTheScore`, `anEmptyTextIsNone` (Review Focus 2), `threeHundredLinesInTime` (< 3 s with a fake lookup).
 - [ ] **Step 2: Run**; expected: fail.
 - [ ] **Step 3: Implement** `of(...)`; no database access in this class.
 - [ ] **Step 4: Run**; expected: pass.
@@ -160,7 +161,7 @@
 
 **Interfaces:**
 - Consumes: `ICandidateRanker` (Task 7); the provider/budget/usage pattern of `DocumentTextReader` (agentname `candidate-ranker` in `AIG_UsageMetrics`).
-- One call per request, no tools, items as data in a `<items>` block (closing tag neutralised), JSON schema `{"ranked":[{"key","id","reason"}]}`; answers outside the candidate ids are dropped; not JSON → `DocumentReadException` not retryable.
+- Candidates per item: up to 100 of the supplier's products (Task 3 `supplierProducts`) plus the database's best 10; one call per request, no tools, items as data in a `<items>` block (closing tag neutralised), JSON schema `{"ranked":[{"key","id","reason"}]}`; answers outside the candidate ids are dropped; not JSON → `DocumentReadException` not retryable.
 
 - [ ] **Step 1: Failing tests** `onlyGivenCandidatesComeBack`, `theTenantComesFromTheRequest` (providerCtx has only `#AD_Client_ID` of the request), `offUntilSwitchedOn` (`isReady` false by default), `theLogHoldsNoItemText`.
 - [ ] **Step 2–4:** implement, `./run-unit-tests.sh CandidateRankerTest`, pass; then all unit tests.
@@ -201,3 +202,11 @@
 - Draft (for the user, not committed elsewhere): a `proposed` block entry "Suggestion cell" from the design-system `blocks/TEMPLATE.md`, naming this form and import normalisation (ADR-024) as the two uses
 
 - [ ] **Step 1:** Write the docs; **Step 2: Commit** `docs: CLD-3193: Match step in ADR-023, changelog, features`.
+
+### Task 12 (optional, after the first real invoices): RAG candidates
+
+Only if real invoices show products never bought from the supplier that the database and the supplier's list miss.
+Index the tenant's active purchased products and charges in the existing RAG store (`AIG_Embedding`, ADR-066, per
+language ADR-071; no new table), keep it current on product/charge change, and add the nearest 10 per line to the
+ranker's candidates. Cost: embedding once per product, a query per line; decided by the project lead before it starts.
+
