@@ -28,8 +28,9 @@ Non-goals (this issue)
 - Embeddings / vector search (approach C below).
 
 Anti-goals (a failure even if it works)
-- A supplier or product created from an invoice in one click. A new supplier with a bank account is the classic way into
-  invoice fraud; products are master data with their own owner.
+- A supplier created from an invoice in one click. A new supplier with a bank account is the classic way into invoice
+  fraud. *Changed 2026-12-16 by the project lead:* products of all open lines may be created in one step (see 3.1); a
+  product needs a person's click, a category and a tax category, and has no price until someone adds one.
 - A field filled by a guess without a person accepting it.
 - A remembered rule nobody can see or delete.
 - Another tenant's suppliers or products in a suggestion.
@@ -60,10 +61,14 @@ Anti-goals (a failure even if it works)
 - **Accept suggestions** turns every "suggest" into "chosen" for the lines shown (all, or the filtered ones); a single line
   is accepted by clicking its suggestion, or changed with the usual product/charge editor.
 - The supplier's product number (CS-1001…) is shown with the description: it is what matching and remembering use.
-- **Create supplier… / Create product…** open the Business Partner / Product window in a new tab, filled from the invoice
-  (name, tax IDs, address; product name, supplier's number, unit). The IBAN is never pre-filled: a person types the
-  bank account from a trusted source (anti-goal: invoice fraud). The person saves there, with that window's own
-  validation and role rights; back in the inbox, Match finds the new record by its exact number.
+- **Create supplier… / Create product…** open core's Quick Entry of the Business Partner / Product window, filled from
+  the invoice (name, tax IDs, address; product name, unit), with that window's own validation and role rights. The IBAN
+  is never pre-filled: a person types the bank account from a trusted source (anti-goal: invoice fraud). Back in the
+  inbox, Match finds the new record by its exact number.
+- *Decided 2026-12-16 by the project lead:* **Create product…** in the Match bar creates a purchased item for every open
+  line at once (one per supplier's number, else per text), asking only for the product category and tax category, and
+  remembers the supplier's number. The products have no purchase price: when the invoice has a price list, Apply
+  refuses them until a price is added (EInvoiceCheckOffPriceList).
 - The problems box keeps its role (what still stops the draft), one line per kind of problem (done in CLD-3179).
 
 ### 3.2 AI chat
