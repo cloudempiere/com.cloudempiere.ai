@@ -340,3 +340,19 @@ invoice (Textract pages and model tokens).
 ---
 
 *ADR-023 | rewritten 2026-12-15 (CLD-3176) | first version 2025-12-03*
+
+Settled with milestone 3 (CLD-3178):
+
+- **Organization of a document:** the chat gives the organization of the login, the DMS folder the one of the file. With `*`, the
+  default organization of the inbox queue counts; without one the review says so and no draft is created.
+- **Switching it on:** per tenant, with an active inbound queue of the integration "Document inbox". Who has none sees no upload
+  button in the chat, and the DMS folder is a normal folder.
+- **Default charge:** the System Configurator entry `DOCUMENT_INBOX_CHARGE`, as there is no e-invoice account to hold it.
+- **One file once:** the key is the tenant and the SHA-256 of the content. Messages of the inbox are not purged, so a file is
+  recognised years later. The stored name ends with a part of that hash, so two files with the same name are both kept.
+- **The chat without the model:** a file never goes to the model. The chat plugin only knows `IChatFileReceiver`; the bridge
+  `com.cloudempiere.command.ai` implements it over `IDocumentInbox` and validates `invoice.importVendor` for the message when the
+  queue has read it. The open chat asks every 2 seconds for up to 2 minutes, on a background thread with a copy of the person's
+  context. A closed chat loses only the news: the file waits in the inbox, and giving it again brings its card back.
+- The shared classes still live in the package `peppol` of the e-invoice bundle; moving them to a neutral package is a follow-up
+  without other changes.

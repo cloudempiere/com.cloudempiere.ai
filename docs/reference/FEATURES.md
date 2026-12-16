@@ -125,6 +125,7 @@ This document tracks features, implementation status, and version compatibility 
 | **Support Request from the Chat** | vNext | ✅ Done | `request_create`: the AI prepares a support request (customer, contact, sales order, type, priority) and shows the plan; the user's Apply saves it (ADR-064, CLD-3167) |
 | **Apply from the Chat** | vNext | ✅ Done | A change the AI validated is shown with an Apply button, gated by `ExecutionGuard`; the click saves it as the user (`IToolProposalProvider`, ADR-064, CLD-3167) |
 | **Vendor Invoice from the Chat** | vNext | 🚧 In progress | `invoice_importVendor` (command in iDempiereCLDE): lists the received e-invoices that wait, checks one with the user's corrections per line, and Apply creates the draft; amount limit of `ExecutionGuard`; `invoice_reviewVendor` saves corrections for the review in the queue inbox without creating the draft (ADR-023, CLD-3176, CLD-3177) |
+| **Files for the Chat** | vNext | 🚧 In progress | Button or drop: an e-invoice or a scan goes to the document inbox of the login organization; the chat says where it is and shows the Apply card once an e-invoice is read (`IChatFileReceiver`, ADR-023, CLD-3178) |
 | **Multi-Tenant Isolation** | 0.3.0 | ✅ Done | Automatic client/org filtering |
 | **Claude Desktop Integration** | - | 🔜 v0.10.0 | Test with Claude Desktop client |
 | **VS Code Extension Support** | - | 🟡 v0.11.0 | MCP for VS Code |

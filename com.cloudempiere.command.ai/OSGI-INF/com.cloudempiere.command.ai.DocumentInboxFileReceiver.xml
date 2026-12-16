@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scr:component xmlns:scr="http://www.osgi.org/xmlns/scr/v1.3.0" immediate="true" name="com.cloudempiere.command.ai.DocumentInboxFileReceiver">
+   <service>
+      <provide interface="com.cloudempiere.ai.chat.IChatFileReceiver"/>
+   </service>
+   <reference bind="setDispatcher" interface="com.cloudempiere.command.ICommandDispatcher" name="Dispatcher"/>
+   <reference bind="setInbox" interface="com.cloudempiere.dms.api.inbox.IDocumentInbox" name="Inbox"/>
+   <reference bind="setRegistry" interface="com.cloudempiere.command.ICommandRegistry" name="Registry"/>
+   <implementation class="com.cloudempiere.command.ai.DocumentInboxFileReceiver"/>
+</scr:component>

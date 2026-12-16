@@ -34,7 +34,7 @@ import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
  * open it; after a refusal it shows why, and Apply stays available.
  *
  * <p>Blocks: a card (title, plan lines, note, action button, outcome); styled by the {@code clde-ai-proposal-*} classes
- * the chat injects ({@link AIChatStreamingMessage}).
+ * of the AI theme.
  */
 public class AIProposalCard extends Div {
 

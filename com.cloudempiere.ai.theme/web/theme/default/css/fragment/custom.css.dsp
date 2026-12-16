@@ -711,3 +711,33 @@
 .ai-markdown-content table {
     margin: 4px 0 !important;
 }
+
+/* Apply card (AIProposalCard, AI ADR-064 decision 2) */
+.clde-ai-proposal { border: 1px solid #D0D5DD; border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #F9FAFB; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.clde-ai-proposal-title, .clde-ai-proposal-saved { font-weight: 600; }
+.clde-ai-proposal-note { color: #667085; }
+.clde-ai-proposal-error { color: #B42318; }
+.clde-ai-proposal-saved { color: #067647; }
+.clde-ai-proposal-action { width: fit-content; margin-top: 4px; }
+
+/* Give a file to the chat (AIChatUpload, CLD-3178) */
+/* the input takes the width, not the button before it */
+.ai-input-area.clde-ai-with-upload > .z-hlayout-inner:first-child {
+    flex: 0 0 auto !important;
+}
+
+.ai-input-area.clde-ai-with-upload > .z-hlayout-inner:nth-child(2) {
+    flex: 1 1 0 !important;
+    min-width: 0;
+    padding-right: 0 !important;
+}
+
+.clde-ai-upload.z-button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    width: 28px;
+    min-width: 0;
+    height: 36px;
+}

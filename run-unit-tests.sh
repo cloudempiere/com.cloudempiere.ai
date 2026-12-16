@@ -336,11 +336,11 @@ if [ -d "$IDEMPIERE_BASE_LIB" ]; then
 fi
 
 # Bundles of other repos that the AI bundles require, as Tycho downloaded them from the P2 repositories during
-# `mvn compile`: the command layer (com.cloudempiere.command, iDempiereCLDE extracted-libs) for the bridge
+# `mvn compile`: the command layer and the document inbox (iDempiereCLDE extracted-libs) for the bridge
 # `mvn compile` leaves them in Tycho's download cache (.cache/tycho/https/<host>/<path>/<bundle>_<version>.jar),
 # `mvn install` also in p2/osgi/bundle; the local repository can be ~/.m2/repository or a per-line one
 # (~/.m2/repository-idempiere-NN). The newest qualifier wins.
-for bundle in com.cloudempiere.command; do
+for bundle in com.cloudempiere.command com.cloudempiere.dms.api; do
     P2_BUNDLE_JAR=$(find "${MAVEN_REPO:-$HOME/.m2/repository}" "$HOME"/.m2/repository-* \
             \( -path '*/.cache/tycho/*' -name "${bundle}_*.jar" \) -o \( -path "*/p2/osgi/bundle/$bundle/*" -name "$bundle-*.jar" \) \
             2>/dev/null | awk -F'[_-]' '{ print $NF "\t" $0 }' | sort | tail -1 | cut -f2)
