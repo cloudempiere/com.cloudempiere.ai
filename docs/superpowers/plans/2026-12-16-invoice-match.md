@@ -20,7 +20,7 @@
 - Every search names the tenant of the message (`AD_Client_ID`); off-thread code never reads tenant/role/language from `Env.getCtx()` (ADR-069).
 - Logs: counts and ids only, never invoice text or product names from the invoice.
 - The AI ranker can only return candidate ids it was given; the prompt holds no product knowledge (ADR-070). Switch: AI settings dataset, default off.
-- Charge rules are per supplier: unique key (AD_Client_ID, C_BPartner_ID, TextKey).
+- No new table (decided 2026-12-16): products are remembered in `M_Product_PO` (`VendorProductNo`, `Name`) when the role may; products and charges are also found from the supplier's completed AP invoices (`DocStatus` CO/CL, line `Description` key), and suggested by `M_Product.Name` and `C_Charge.Name`/`Description` similarity.
 - Migrations: PostgreSQL only, idempotent, `register_migration_script`, translations en_US, sk_SK, cs_CZ, hu_HU, es_CO; IDs from the central ID broker (reserve only with the user's approval).
 - ZK: `clde-primary-action` for Match, `clde-tag` for line states (state as a word, never colour alone), texts from AD_Message, `Blocks:` line on new UI classes, `slop_check.py` clean.
 - Package versions: einvoice.api 14.2.0, dms.api `reading` 14.1.0 (base: master after iDempiereCLDE #7757 is merged).
@@ -30,7 +30,7 @@
 
 1. **Two products of the tenant with the same supplier's number** (or the number already on another product of the supplier): the exact rule says "ambiguous"; Match must show both as suggestions, and remembering must not write the number a second time. Test in Task 6.
 2. **A line text that is empty or only digits/punctuation** ("1", "-", "") gives no charge-rule key and no similar-name search: state "none", never a rule matching every empty line. Test in Task 1 and Task 3.
-3. **A remembered charge rule whose charge was deactivated** later: not "found"; the line falls through to the next search. Test in Task 3.
+3. **A charge from history that was deactivated** later, or history from a reversed/voided invoice: not "found"; the line falls through to the next search. Test in Task 3.
 4. **A product suggested in the form that a person deactivates before Apply**: Apply refuses with the usual problem, nothing is remembered. Test in Task 6.
 5. **The AI ranker answering an id that was not a candidate, or for a line that does not exist**: ignored, the database suggestion stays. Test in Task 8.
 
@@ -52,39 +52,39 @@
 - [ ] **Step 4: Run** the unit tests; expected: pass (plus the 4 old failures known on master).
 - [ ] **Step 5: Commit** `feat(einvoice): CLD-3193: text keys and similarity for the Match step`
 
-### Task 2: Charge-rule table, messages and window tab (migration)
+### Task 2: Screen texts of the Match step (migration)
 
 **Files:**
-- Create: `capabilities/com.cloudempiere.einvoice/migration/postgresql/<stamp>_CLD-3193_invoice-line-rule.sql` and `<stamp+10>_CLD-3193_invoice-line-rule_trl.sql`
-- Create: `capabilities/com.cloudempiere.einvoice/src/com/cloudempiere/einvoice/model/X_CLD_InvoiceLineRule.java`, `I_CLD_InvoiceLineRule.java`, `MInvoiceLineRule.java` (generated, then `MInvoiceLineRule`)
-- Modify: the e-invoice model factory (register the table)
+- Create: `capabilities/com.cloudempiere.einvoice/migration/postgresql/<stamp>_CLD-3193_match-messages.sql` and `<stamp+10>_CLD-3193_match-messages_trl.sql`
 
 **Interfaces:**
-- Produces: table `CLD_InvoiceLineRule` (CLD_InvoiceLineRule_ID, _UU, AD_Client_ID, AD_Org_ID=0, IsActive, Created/By, Updated/By, C_BPartner_ID mandatory, TextKey String(255) mandatory, C_Charge_ID mandatory, LastUsed Date), unique index on (AD_Client_ID, C_BPartner_ID, TextKey); a tab "Invoice line rules" on the Business Partner window (read and delete, no new); `MInvoiceLineRule.get(Properties ctx, int AD_Client_ID, int C_BPartner_ID, String textKey, String trxName)` → active rule or null; AD_Message values `EInvoiceMatchFound`, `EInvoiceMatchSuggest`, `EInvoiceMatchChosen`, `EInvoiceMatchNone`, `EInvoiceMatchBySupplierNo`, `EInvoiceMatchByEan`, `EInvoiceMatchByKey`, `EInvoiceMatchByRule`, `EInvoiceMatchBySimilarName`, `EInvoiceMatchByIban`, `EInvoiceMatchByDefaultCharge`, `EInvoiceMatchByAi`, `EInvoiceMatchNotRemembered`, `EInvoiceMatchCounts` ("{0} lines: {1} found · {2} suggested · {3} open"), `EInvoiceMatchAction` ("Match"), `EInvoiceMatchAccept` ("Accept suggestions"), `EInvoiceMatchCreateSupplier`, `EInvoiceMatchCreateProduct`.
+- Produces AD_Message (type I, entity CEINV): `EInvoiceMatchFound` ("found"), `EInvoiceMatchSuggest` ("suggest"), `EInvoiceMatchChosen` ("chosen"), `EInvoiceMatchNone` ("none"), `EInvoiceMatchBySupplierNo` ("supplier's no."), `EInvoiceMatchBySupplierName` ("supplier's name for it"), `EInvoiceMatchByEan` ("same EAN"), `EInvoiceMatchByKey` ("our product key"), `EInvoiceMatchByHistory` ("booked last time"), `EInvoiceMatchBySimilarName` ("similar name"), `EInvoiceMatchByIban` ("same IBAN"), `EInvoiceMatchByDefaultCharge` ("default charge"), `EInvoiceMatchByAi` ("AI: {0}"), `EInvoiceMatchNotRemembered` ("Not remembered: {0}"), `EInvoiceMatchCounts` ("{0} lines: {1} found · {2} suggested · {3} open"), `EInvoiceMatchAction` ("Match"), `EInvoiceMatchAccept` ("Accept suggestions"), `EInvoiceMatchCreateSupplier` ("Create supplier…"), `EInvoiceMatchCreateProduct` ("Create product…"), with sk_SK, cs_CZ, hu_HU, es_CO.
 
-- [ ] **Step 1:** Ask the user to approve reserving the IDs (table, columns, elements, tab, fields, messages) in the central ID broker; reserve them with `centralidPlan` / `centralidCommit` after the yes.
-- [ ] **Step 2:** Write both scripts (idempotent `WHERE NOT EXISTS`, `register_migration_script`), load them into `cloudempiere_dev` only after the user's approval; verify with `SELECT count(*) FROM AD_Table WHERE TableName='CLD_InvoiceLineRule'` = 1 and the 5 languages in `AD_Message_Trl`.
-- [ ] **Step 3:** Generate the model classes; write `MInvoiceLineRule.get`.
-- [ ] **Step 4: Integration test** `InvoiceLineRuleIntegrationTest.aRuleIsPerSupplierAndTenant`: a rule of supplier A is not found for supplier B nor in another tenant; a deactivated rule is not found.
-- [ ] **Step 5: Commit** `feat(einvoice): CLD-3193: invoice line rules per supplier`
+- [ ] **Step 1:** Ask the user to approve reserving 19 AD_Message IDs in the central ID broker; reserve them after the yes.
+- [ ] **Step 2:** Write both scripts (idempotent, `register_migration_script`); load into `cloudempiere_dev` only after the user's approval; verify 19 rows in `AD_Message` and 76 in `AD_Message_Trl` for the 4 languages.
+- [ ] **Step 3: Commit** `feat(einvoice): CLD-3193: screen texts of the Match step`
 
 ### Task 3: Candidate lookups
 
 **Files:**
-- Modify: `peppol/InboundMatcher.java` (interface `Lookup`), `peppol/DbLookup.java`; every test fake of `Lookup` (default methods returning `List.of()` keep them compiling)
-- Test: `peppol/DbLookupIntegrationTest.java` (new)
+- Modify: `peppol/InboundMatcher.java` (interface `Lookup`, rule `VENDOR_PRODUCT_NAME` after `VENDOR_PRODUCT_NO`), `peppol/DbLookup.java`; test fakes of `Lookup` keep compiling through default methods
+- Test: `peppol/DbLookupIntegrationTest.java` (new), `InboundMatcherTest` (rule order)
 
 **Interfaces:**
 - Produces on `InboundMatcher.Lookup` (default methods, empty):
-  `List<Integer> partnersByIban(String iban)`; `List<Candidate> partnersLike(String name, String postal, int limit)`; `List<Candidate> productsLike(String text, int limit)`; `int chargeRule(int C_BPartner_ID, String textKey)` (0 when none or its charge is inactive);
+  `List<Integer> productsByVendorProductName(int C_BPartner_ID, String textKey)` (active `M_Product_PO` of the supplier whose `TextMatch.key(Name)` equals the key);
+  `List<Integer> partnersByIban(String iban)`; `List<Candidate> partnersLike(String name, String postal, int limit)`;
+  `List<Candidate> productsLike(String text, int limit)` (active purchased products, `M_Product.Name`);
+  `List<Candidate> chargesLike(String text, int limit)` (active charges, `C_Charge.Name` and `Description`);
+  `History fromHistory(int C_BPartner_ID, String textKey)` → `record History(int M_Product_ID, int C_Charge_ID)` or null (the product or charge of the newest line of a completed — `DocStatus` CO or CL, not reversed — AP invoice of the supplier whose `TextMatch.key(Description before " [")` equals the key, product or charge active);
   `record Candidate(int id, String text)` nested in `InboundMatcher`.
-- `productsLike`: active, purchased products of the tenant, prefilter `UPPER(Name) LIKE` on each word of the key (OR), then `TextMatch.score` in Java, best first.
+- `…Like`: prefilter `UPPER(Name) LIKE` per word of the key (OR), then `TextMatch.score` in Java, best first. History: the supplier's charge lines of the last 24 months, at most 500, keyed in Java.
 
-- [ ] **Step 1: Failing tests** `onlyTheTenantsRecordsAreCandidates` (Garden World product found, a product of another client never), `aDeactivatedRuleChargeIsNoRule`, `ibanFindsTheSupplier` (IBAN normalised: spaces removed, upper case).
-- [ ] **Step 2: Run** `it79.sh 'DbLookupIntegrationTest'`; expected: fail.
-- [ ] **Step 3: Implement** in `DbLookup` with `Query`/`DB.getSQLValue`, client from the constructor's `AD_Client_ID` (as today).
-- [ ] **Step 4: Run**; expected: pass; also `ImportVendorInvoiceIntegrationTest`, `DocumentInboxIntegrationTest` unchanged green.
-- [ ] **Step 5: Commit** `feat(einvoice): CLD-3193: candidate lookups for suppliers, products and charge rules`
+- [ ] **Step 1: Failing tests** `onlyTheTenantsRecordsAreCandidates`, `theSupplierNameForAProductFindsIt`, `historyComesOnlyFromCompletedInvoices`, `historyGivesAProductToo` (a drafted invoice with the default charge is ignored), `aDeactivatedOrReversedHistoryIsNoMatch` (Review Focus 3), `ibanFindsTheSupplier` (spaces removed, upper case), `chargesAreFoundByName`.
+- [ ] **Step 2: Run** `it79.sh`-style DB tests for `DbLookupIntegrationTest`; expected: fail.
+- [ ] **Step 3: Implement** in `DbLookup` with `Query` / `DB`, client from the constructor.
+- [ ] **Step 4: Run**; expected: pass; `ImportVendorInvoiceIntegrationTest`, `DocumentInboxIntegrationTest` still green.
+- [ ] **Step 5: Commit** `feat(einvoice): CLD-3193: candidate lookups by name, IBAN and charge history`
 
 ### Task 4: The match service
 
@@ -95,14 +95,14 @@
 **Interfaces:**
 - Consumes: `TextMatch` (Task 1), `Lookup` additions (Task 3), `InboundMatcher.matchSupplier/matchProduct`, the contract's missing-product charge and `DocumentInboxSender.SYSCONFIG_CHARGE` default (passed in, not read here).
 - Produces:
-  `enum InvoiceMatch.State { FOUND, SUGGEST, CHOSEN, NONE }`; `enum InvoiceMatch.Why { SUPPLIER_NO, EAN, KEY, CONTRACT, RULE, IBAN, SIMILAR_NAME, DEFAULT_CHARGE, AI }`;
+  `enum InvoiceMatch.State { FOUND, SUGGEST, CHOSEN, NONE }`; `enum InvoiceMatch.Why { SUPPLIER_NO, SUPPLIER_NAME, EAN, KEY, CONTRACT, HISTORY, IBAN, SIMILAR_NAME, DEFAULT_CHARGE, AI }`;
   `record Pick(int id, String table, Why why, double score)` (table `C_BPartner`, `M_Product` or `C_Charge`);
   `record SupplierMatch(State state, Pick pick, List<Pick> others)`; `record LineMatch(int line, State state, Pick pick, List<Pick> others)`;
   `record Result(SupplierMatch supplier, List<LineMatch> lines)` with `int count(State)`;
-  `static Result InvoiceMatch.of(UblDocument document, InboundMatcher matcher, Lookup lookup, int contractSupplier, int chosenSupplier, int defaultCharge, List<ApInvoicePlan.LineEdit> edits)`.
-- Order per line (spec 4.5): exact → rule → similar (score ≥ `TextMatch.SUGGEST`, best 3) → default charge. Exact hits against a supplier that is only SUGGEST are SUGGEST. A line covered by an edit is CHOSEN.
+  `static Result InvoiceMatch.of(UblDocument document, InboundMatcher matcher, InboundMatcher.Lookup lookup, int contractSupplier, int chosenSupplier, int defaultCharge, List<ApInvoicePlan.LineEdit> edits)`.
+- Order per line (spec 4.5): exact (supplier's number or name in M_Product_PO, EAN, key) → history of completed AP invoices (product or charge) → similar (products and charges) → default charge (score ≥ `TextMatch.SUGGEST`, best 3) → default charge. Exact hits against a supplier that is only SUGGEST are SUGGEST. A line covered by an edit is CHOSEN.
 
-- [ ] **Step 1: Failing tests** `exactIsFoundSimilarIsSuggested`, `aRememberedRuleIsFound`, `theDefaultChargeIsOnlyASuggestion`, `linesOfASuggestedSupplierAreSuggestions`, `anEditIsChosen`, `twoProductsWithTheSameNumberAreBothSuggested` (Review Focus 1), `anEmptyTextIsNone` (Review Focus 2), `threeHundredLinesInTime` (< 3 s with a fake lookup).
+- [ ] **Step 1: Failing tests** `exactIsFoundSimilarIsSuggested`, `aChargeFromHistoryIsFound`, `theDefaultChargeIsOnlyASuggestion`, `linesOfASuggestedSupplierAreSuggestions`, `anEditIsChosen`, `twoProductsWithTheSameNumberAreBothSuggested` (Review Focus 1), `anEmptyTextIsNone` (Review Focus 2), `threeHundredLinesInTime` (< 3 s with a fake lookup).
 - [ ] **Step 2: Run**; expected: fail.
 - [ ] **Step 3: Implement** `of(...)`; no database access in this class.
 - [ ] **Step 4: Run**; expected: pass.
@@ -130,9 +130,9 @@
 
 **Interfaces:**
 - Produces: `static List<String> ApplyMemory.remember(Properties ctx, Prepared prepared, Edits edits, String trxName)` → translated notes of what was not remembered (`EInvoiceMatchNotRemembered`).
-- Rules (spec 4.3, 4.5, 8): product chosen for a line with a supplier's number → `M_Product_PO` of (product, supplier): no row → new row with `VendorProductNo`, `IsCurrentVendor='N'`, no price; a row with another number → not overwritten (note); the number on another product of the supplier → not written (note). Charge chosen (not the default unless picked) → `MInvoiceLineRule` upsert with `LastUsed`. Supplier chosen whose printed DIČ / IČ DPH / IČO did not match and its field is empty → written. Rights: `MRole.getDefault(ctx,false).canUpdate(AD_Client_ID, AD_Org_ID, table, id, false)`; no right → skipped with a note.
+- Rules (spec 4.3, 4.5, 8): product chosen for a line → `M_Product_PO` of (product, supplier): no row → new row with `VendorProductNo` (when printed) and `Name` (the line text), `IsCurrentVendor='N'`, no price; a row with another number or name → not overwritten (note); the number or name already on another product of the supplier → not written (note). Charges: nothing is written (history of completed invoices). Supplier chosen whose printed DIČ / IČ DPH / IČO did not match and its field is empty → written. Rights: `MRole.getDefault(ctx,false).canUpdate(AD_Client_ID, AD_Org_ID, table, id, false)`; no right → skipped with a note.
 
-- [ ] **Step 1: Failing tests** `theSecondInvoiceMatchesByItself` (Apply invoice 1 with chosen product and charge, invoice 2 of the same supplier: all lines FOUND), `anotherNumberIsNotOverwritten`, `aNumberOfAnotherProductIsNotWritten` (Review Focus 1), `withoutTheRightTheDraftIsCreatedAndNothingRemembered` (role without update on `M_Product_PO`), `aDeactivatedProductIsRefusedAndNotRemembered` (Review Focus 4), `theDefaultChargeIsNotRemembered`.
+- [ ] **Step 1: Failing tests** `theSecondInvoiceMatchesByItself` (Apply invoice 1 with chosen products, one line without a supplier's number; invoice 2 of the same supplier: those lines FOUND), `aProductIsRememberedByTheSupplierName`, `anotherNumberIsNotOverwritten`, `aNumberOfAnotherProductIsNotWritten` (Review Focus 1), `withoutTheRightTheDraftIsCreatedAndNothingRemembered` (role without update on `M_Product_PO`), `withoutTheRightTheCompletedInvoiceStillTeaches`, `aDeactivatedProductIsRefusedAndNotRemembered` (Review Focus 4)
 - [ ] **Step 2–4:** implement, run `it79.sh 'ApplyMemoryIntegrationTest,ImportVendorInvoiceIntegrationTest,InboundContractDraftIntegrationTest'`, pass.
 - [ ] **Step 5: Commit** `feat(einvoice): CLD-3193: Apply remembers what a person chose`
 

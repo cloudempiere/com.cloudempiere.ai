@@ -87,8 +87,9 @@ AI:   Próba Csavar Kft. · PRB-2026/00812 · 448,912.00 HUF
 
 ```
 line ─► exact (today's rules): supplier's product no. → EAN → our product key
-     ─► remembered: this supplier + this text → charge (new, see 4.3)
-     ─► similar: product name / description of the tenant's products   (suggestion only)
+     ─► remembered: the supplier's product name (M_Product_PO.Name)
+     ─► history: this supplier's last completed AP invoice line with the same text → its product or charge
+     ─► similar: product names, and charge Name / Description             (suggestion only)
      ─► AI ranking of the candidates, when the AI plugin is on           (suggestion only)
 ```
 
@@ -113,11 +114,15 @@ switches it on, B ranks A's candidates. C only if B proves too expensive or too 
 | Chosen | Remembered | Where |
 |---|---|---|
 | a product for a line with a supplier's number | the supplier's number on that product | `M_Product_PO.VendorProductNo` for the supplier (exists; today's exact rule finds it) |
-| a charge for a line | supplier + normalised line text → charge | new table, per tenant (proposal: `CLD_InvoiceLineRule`: C_BPartner_ID, text key, C_Charge_ID, last used) with a window tab on the Business Partner |
+| a charge for a line | nothing: the completed AP invoice is the record; its line keeps the invoice's text | `C_InvoiceLine.Description` + `C_Charge_ID` of completed AP invoices of the supplier |
+| a product for a line | also the supplier's own name for it | `M_Product_PO.Name` |
 | a supplier whose tax ID did not match | the printed tax ID on the supplier, only when that field is empty | `C_BPartner` DIČ / IČ DPH / IČO |
 | a suggested supplier | nothing else (the bank account is never written from an invoice) | — |
 
-Rules are visible and deletable by a person with access to the supplier. A product chosen for a line without a supplier's
+Decided 2026-12-16 after a search for redundant tables: no new table. Products are remembered in the Purchasing record,
+products and charges also come from the history of completed AP invoices (so a role
+without master-data rights still teaches the next match), and are suggested by product and charge names. History counts only completed invoices, so a default charge on a draft
+(re-booked by the bookkeeper before completing) never teaches a wrong charge. A product chosen for a line without a supplier's
 number is not remembered (nothing exact to remember it by).
 
 ### 4.4 Where the code lives
@@ -174,7 +179,7 @@ number is not remembered (nothing exact to remember it by).
       a line that only gets a default charge shows "suggest · default charge".
 - [ ] Accept suggestions takes all shown suggestions in one click.
 - [ ] After Apply, a second invoice of the same supplier with the same product numbers and line texts matches without a person.
-- [ ] Remembered charge rules are visible on the supplier and can be deleted.
+- [ ] A charge booked on a completed AP invoice of the supplier is found for the same line text on its next invoice.
 - [ ] Without the AI plugin all of the above works except the AI ranking; with it, an invoice in another language than the
       product names gets suggestions.
 - [ ] The chat gives the same suggestions and applies them only on a click.
@@ -193,4 +198,4 @@ number is not remembered (nothing exact to remember it by).
 - **Rights at Apply:** the draft is always created. Remembering is done only where the person's role may edit the supplier
   (tax ID) or the product (Purchasing record); otherwise it is skipped and the draft note says what was not remembered. The
   next invoice then asks again until someone with the right does it once.
-- **Charge rules are per supplier** (unique key: tenant, supplier, text key), not per organisation.
+- **Charge rules:** superseded the same day: no rule table; charges come from the supplier's completed AP invoices and from charge names.
