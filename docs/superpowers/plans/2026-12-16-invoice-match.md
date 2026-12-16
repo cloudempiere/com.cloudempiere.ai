@@ -109,6 +109,26 @@
 - [ ] **Step 4: Run**; expected: pass.
 - [ ] **Step 5: Commit** `feat(einvoice): CLD-3193: the match service`
 
+### Task 4b: Lines from our purchase order (core 3-way match)
+
+Decided by the project lead 2026-12-16: an invoice that quotes our order number (BT-13) is matched to that purchase order's
+lines first; the draft line then carries `C_OrderLine_ID` and the receipt's `M_InOutLine_ID`, so core writes `M_MatchPO` /
+`M_MatchInv` when the invoice is completed (as Create From does). No new matching table, no change to core.
+
+**Files:**
+- Create: `peppol/OrderLink.java` (pairs invoice lines with order lines; no database)
+- Modify: `peppol/InboundMatcher.java` (`Lookup.orderLines`, record `OrderLine`), `peppol/DbLookup.java`, `peppol/InvoiceMatch.java` (rule first, `Why.ORDER`, `LineMatch.C_OrderLine_ID`/`M_InOutLine_ID`)
+- Test: `peppol/OrderLinkTest.java` (unit), `InvoiceMatchTest`, `DbLookupIntegrationTest`
+
+**Interfaces:**
+- `record InboundMatcher.OrderLine(int C_OrderLine_ID, int line, int M_Product_ID, int C_Charge_ID, String text, String vendorProductNo, BigDecimal open, BigDecimal price, int M_InOutLine_ID)` — `open` = ordered − invoiced; `M_InOutLine_ID` = a completed receipt line of it not yet fully invoiced, 0 when none.
+- `default List<OrderLine> Lookup.orderLines(int C_BPartner_ID, String orderNo)` — lines of the supplier's completed purchase orders (`IsSOTrx='N'`, `DocStatus` CO/CL) whose `DocumentNo` is the number; empty when none.
+- `static OrderLink.Link OrderLink.of(UblDocument.Line line, int M_Product_ID, List<OrderLine> lines)` → `record Link(OrderLine line, boolean exact)` or null. Order: BT-132 order line number = `line`; supplier's number = `vendorProductNo`; the line's product (already matched) = the order line's product, the one with open quantity first; similar text ≥ `TextMatch.SUGGEST` (exact=false). An order line is used once per invoice.
+- Match: when the supplier is FOUND/CHOSEN and the order exists, a linked line is FOUND (`Why.ORDER`) when exact, else SUGGEST.
+
+- [ ] Failing tests: `theOrderLineNumberDecides`, `theSupplierNumberFindsTheOrderLine`, `aMatchedProductFindsItsOrderLine`, `aSimilarTextIsOnlySuggested`, `anOrderLineIsUsedOnce`, `anInvoiceOfAnotherSuppliersOrderIsNoLink` (DB: `orderLinesOfTheSuppliersCompletedOrderOnly`), Match `aLineOfOurOrderIsFound`.
+- [ ] Implement, run unit + DbLookup DB tests, commit `feat(einvoice): CLD-3193: lines of an invoice are matched to our purchase order`
+
 ### Task 5: Review API carries the match
 
 **Files:**
@@ -133,6 +153,7 @@
 - Produces: `static List<String> ApplyMemory.remember(Properties ctx, Prepared prepared, Edits edits, String trxName)` → translated notes of what was not remembered (`EInvoiceMatchNotRemembered`).
 - Rules (spec 4.3, 4.5, 8): product chosen for a line → `M_Product_PO` of (product, supplier): no row → new row with `VendorProductNo` (when printed) and `Name` (the line text), `IsCurrentVendor='N'`, no price; a row with another number or name → not overwritten (note); the number or name already on another product of the supplier → not written (note). Charges: nothing is written (history of completed invoices). Supplier chosen whose printed DIČ / IČ DPH / IČO did not match and its field is empty → written. Rights: `MRole.getDefault(ctx,false).canUpdate(AD_Client_ID, AD_Org_ID, table, id, false)`; no right → skipped with a note.
 
+- Draft lines (Task 4b): in `createInTrx`, a line whose product or charge is the one `OrderLink.of` gives for it gets `setOrderLine` and, when there is one, `setShipLine`; quantity is not changed. Test `aDraftLineCarriesTheOrderLine` (completing the draft writes `M_MatchPO`).
 - [ ] **Step 1: Failing tests** `theSecondInvoiceMatchesByItself` (Apply invoice 1 with chosen products, one line without a supplier's number; invoice 2 of the same supplier: those lines FOUND), `aProductIsRememberedByTheSupplierName`, `anotherNumberIsNotOverwritten`, `aNumberOfAnotherProductIsNotWritten` (Review Focus 1), `withoutTheRightTheDraftIsCreatedAndNothingRemembered` (role without update on `M_Product_PO`), `withoutTheRightTheCompletedInvoiceStillTeaches`, `aDeactivatedProductIsRefusedAndNotRemembered` (Review Focus 4)
 - [ ] **Step 2–4:** implement, run `it79.sh 'ApplyMemoryIntegrationTest,ImportVendorInvoiceIntegrationTest,InboundContractDraftIntegrationTest'`, pass.
 - [ ] **Step 5: Commit** `feat(einvoice): CLD-3193: Apply remembers what a person chose`
