@@ -10,14 +10,15 @@ and cloudempiere/com.cloudempiere.ai#128). Milestone 2, the review in the queue 
 built (CLD-3177: cloudempiere/iDempiereCLDE#7738 and #7740). Milestone 3, the inbox, the DMS folder and the chat upload,
 is built (CLD-3178: cloudempiere/iDempiereCLDE#7742, cloudempiere/com.logilite.dms.custom#74 and
 cloudempiere/com.cloudempiere.ai#131). Of milestone 4 (CLD-3179) reading PDF files with text is in work; section 3 was
-corrected for it on 2026-12-16, see *Settled with milestone 4*. The rest is not built.
+corrected for it on 2026-12-16, see *Settled with milestone 4*. The Match step (CLD-3193, section 4a) was added on
+2026-12-16 and is in work. The rest is not built.
 
 The version of 2025-12-03 (a vision model reads the invoice, `InvoiceExtractionAgent`, `InvoiceMatchingAgent`,
 `AIInvoiceCreator`, creation above a confidence level) is replaced: see *What changed from the 2025 version*.
 
 ## Date
 
-2025-12-03 (proposed), 2026-12-15 (rewritten), 2026-12-16 (section 3)
+2025-12-03 (proposed), 2026-12-15 (rewritten), 2026-12-16 (section 3; section 4a)
 
 ## Deciders
 
@@ -31,6 +32,7 @@ Cloudempiere AI Team, project lead of P-CLD-76
 - [ADR-069](069-ai-settings-in-one-place.md): tenant isolation on other threads
 - Workspace ADR-128 (queue framework), ADR-131 (SK e-invoicing: received Peppol invoices, CLD-2638)
 - CLD-2797: the generic document vault over the DMS
+- [Design of the Match step](../superpowers/specs/2026-12-16-invoice-match-design.md) (CLD-3193)
 
 ## Context and Problem Statement
 
@@ -127,6 +129,33 @@ Reading runs on the queue worker, never in the chat request.
 flagged for the person, never guessed. The plan checks that lines plus tax equal the supplier's total.
 
 `I_Invoice` and the Import Invoice process are not used.
+
+*Amendment 2026-12-16 (CLD-3193):* exact matches still fill the draft by themselves. What does not match exactly is
+no longer only flagged: the Match step (section 4a) suggests records for it, which a person accepts. A suggestion is
+never used without a person.
+
+### 4a. The Match step: suggest, create what is missing, remember (CLD-3193)
+
+One step, in the review form (button Match) and in the chat (`acceptSuggestions` of `invoice.reviewVendor` and
+`invoice.importVendor`), says for the supplier and each line what was found, what is suggested and what is missing.
+
+- **Order per line:** a person's choice; our purchase order line (core 3-way match: the draft line gets
+  `C_OrderLine_ID` and `M_InOutLine_ID`, Complete writes `M_MatchPO` and `M_MatchInv`); an exact rule of section 4;
+  the history of the supplier's completed invoices; similar names, the supplier's Purchasing list first with a bonus
+  for a close last price; the default charge. Only exact results and the order fill the draft by themselves.
+- **No new table.** What a person chose is remembered in core: Apply writes the supplier's product number to
+  `M_Product_PO.VendorProductNo` (never over another number, never a number of another product, only with the right
+  to update the record). The next invoice of that supplier matches it exactly. What was not remembered is written
+  into the invoice's description.
+- **Create what is missing** with core's Quick Entry: the supplier filled from the invoice (name, tax ID, company
+  registration number, address), after the same checks as the explorer's Create business partner; the products of
+  all open lines at once (category and tax category asked once), or one product in Quick Entry.
+- **The AI only ranks.** When the tenant switches on `invoiceMatchRanking` (AI settings, off by default), the AI picks
+  among the candidates the Match step found for each open line and the supplier's products, and gives a short
+  reason. It gets no tools and cannot name a record it was not offered; its pick is a suggestion like any other.
+  The service is `ICandidateRanker` of `com.cloudempiere.dms.api` (14.1.0), generic, implemented by `CandidateRanker`
+  in this plugin; the cost is recorded as `candidate-ranker` (ADR-065). Without it, or when it fails, the Match result
+  stays as it is.
 
 ### 5. The AI's part: the command `invoice.importVendor`
 
@@ -268,6 +297,8 @@ Little, and no business logic:
 - The call that sorts a text into fields (milestone 4, `DocumentTextReader` behind `IDocumentTextReader` of
   `com.cloudempiere.dms.api`). It gets the instructions and the schema from the caller and knows nothing about invoices.
   One call, no tools; the cost is recorded per request as `document-reader` (ADR-065).
+- The ranking of match candidates (CLD-3193, `CandidateRanker` behind `ICandidateRanker`): one call, no tools, only
+  offered ids come back; recorded as `candidate-ranker`; off until the setting `invoiceMatchRanking`.
 
 Rules that apply: on a worker or tool-callback thread the tenant comes from the message's `AD_Client_ID` or the
 caller's `ctx`, never from `Env.getCtx()` (ADR-069). Logs hold no invoice text.
@@ -280,6 +311,7 @@ caller's `ctx`, never from `Env.getCtx()` (ADR-069). Logs hold no invoice text.
 | 2. Review form | CLD-3177 | The review inside the queue inbox, paging, bulk edit by supplier product code, `invoice.reviewVendor` |
 | 3. Ways in | CLD-3178 | Chat drop and DMS upload into the DMS and the inbox |
 | 4. OCR into `UblDocument` | CLD-3179 | PDF files with text, then scans and photos (Textract), then large scans and measuring the quality |
+| 4. Match step | CLD-3193 | Suggest supplier and products, our order lines, create what is missing, remember the choice, AI ranking |
 | 5. E-mail gateway | CLD-3180 | Attachments into the inbox |
 
 Milestone 1 needs no OCR: it works on the Peppol invoices that already wait in `MA`.
