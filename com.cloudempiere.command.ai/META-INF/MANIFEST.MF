@@ -9,7 +9,7 @@ Automatic-Module-Name: com.cloudempiere.command.ai
 Service-Component: OSGI-INF/*.xml
 Import-Package: com.cloudempiere.command;version="[14.0.0,15.0.0)",
  com.cloudempiere.dms.api.inbox;version="[14.0.0,15.0.0)";resolution:=optional,
- com.cloudempiere.dms.api.reading;version="[14.0.0,15.0.0)";resolution:=optional,
+ com.cloudempiere.dms.api.reading;version="[14.1.0,15.0.0)";resolution:=optional,
  dev.langchain4j.agent.tool;version="[1.20.0,2.0.0)",
  dev.langchain4j.data.message;version="[1.20.0,2.0.0)",
  dev.langchain4j.exception;version="[1.20.0,2.0.0)",

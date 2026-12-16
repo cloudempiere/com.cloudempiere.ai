@@ -128,8 +128,8 @@ public class DocumentTextReader implements IDocumentTextReader {
         return json;
     }
 
-    /** A context of this tenant alone: nothing of the thread's tenant, role or user gets in. */
-    private static Properties context(int AD_Client_ID, int AD_Org_ID) {
+    /** A context of this tenant alone: nothing of the thread's tenant, role or user gets in. Also for {@link CandidateRanker}. */
+    static Properties context(int AD_Client_ID, int AD_Org_ID) {
         Properties ctx = new Properties();
         Env.setContext(ctx, Env.AD_CLIENT_ID, AD_Client_ID);
         Env.setContext(ctx, Env.AD_ORG_ID, AD_Org_ID);
@@ -140,6 +140,11 @@ public class DocumentTextReader implements IDocumentTextReader {
 
     /** A seam for tests, which have no database. */
     protected TenantModel tenantModel(Properties ctx) {
+        return defaultModel(ctx);
+    }
+
+    /** The tenant's default AI provider as a model; null when it has none. */
+    static TenantModel defaultModel(Properties ctx) {
         MAIProvider provider = MAIProvider.getDefault(ctx, null);
         if (provider == null)
             return null;
@@ -150,6 +155,11 @@ public class DocumentTextReader implements IDocumentTextReader {
 
     /** A seam for tests. The budget of the tenant: no person asked for the reading. */
     protected boolean isBudgetUsedUp(Properties ctx) {
+        return budgetUsedUp(ctx);
+    }
+
+    /** Whether the tenant's daily or monthly AI budget is used up. */
+    static boolean budgetUsedUp(Properties ctx) {
         MAIBudget budget = MAIBudget.getForClient(ctx, Env.getAD_Client_ID(ctx), null);
         if (budget == null)
             return false;
@@ -159,10 +169,15 @@ public class DocumentTextReader implements IDocumentTextReader {
 
     /** A seam for tests. */
     protected void record(Properties ctx, TenantModel provider, UsageCountingChatModel model, long millis) {
+        recordUsage(ctx, provider, model, millis, AGENT);
+    }
+
+    /** One background call of the model, as usage of {@code agent} (ADR-065). */
+    static void recordUsage(Properties ctx, TenantModel provider, UsageCountingChatModel model, long millis, String agent) {
         UsageRecorder.Usage usage = new UsageRecorder.Usage();
         usage.userId = Env.getAD_User_ID(ctx);
         usage.providerId = provider.AIG_Provider_ID();
-        usage.agentName = AGENT;
+        usage.agentName = agent;
         usage.agentType = "SYNC";
         usage.requestType = "EXECUTE";
         usage.modelName = model.getModelName() != null ? model.getModelName() : provider.modelName();
