@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scr:component xmlns:scr="http://www.osgi.org/xmlns/scr/v1.3.0" immediate="true" name="com.cloudempiere.command.ai.DocumentTextReader">
+   <service>
+      <provide interface="com.cloudempiere.dms.api.reading.IDocumentTextReader"/>
+   </service>
+   <implementation class="com.cloudempiere.command.ai.DocumentTextReader"/>
+</scr:component>
