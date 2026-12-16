@@ -71,6 +71,8 @@ public final class AIDefaults {
     public static final boolean CHAT_STREAMING = true;
     /** {@code mcpServerEnabled} */
     public static final boolean MCP_SERVER_ENABLED = true;
+    /** The AI ranks invoice line candidates (CLD-3193): costs a call per Match, so off. */
+    public static final boolean INVOICE_MATCH_RANKING = false;
     /** {@code mcpMaxRequestBytes} */
     public static final int MCP_MAX_REQUEST_BYTES = 1_048_576;
     /** {@code mcpMaxEmbeddedKb} */
