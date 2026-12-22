@@ -98,10 +98,10 @@ public class DocumentInboxFileReceiverTest {
     }
 
     @Test
-    void aScanIsNotAskedForAsNothingReadsItYet() {
+    void aPhotoIsNotAskedForAsNothingReadsItYet() {
         inbox.receipt = new IDocumentInbox.Receipt(true, 77, 0, 0, "stored, not read automatically yet");
 
-        assertThat(receiver.receive(ctx, "a.pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8)).pending()).isNull();
+        assertThat(receiver.receive(ctx, "a.pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8)).pending()).as("its text is read").isEqualTo("77");
         assertThat(receiver.receive(ctx, "a.jpg", new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J' }).pending()).isNull();
         assertThat(receiver.receive(ctx, "a.xml", "<Invoice/>".getBytes(StandardCharsets.UTF_16)).pending()).isEqualTo("77");
     }
