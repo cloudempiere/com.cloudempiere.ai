@@ -77,7 +77,7 @@
         <setEntry value="org.cloudempiere.google-oauth2"/>
         <setEntry value="org.cloudempiere.licensing"/>
         <setEntry value="org.cloudempiere.multimage.kvdph"/>
-        <setEntry value="org.cloudempiere.notification"/>
+        <setEntry value="com.cloudempiere.notification"/>
         <setEntry value="org.cloudempiere.orderstatus"/>
         <setEntry value="org.cloudempiere.posportal"/>
         <setEntry value="org.cloudempiere.productvariants"/>
