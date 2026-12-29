@@ -13,7 +13,6 @@
  *****************************************************************************/
 package com.cloudempiere.ai.context.impl;
 
-import com.cloudempiere.ai.settings.AISettings;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -34,6 +33,7 @@ import org.json.JSONObject;
 
 import com.cloudempiere.ai.context.ContextParameters;
 import com.cloudempiere.ai.context.IAIContextProvider;
+import com.cloudempiere.ai.settings.AISettings;
 
 /**
  * Context provider for Billboard.js dashboard charts

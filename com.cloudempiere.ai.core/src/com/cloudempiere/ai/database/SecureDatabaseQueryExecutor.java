@@ -13,11 +13,10 @@
  *****************************************************************************/
 package com.cloudempiere.ai.database;
 
-import com.cloudempiere.ai.settings.AISettings;
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -30,7 +29,6 @@ import java.util.logging.Level;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.osgi.service.component.annotations.Component;
 import org.compiere.model.AccessSqlParser;
 import org.compiere.model.MRole;
 import org.compiere.model.MTable;
@@ -42,6 +40,7 @@ import org.compiere.util.Env;
 import org.compiere.util.Trx;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.osgi.service.component.annotations.Component;
 
 import com.cloudempiere.ai.database.dto.ADColumnMeta;
 import com.cloudempiere.ai.database.dto.ADTableMeta;
@@ -49,8 +48,9 @@ import com.cloudempiere.ai.database.dto.SecureQueryRequest;
 import com.cloudempiere.ai.database.dto.SecureQueryResult;
 import com.cloudempiere.ai.guardrails.SecurityViolationLog;
 import com.cloudempiere.ai.model.MAIProvider;
-import com.cloudempiere.ai.util.AuthorisedUserContext;
 import com.cloudempiere.ai.model.MAIQueryAudit;
+import com.cloudempiere.ai.settings.AISettings;
+import com.cloudempiere.ai.util.AuthorisedUserContext;
 
 /**
  * Secure database query executor for AI agents

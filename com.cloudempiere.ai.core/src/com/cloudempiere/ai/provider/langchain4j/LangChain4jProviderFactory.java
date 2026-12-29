@@ -1,8 +1,6 @@
 package com.cloudempiere.ai.provider.langchain4j;
 
 import java.time.Duration;
-import com.cloudempiere.ai.settings.AIDefaults;
-import com.cloudempiere.ai.settings.ProviderSettings;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -18,6 +16,8 @@ import org.osgi.service.component.annotations.Deactivate;
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.model.X_AIG_Provider;
 import com.cloudempiere.ai.rag.embedding.AIGEmbeddingStore;
+import com.cloudempiere.ai.settings.AIDefaults;
+import com.cloudempiere.ai.settings.ProviderSettings;
 
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.anthropic.AnthropicStreamingChatModel;

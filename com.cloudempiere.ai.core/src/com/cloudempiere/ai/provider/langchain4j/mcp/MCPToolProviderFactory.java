@@ -1,6 +1,5 @@
 package com.cloudempiere.ai.provider.langchain4j.mcp;
 
-import com.cloudempiere.ai.settings.AISettings;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,6 +17,7 @@ import org.json.JSONObject;
 
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.model.MAIQueryAudit;
+import com.cloudempiere.ai.settings.AISettings;
 
 import dev.langchain4j.mcp.client.DefaultMcpClient;
 import dev.langchain4j.mcp.client.McpClient;

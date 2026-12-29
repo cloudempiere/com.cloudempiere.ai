@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 
+import org.compiere.model.MTable;
 import org.compiere.util.Env;
 import org.compiere.util.Msg;
 import org.compiere.util.Util;
@@ -31,9 +32,8 @@ import org.zkoss.zul.Html;
 import org.zkoss.zul.Timer;
 
 import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
-import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
-import org.compiere.model.MTable;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolLabels;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
 import com.cloudempiere.ai.util.ChunkCleaner;
 import com.cloudempiere.ai.util.MarkdownSyntaxSanitizer;
 import com.cloudempiere.ai.util.StreamingMarkdownRenderer;

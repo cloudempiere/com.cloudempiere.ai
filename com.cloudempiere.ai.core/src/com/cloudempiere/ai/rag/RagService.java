@@ -13,7 +13,6 @@
  *****************************************************************************/
 package com.cloudempiere.ai.rag;
 
-import com.cloudempiere.ai.settings.AISettings;
 import static dev.langchain4j.store.embedding.filter.MetadataFilterBuilder.metadataKey;
 
 import java.util.ArrayList;
@@ -41,10 +40,11 @@ import com.cloudempiere.ai.rag.embedding.IEmbeddingStoreProvider;
 import com.cloudempiere.ai.rag.embedding.UsageCountingEmbeddingModel;
 import com.cloudempiere.ai.rag.ingest.IKnowledgeIngestor;
 import com.cloudempiere.ai.rag.ingest.IngestResult;
+import com.cloudempiere.ai.settings.AISettings;
 
+import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
-import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.rag.content.Content;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.store.embedding.EmbeddingMatch;

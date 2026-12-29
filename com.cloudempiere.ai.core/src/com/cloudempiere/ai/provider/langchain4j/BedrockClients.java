@@ -1,11 +1,12 @@
 package com.cloudempiere.ai.provider.langchain4j;
 
-import com.cloudempiere.ai.settings.AIDefaults;
 import java.time.Duration;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.compiere.util.CLogger;
+
+import com.cloudempiere.ai.settings.AIDefaults;
 
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.http.SdkHttpClient;

@@ -1,7 +1,5 @@
 package com.cloudempiere.ai.provider.langchain4j;
 
-import com.cloudempiere.ai.settings.AIDefaults;
-import com.cloudempiere.ai.settings.AISettings;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -32,30 +30,30 @@ import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
 
+import com.cloudempiere.ai.core.service.LanguageDetectionService;
 import com.cloudempiere.ai.guardrails.GuardedStreamCallback;
-import com.cloudempiere.ai.guardrails.SecurityViolationLog;
 import com.cloudempiere.ai.guardrails.InputGuard;
 import com.cloudempiere.ai.guardrails.OutputGuard;
+import com.cloudempiere.ai.guardrails.SecurityViolationLog;
 import com.cloudempiere.ai.guardrails.dto.GuardResult;
 import com.cloudempiere.ai.model.MAIPromptConfig;
 import com.cloudempiere.ai.model.MAIProvider;
-import com.cloudempiere.ai.core.service.LanguageDetectionService;
 import com.cloudempiere.ai.observability.CostGuard;
 import com.cloudempiere.ai.observability.UsageCountingChatModel;
 import com.cloudempiere.ai.observability.UsageRecorder;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.provider.langchain4j.mcp.MCPToolProviderFactory;
 import com.cloudempiere.ai.provider.langchain4j.tools.AIToolProviders;
-import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeTool;
-import com.cloudempiere.ai.provider.langchain4j.tools.ToolLabels;
-import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
 import com.cloudempiere.ai.provider.langchain4j.tools.RagTools;
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeTool;
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolLabels;
 import com.cloudempiere.ai.rag.IRagService;
+import com.cloudempiere.ai.settings.AISettings;
 import com.cloudempiere.ai.util.SecuritySanitizer;
 
 import dev.langchain4j.agent.tool.ToolSpecification;
 import dev.langchain4j.agent.tool.ToolSpecifications;
-import dev.langchain4j.service.tool.ToolExecutor;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.UserMessage;
@@ -64,6 +62,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.output.TokenUsage;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.service.tool.ToolExecutor;
 import dev.langchain4j.service.tool.ToolProvider;
 
 /**
