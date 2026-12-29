@@ -13,10 +13,6 @@
  *****************************************************************************/
 package com.cloudempiere.ai.component;
 
-import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
-import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
-import com.cloudempiere.ai.provider.langchain4j.AIAccessDeniedException;
-import com.cloudempiere.ai.settings.AISettings;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,12 +25,12 @@ import org.adempiere.webui.apps.AEnv;
 import org.adempiere.webui.component.Combobox;
 import org.adempiere.webui.theme.ThemeManager;
 import org.adempiere.webui.util.ZKUpdateUtil;
+import org.compiere.Adempiere;
 import org.compiere.model.MChat;
 import org.compiere.model.MChatEntry;
 import org.compiere.model.MQuery;
 import org.compiere.model.MTable;
 import org.compiere.model.MUser;
-import org.compiere.Adempiere;
 import org.compiere.util.CLogger;
 import org.compiere.util.DisplayType;
 import org.compiere.util.Env;
@@ -74,9 +70,13 @@ import com.cloudempiere.ai.model.MAIChat;
 import com.cloudempiere.ai.model.MAIChatEntry;
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
+import com.cloudempiere.ai.provider.langchain4j.AIAccessDeniedException;
 import com.cloudempiere.ai.provider.langchain4j.AIService;
 import com.cloudempiere.ai.provider.langchain4j.AIService.ChatResult;
 import com.cloudempiere.ai.provider.langchain4j.IAIService;
+import com.cloudempiere.ai.provider.langchain4j.tools.RuntimeToolContext;
+import com.cloudempiere.ai.provider.langchain4j.tools.ToolProposals;
+import com.cloudempiere.ai.settings.AISettings;
 import com.cloudempiere.ai.util.AuthorisedUserContext;
 
 /**

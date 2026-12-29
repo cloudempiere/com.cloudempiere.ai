@@ -1,6 +1,5 @@
 package com.cloudempiere.ai.provider.langchain4j;
 
-import com.cloudempiere.ai.settings.AISettings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -17,7 +16,6 @@ import java.util.regex.Pattern;
 
 import org.compiere.model.MRole;
 import org.compiere.util.CLogger;
-import org.compiere.util.Env;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -32,6 +30,7 @@ import com.cloudempiere.ai.database.dto.SecureQueryResult;
 import com.cloudempiere.ai.model.MAIProvider;
 import com.cloudempiere.ai.provider.dto.AIStreamCallback;
 import com.cloudempiere.ai.provider.langchain4j.tools.ToolHints;
+import com.cloudempiere.ai.settings.AISettings;
 
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;

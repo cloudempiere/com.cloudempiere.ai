@@ -30,10 +30,10 @@ import java.util.regex.Pattern;
 
 import org.compiere.util.DisplayType;
 
-import dev.langchain4j.model.output.structured.Description;
-
 import com.cloudempiere.ai.database.dto.ADColumnMeta;
 import com.cloudempiere.ai.database.dto.ADTableMeta;
+
+import dev.langchain4j.model.output.structured.Description;
 
 /**
  * The query of the structured data tool (CLD-3143, ADR-068): one table, columns from the dictionary, filters as
