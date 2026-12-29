@@ -7,15 +7,17 @@ Proposed, rewritten 2026-12-15 (CLD-3176) to the plan of the Linear project
 (P-CLD-76). The decisions below were agreed with the project lead on 2026-12-15; one point is still open
 (see *Open points*). Milestone 1, the command and the chat card, is built (CLD-3176: cloudempiere/iDempiereCLDE#7734
 and cloudempiere/com.cloudempiere.ai#128). Milestone 2, the review in the queue inbox and `invoice.reviewVendor`, is
-built (CLD-3177: cloudempiere/iDempiereCLDE#7738 and #7740). Of milestone 3 (CLD-3178) the inbox is built
-(cloudempiere/iDempiereCLDE#7742); the DMS folder and the chat upload are in review. The rest is not built.
+built (CLD-3177: cloudempiere/iDempiereCLDE#7738 and #7740). Milestone 3, the inbox, the DMS folder and the chat upload,
+is built (CLD-3178: cloudempiere/iDempiereCLDE#7742, cloudempiere/com.logilite.dms.custom#74 and
+cloudempiere/com.cloudempiere.ai#131). Of milestone 4 (CLD-3179) reading PDF files with text is in work; section 3 was
+corrected for it on 2026-12-16, see *Settled with milestone 4*. The rest is not built.
 
 The version of 2025-12-03 (a vision model reads the invoice, `InvoiceExtractionAgent`, `InvoiceMatchingAgent`,
 `AIInvoiceCreator`, creation above a confidence level) is replaced: see *What changed from the 2025 version*.
 
 ## Date
 
-2025-12-03 (proposed), 2026-12-15 (rewritten)
+2025-12-03 (proposed), 2026-12-15 (rewritten), 2026-12-16 (section 3)
 
 ## Deciders
 
@@ -84,8 +86,8 @@ One queue message per document. Duplicates are found by file hash, and by suppli
 | The program: read, match, create the draft | On or off, the default charge, the roles with access; OCR has its own switch |
 
 The queue is never a System queue: the worker runs in the context of the queue's tenant, so a System queue would look
-for suppliers and products in the wrong tenant. OCR is switched on separately because it costs money per page and sends
-the invoice to AWS. The inbox starts with vendor invoices only; the integration has a general name so that other
+for suppliers and products in the wrong tenant. Reading PDF files with the AI (`DOCUMENT_INBOX_READ_PDF`) and OCR are switched
+on separately, because they cost money and send the invoice to the AI provider or to AWS. The inbox starts with vendor invoices only; the integration has a general name so that other
 document types can follow.
 
 ### 2. Storage
@@ -106,12 +108,15 @@ document types can follow.
 | Input | Reader |
 |-------|--------|
 | XML (UBL; ISDOC when a parser exists) | Parsed, no model |
-| PDF with a text layer | Tika, already in the DMS (`com.logilite.dms.tika`, `AutoDetectParser`, no OCR) |
-| Scan or photo | AWS Textract `AnalyzeExpense`; for many pages the asynchronous `StartExpenseAnalysis` |
-| What the reader left empty | Claude fills the gaps, page by page |
+| PDF with a text layer | PDFBox, part of the iDempiere platform, gives the text (no OCR); the tenant's model sorts it into fields |
+| Scan or photo | AWS Textract `AnalyzeDocument` with Tables gives text and tables, for many pages the asynchronous `StartDocumentAnalysis`; the same model call sorts them into fields |
+
+The model only sorts. Every number, date and id it returns is searched in the text (`TextEvidence`): what is not printed
+there is marked "to check", and an id of the supplier that is not printed is dropped, because the supplier is matched by
+it without a person. Lines plus tax must equal the total; a difference is named.
 
 The readers fill `UblDocument`, the type Peppol XML is read into. Matching, review and creation do not know where
-the invoice came from. A confidence per field is kept with the message, so the review can mark fields "to check".
+the invoice came from. What to check is kept per field with the message (`AD_Queue_Message.JsonData`, key `toCheck`).
 
 Reading runs on the queue worker, never in the chat request.
 
@@ -170,7 +175,8 @@ and order. A new attribute appears in the form without code. The DMS already bui
   does not reach the invoice unless it is mapped to an invoice column.
 - The values read from a Peppol XML are shown read-only: the XML is the legal record. The person still picks the
   business partner.
-- The same schema can tell the reader which fields to look for (milestone 4), so that a new attribute is also filled.
+- The same schema tells the reader which fields to look for (milestone 4, built with CLD-3179), so that a new attribute is also
+  filled: see *Settled with milestone 4*.
 
 ### 9. Large invoices
 
@@ -199,8 +205,8 @@ and order. A new attribute appears in the form without code. The DMS already bui
  2. INBOX   inbound queue message: RC received → MA waits for a person → IM created
                                           ▼  queue worker, in the background
  3. READ    XML ──────────────► parser
-            PDF with text ────► Tika              ──► Claude fills gaps ──► UblDocument
-            scan / photo ─────► Textract AnalyzeExpense
+            PDF with text ────► PDFBox: text      ──► Claude sorts into fields ──► check ──► UblDocument
+            scan / photo ─────► Textract: text, tables                        against the text
                                           ▼
  4. MATCH   InboundMatcher + ApInvoicePlan: exact matches, the rest flagged per line;
             check: lines + tax = the supplier's total
@@ -233,7 +239,7 @@ repositories. The table shows the state before milestone 1.
 | Fields from attributes (`WDLoadASIPanel`) | To be checked | Builds and saves the fields of a content type; saves to the DMS only, no mark per field; whether another bundle can use it is not checked |
 | `IDocumentVault` | As is | Links one file to several records; no hash check of its own; the content type must exist |
 | DMS upload hook (`IDMSContentListener.afterStore`) | As is | The folder filter is ours |
-| Tika (`FileContentExtract`) | As is, text only | Takes a `File`; no pages, no OCR; parse errors are only logged |
+| Tika (`FileContentExtract`) | Not used | Takes a `File` and only logs errors; PDFBox reads the text without a change of the DMS |
 | UBL parser | As is | No ISDOC |
 | Command library | As is | |
 | Command bridge and proposal card | With change | The whole plan goes to the model with no size limit; the card shows text lines only; `amount()` is always null; no proposal survives a reload |
@@ -248,8 +254,7 @@ Two consequences:
 - **The payload can stay UBL XML for every way in.** A reader builds a `UblDocument`, `UblWriter` writes it as the
   message payload, and creation parses it as it does for Peppol. The original file stays in the document vault.
   `UblWriter` fails with a `NullPointerException` when the seller, the buyer or the totals are missing, so the reader
-  always fills these three, or the writer is changed. To be proven by a round-trip test with incomplete documents before
-  milestone 4.
+  always fills these three (`InvoiceFromText`, proven by a round-trip test with an incomplete document).
 - **The guard's input is the invoice, not its lines:** `affectedRecords` is 1, otherwise a large invoice is blocked.
 
 ## What the AI plugin builds
@@ -260,8 +265,9 @@ Little, and no business logic:
   `AIProposalCard`) with the command's summary. In milestone 1 the person asks for the waiting invoices; since
   milestone 3 the open chat also shows the card of a file given to it once the file is read.
 - The chat drop: the file goes to the DMS and the queue (milestone 3); the chat answers at once.
-- The gap-filling call for the reader (milestone 4), behind an interface the reader calls, with the cost recorded
-  per request (ADR-065).
+- The call that sorts a text into fields (milestone 4, `DocumentTextReader` behind `IDocumentTextReader` of
+  `com.cloudempiere.dms.api`). It gets the instructions and the schema from the caller and knows nothing about invoices.
+  One call, no tools; the cost is recorded per request as `document-reader` (ADR-065).
 
 Rules that apply: on a worker or tool-callback thread the tenant comes from the message's `AD_Client_ID` or the
 caller's `ctx`, never from `Env.getCtx()` (ADR-069). Logs hold no invoice text.
@@ -273,15 +279,22 @@ caller's `ctx`, never from `Env.getCtx()` (ADR-069). Logs hold no invoice text.
 | 1. Command over the e-invoice inbox | CLD-3176 | `invoice.importVendor`, edits per line and range, the chat card |
 | 2. Review form | CLD-3177 | The review inside the queue inbox, paging, bulk edit by supplier product code, `invoice.reviewVendor` |
 | 3. Ways in | CLD-3178 | Chat drop and DMS upload into the DMS and the inbox |
-| 4. OCR into `UblDocument` | CLD-3179 | Tika, Textract, Claude for gaps; large scans |
+| 4. OCR into `UblDocument` | CLD-3179 | PDF files with text, then scans and photos (Textract), then large scans and measuring the quality |
 | 5. E-mail gateway | CLD-3180 | Attachments into the inbox |
 
 Milestone 1 needs no OCR: it works on the Peppol invoices that already wait in `MA`.
 
 ## Open points
 
-1. Textract: the cost per page, and the region (eu-west-1), with whether invoice data may leave the tenant's region.
-   Claude vision as the fallback where Textract can't be used.
+1. Textract: whether the AWS organization opts out of the use of documents to improve AWS services; without it AWS may
+   store some of them in another region. Needed before the first real scan.
+2. Whether Textract reads Slovak, Czech and Hungarian scans well enough, to be tested on real ones. Otherwise the model
+   reads the image of the page.
+3. Other document types (noted by the project lead on 2026-12-16): a document the reader recognises as another type, such as
+   an order, could become a draft of its own kind, for example a purchase order, instead of waiting "not read". Today the
+   reader answers `documentType` "other" and the file waits for a person. The same text, a schema per document type and a
+   target command per type (for example `order.createPurchase`) would be needed; the inbox and the review stay as they are.
+   Not part of P-CLD-76 so far.
 
 Settled with milestone 2 (CLD-3177): the person's edits are kept as JSON in the queue message (`AD_Queue_Message.JsonData`,
 key `review`), apart from what was read; no new table. The review in the queue inbox and the chat read and change the same
@@ -308,6 +321,36 @@ Settled with milestone 3 (CLD-3178):
 - The shared classes still live in the package `peppol` of the e-invoice bundle; moving them to a neutral package is a follow-up
   without other changes.
 
+Settled with milestone 4 (CLD-3179):
+
+- **No `AnalyzeExpense`:** the invoice reader of Textract supports English only. Text and tables support Slovak, Czech and
+  Hungarian, so Textract delivers these and the model sorts them, for PDF files with text and scans alike.
+- **Off until the tenant switches it on:** System Configurator entry `DOCUMENT_INBOX_READ_PDF`, N without an entry.
+- **No supplier from a read text:** the inbound contract can allow that a supplier is created from an e-invoice; for a text
+  a model sorted it never does.
+- **The content of the message:** a file waits with a placeholder until it is read. The queue lets the sender replace it once
+  (`IQueueMessageSender.fillsPayload`); after that it is frozen as a received e-invoice is.
+- **Which AI provider:** the tenant's default AI provider, else the System's, as for the chat; the cost is recorded on the tenant.
+  The switch `DOCUMENT_INBOX_READ_PDF` is per tenant, so no tenant's invoices go to a provider before it is switched on.
+- **Errors:** a busy service is tried again by the queue; an answer that can't be understood and a damaged file are not, as asking
+  again costs as much. A person can try a file that was not read again. The message names
+  the reason, never the text of the document.
+- **What to check, in the review:** the values that are not in the text are kept with the message (`toCheck`). The review in the
+  queue inbox shows them at the field ("(to check)") and per line ("Compare with the file: Line Amount 150.00", with the value that
+  was read), and a line with one counts in "Only lines to check". They do not stop the draft; the draft line keeps the note.
+- **Attributes added by an administrator:** `IDocumentVault.fieldsOf` (dms.api 14.1.0) lists the attributes of a content type. The
+  reader also asks for those the inbox does not fill itself, up to 20, of kind text, number or date, each described by the
+  attribute's description. A value is stored on the file only when the text prints it; otherwise it is marked. Lists and
+  records are not asked for: a document prints no id. The DMS uses only attributes with *Instance Attribute* off, so such an
+  attribute is not filled; the vault reads and writes facts the same way.
+- **Release order:** iDempiereCLDE first (the packages `dms.api.reading` and `dms.api.vault` 14.1.0), then
+  `com.logilite.dms.custom` (only our bundle `com.cloudempiere.dms.vault`), then this repository, whose build needs the published
+  core. With an older vault the inbox asks for no extra attributes; without this plugin a PDF waits "not read", as before.
+- **Measured on 2026-12-16** with self-made PDF files and the tenant's model (Claude Opus 5.5 on AWS Bedrock): a Slovak invoice of
+  3 lines, a Hungarian one of 45 lines and a Colombian credit note read without a mistake, 3 to 24 seconds and about 0.02 to
+  0.08 USD each; an invoice with a wrong total was marked with its difference; an order to the model written in the document was
+  not followed; a delivery note was refused. Real supplier invoices are measured in part 3.
+
 Settled on 2026-12-15: the name is `invoice.importVendor`. ADR-064 names `invoice.createVendor` as an example, but this
 command works on a received document, not on a draft the model wrote.
 
@@ -315,7 +358,7 @@ command works on a received document, not on a draft the model wrote.
 
 | 2025 version | Now | Why |
 |--------------|-----|-----|
-| A vision model reads every invoice | Parser, Tika, Textract; the model fills gaps | Cost and exact amounts; large scans |
+| A vision model reads every invoice | Parser, text of the PDF, Textract; the model sorts the text, checked against it | Cost and exact amounts; large scans |
 | `ExtractedInvoice` records in the AI plugin | `UblDocument` of the e-invoice capability | One document type for every way in |
 | `InvoiceMatchingService`, fuzzy name match | `InboundMatcher`, exact matches, the rest flagged | A wrong supplier is worse than an empty one |
 | `AIInvoiceCreator` writes `C_Invoice` | The command; Apply by a person runs `ApInvoiceFromEInvoice` | ADR-064: the AI does not write |
@@ -345,9 +388,10 @@ command works on a received document, not on a draft the model wrote.
 
 | Risk | Mitigation |
 |------|------------|
-| A wrong amount from a scan | The total check; confidence per field; a person applies |
+| A wrong or made-up value | Every value is searched in the text; the total check; a person applies |
+| A text in the document that gives the model orders | One call without tools; the answer is only data and is checked |
 | A duplicate invoice | File hash, and supplier plus number, before the plan and in `VALIDATE` |
-| Invoice data leaves the region | Open point 1 is decided before milestone 4 starts |
+| Invoice data leaves the region | Open point 1 is decided before the first real scan; reading is off until the tenant switches it on |
 | The model sees too much of a large invoice | A test on the size of the model's input (CLD-3176) |
 
 ## Success Measures
@@ -358,4 +402,4 @@ invoice (Textract pages and model tokens).
 
 ---
 
-*ADR-023 | rewritten 2026-12-15 (CLD-3176) | first version 2025-12-03*
+*ADR-023 | rewritten 2026-12-15 (CLD-3176) | section 3 corrected 2026-12-16 (CLD-3179) | first version 2025-12-03*
