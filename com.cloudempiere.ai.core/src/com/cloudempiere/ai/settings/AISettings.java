@@ -155,6 +155,14 @@ public final class AISettings {
         return bool(ctx, Env.getAD_Client_ID(ctx), "mcpServerEnabled", AIDefaults.MCP_SERVER_ENABLED);
     }
 
+    /**
+     * Whether the AI ranks the candidates of a received invoice's lines (CLD-3193). Tenant-wide, read with the invoice's tenant: the
+     * ranking runs for whoever opens the invoice. Off until switched on; the key joins the schema ai/settings with its migration.
+     */
+    public static boolean invoiceMatchRanking(int clientId) {
+        return bool(AIDatasets.tenantContext(clientId), clientId, "invoiceMatchRanking", AIDefaults.INVOICE_MATCH_RANKING);
+    }
+
     public static boolean mcpServerEnabled(int clientId) {
         return bool(AIDatasets.tenantContext(clientId), clientId, "mcpServerEnabled", AIDefaults.MCP_SERVER_ENABLED);
     }

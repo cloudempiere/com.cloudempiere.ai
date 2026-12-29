@@ -90,6 +90,7 @@ setting takes its default.
 | Data queries | `queryMaxFailures` | 6 | | Failed data tool calls in a row before the agent stops |
 | Data queries | `readTableDefaultRows` | 50 | | Rows `readTable` returns when the model asks for none |
 | Data queries | `readTableMaxRows` | 500 | | Most rows of one `readTable` call |
+| Data queries | `invoiceMatchRanking` | false | | Tenant only. The AI picks among the close candidates of a received invoice's open lines in the Match step; one AI call per Match (CLD-3193) |
 | Knowledge search | `ragMinScore` | 0.7 | | Lowest similarity (0–1) of a knowledge search hit |
 | Knowledge search | `ragMaxResults` | 5 | | Hits of one knowledge search |
 | Chat | `chatMemoryMessages` | 20 | | Messages of a conversation the model sees (chat and domain agents) |

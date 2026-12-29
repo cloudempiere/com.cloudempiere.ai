@@ -3,7 +3,7 @@
   "$id": "https://schemas.cloudempiere.com/ai/settings/1.0.0",
   "title": "AI settings",
   "description": "What the AI assistant may do and how much, per role, organization or tenant (AD_Dataset document ai.settings). The most specific anchor that sets a key wins: role, then organization, then tenant; otherwise the default here applies to everyone.",
-  "$comment": "CLD-3146, ADR-069. Read by com.cloudempiere.ai.settings.AISettings; only documents owned by the login tenant are read. Defaults must equal AIDefaults (ProviderSettingsTest). Registered as AD_JsonSchema ai/settings 1.0.0; keep migration 202612121600_CLD-3146 in step.",
+  "$comment": "CLD-3146, ADR-069. Read by com.cloudempiere.ai.settings.AISettings; only documents owned by the login tenant are read. Defaults must equal AIDefaults (ProviderSettingsTest). Registered as AD_JsonSchema ai/settings 1.0.0; the migration 202612161800_CLD-3193 holds this file (ProviderSettingsTest).",
   "type": "object",
   "additionalProperties": false,
   "x-anchors": ["AD_Role", "AD_Org", "AD_Client"],
@@ -66,6 +66,16 @@
       "x-label": "AIG_Setting_ReadTableMaxRows",
       "description": "Most rows of one readTable call, whatever the AI asks for. Default: 500.",
       "propertyOrder": 60
+    },
+    "invoiceMatchRanking": {
+      "type": "boolean",
+      "default": false,
+      "title": "AI ranks invoice match candidates",
+      "x-label": "AIG_Setting_InvoiceMatchRanking",
+      "x-anchors": ["AD_Client"],
+      "description": "On: in the Match step of a received invoice the AI picks among the close candidates of each open line and says why; a person still accepts each suggestion. One AI call per Match, counted in the AI budget. Tenant only. Default: off.",
+      "$comment": "CLD-3193: read by AISettings.invoiceMatchRanking with the invoice's tenant (com.cloudempiere.command.ai.CandidateRanker).",
+      "propertyOrder": 65
     },
     "ragMinScore": {
       "type": "number",

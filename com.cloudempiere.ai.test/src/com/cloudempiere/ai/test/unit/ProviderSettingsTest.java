@@ -41,6 +41,8 @@ public class ProviderSettingsTest {
     static final String SCRIPT = "202612121600_CLD-3146.sql";
     /** The provider schema changed in CLD-3145; this script writes it */
     static final String PROVIDER_SCRIPT = "202612131800_CLD-3145.sql";
+    /** The AI settings schema changed in CLD-3193 (invoiceMatchRanking); this script writes it, PostgreSQL only (ADR-073) */
+    static final String SETTINGS_SCRIPT = "202612161800_CLD-3193.sql";
 
     static Path repoFile(Path rel) {
         return Files.exists(rel) ? rel : Paths.get("..").resolve(rel);
@@ -198,6 +200,7 @@ public class ProviderSettingsTest {
         assertThat(p.getJSONObject("chatMemoryMessages").getInt("default")).isEqualTo(AIDefaults.CHAT_MEMORY_MESSAGES);
         assertThat(p.getJSONObject("chatStreaming").getBoolean("default")).isEqualTo(AIDefaults.CHAT_STREAMING);
         assertThat(p.getJSONObject("mcpServerEnabled").getBoolean("default")).isEqualTo(AIDefaults.MCP_SERVER_ENABLED);
+        assertThat(p.getJSONObject("invoiceMatchRanking").getBoolean("default")).isEqualTo(AIDefaults.INVOICE_MATCH_RANKING);
         assertThat(p.getJSONObject("mcpMaxRequestBytes").getInt("default")).isEqualTo(AIDefaults.MCP_MAX_REQUEST_BYTES);
         assertThat(p.getJSONObject("mcpMaxEmbeddedKb").getInt("default")).isEqualTo(AIDefaults.MCP_MAX_EMBEDDED_KB);
         for (String key : p.keySet()) {
@@ -210,8 +213,8 @@ public class ProviderSettingsTest {
         for (Path file : new Path[] { SCHEMA, SETTINGS_SCHEMA }) {
             JSONObject schema = new JSONObject(Files.readString(repoFile(file), StandardCharsets.UTF_8));
             String id = schema.getString("$id");
-            String script = file == SCHEMA ? PROVIDER_SCRIPT : SCRIPT;
-            for (String db : new String[] { "postgresql", "oracle" }) {
+            String script = file == SCHEMA ? PROVIDER_SCRIPT : SETTINGS_SCRIPT;
+            for (String db : file == SCHEMA ? new String[] { "postgresql", "oracle" } : new String[] { "postgresql" }) {
                 // Oracle splits the literal into TO_CLOB parts of at most 4000 characters
                 String sql = Files.readString(repoFile(Paths.get("migration", db, script)), StandardCharsets.UTF_8)
                     .replace("')\n  || TO_CLOB('", "");
